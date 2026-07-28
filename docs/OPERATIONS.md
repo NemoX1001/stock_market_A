@@ -102,6 +102,31 @@ psql -h localhost -U postgres -d stock_db -W \
 执行后强制断言 `limit_times >= 1` 与官方收盘封板口径一致，断言失败会回滚整个事务。
 首次执行可额外传入 `-v dry_run=1`，完整运行后回滚，用于验证迁移 SQL。
 
+## 已审计历史源数据缺口修复
+
+此工具只面向审计确认的固定缺口，不是任意日期回补入口。先备份目标分区：
+
+```bash
+python scripts/backup_source_gap_partitions.py
+```
+
+默认仅从 Tushare 下载并校验，不写数据库：
+
+```bash
+python scripts/repair_source_gaps.py
+```
+
+确认所有分区的字段、日期、覆盖率和唯一键检查通过后，才显式写入：
+
+```bash
+python scripts/repair_source_gaps.py --apply
+```
+
+工具只允许目标分区当前为空时追加。所有远端数据在首个写操作前完成下载，正式写入位于
+同一个事务中；任一分区已存在、数据量过低、字段不全、业务键重复或写后行数不符都会
+终止并回滚。2026-07-28 的备份位于
+`backups/source_gap_repair_20260728_214914/`。
+
 ## 测试
 
 ```bash

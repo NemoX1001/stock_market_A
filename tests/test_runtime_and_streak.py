@@ -17,6 +17,7 @@ os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 from deep_fix_streak import is_limit_up  # noqa: E402
 from export_report import deduplicate_codes  # noqa: E402
 from restore_database_drill import validate_target_database  # noqa: E402
+from repair_source_gaps import validate_partition  # noqa: E402
 from runtime import (  # noqa: E402
     deduplicate_exact_rows,
     latest_open_trade_date,
@@ -85,6 +86,31 @@ class RuntimeTests(unittest.TestCase):
 
         self.assertEqual(len(result), 2)
         self.assertEqual(result["net_buy"].tolist(), [100, 200])
+
+    def test_source_gap_partition_validation(self):
+        frame = pd.DataFrame(
+            [
+                {"ts_code": "000001.SZ", "trade_date": "20260703", "close": 1.0},
+                {"ts_code": "000002.SZ", "trade_date": "20260703", "close": 2.0},
+            ]
+        )
+        result = validate_partition(
+            frame,
+            table_name="daily_basic",
+            trade_date="20260703",
+            required_columns=["ts_code", "trade_date", "close"],
+            minimum_rows=2,
+        )
+        self.assertEqual(len(result), 2)
+
+        with self.assertRaises(RuntimeError):
+            validate_partition(
+                pd.concat([frame, frame.iloc[[0]]], ignore_index=True),
+                table_name="daily_basic",
+                trade_date="20260703",
+                required_columns=["ts_code", "trade_date", "close"],
+                minimum_rows=2,
+            )
 
 
 class LimitUpTests(unittest.TestCase):
