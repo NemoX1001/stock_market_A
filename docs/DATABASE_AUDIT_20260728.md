@@ -104,3 +104,13 @@
 - 当前 Tushare 账号没有 `limit_list_ths` 和 `kpl_list` 权限，暂不能用官方榜单替代 BaoStock。
 - 总览情绪图改为稳定的双折线图，炸板率使用百分比点；图表源数据移至窄列 `O:Q`。
 - 最终 Excel 使用范围由 `A:AZ` 收敛到 `A:Q`；13 个工作表全部渲染成功，公式错误扫描为 0。
+
+### 2026-07-28 独立恢复演练
+
+- 目标库：`stock_db_restore_test_20260728`；与生产库隔离并保留供复核。
+- 恢复参数：4 个并行任务、遇错退出、忽略原对象所有者和权限，不使用覆盖模式。
+- 恢复结果：17 张表全部存在，恢复库可正常查询。
+- 核心精确行数与备份前审计一致：`daily_price` 17,884,806、`daily_basic` 17,747,467、`stock_moneyflow` 4,422,800、`fina_indicator` 34,769、`top_list` 11,813、`top_list_detail` 122,170、`strategy_picks` 119,086。
+- 8 张关键时序表的最早/最晚日期均与审计基线一致。
+- 备份前的已知重复项准确复现：`fina_indicator` 4,074 条、`top_list` 全字段完全重复 30 条，证明恢复的是迁移前正确时间点。
+- 新增 `scripts/restore_database_drill.py` 和 `sql/verify_restore.sql`，后续可重复执行同一套恢复与验收流程。

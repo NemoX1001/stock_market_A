@@ -15,6 +15,7 @@ os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test"
 os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from deep_fix_streak import is_limit_up  # noqa: E402
+from restore_database_drill import validate_target_database  # noqa: E402
 from runtime import (  # noqa: E402
     latest_open_trade_date,
     replace_trade_date_rows,
@@ -50,6 +51,18 @@ class RuntimeTests(unittest.TestCase):
         with engine.connect() as conn:
             rows = conn.execute(text("SELECT ts_code, close FROM prices")).all()
         self.assertEqual(rows, [("NEW", 2.0)])
+
+    def test_restore_database_name_is_isolated(self):
+        self.assertEqual(
+            validate_target_database(
+                "stock_db_restore_test_20260728_210000", "stock_db"
+            ),
+            "stock_db_restore_test_20260728_210000",
+        )
+        with self.assertRaises(ValueError):
+            validate_target_database("stock_db", "stock_db")
+        with self.assertRaises(ValueError):
+            validate_target_database("unrelated_test", "stock_db")
 
 
 class LimitUpTests(unittest.TestCase):

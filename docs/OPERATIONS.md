@@ -65,6 +65,23 @@ python scripts/update_fina.py 20260630
 - PostgreSQL 无法连接：检查服务状态、端口、数据库名和 `.env` URL。
 - 某日期策略结果错误：修复源数据后重跑该日期，旧策略记录会整体替换。
 
+## 独立数据库恢复演练
+
+恢复目标必须是全新的测试库，禁止将 `pg_restore` 指向生产库 `stock_db`。脚本只接受
+`stock_db_restore_test_YYYYMMDD[_HHMMSS]` 格式的测试库名，目标已存在时会直接失败，
+不会覆盖或清理任何数据库。
+
+```bash
+source venv/bin/activate
+python scripts/restore_database_drill.py \
+  backups/stock_db_before_integrity_20260728_180325.dump \
+  --database stock_db_restore_test_20260728
+```
+
+流程会先检查备份目录，再新建测试库，以 `--no-owner --no-privileges` 恢复，最后在只读
+事务中运行 `sql/verify_restore.sql`，检查全部表的精确行数、日期范围、约束、索引和已知
+重复项。测试库默认保留供复核；删除测试库属于破坏性操作，必须单独确认后人工执行。
+
 ## 测试
 
 ```bash
@@ -72,4 +89,5 @@ source venv/bin/activate
 python -m unittest discover -s tests -v
 ```
 
-测试不连接生产数据库，也不调用真实网络接口。
+单元测试不连接生产数据库，也不调用真实网络接口。恢复演练属于显式执行的 PostgreSQL
+集成检查，不包含在默认单元测试中。
