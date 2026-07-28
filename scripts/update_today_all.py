@@ -9,6 +9,7 @@ import pandas as pd
 
 from runtime import (
     concat_frames,
+    deduplicate_exact_rows,
     get_engine,
     get_tushare_pro,
     latest_open_trade_date,
@@ -94,6 +95,7 @@ def update_daily_data(date: str | None = None) -> None:
         top_list = top_list[
             ["trade_date", "ts_code", "name", "p_change", "amount", "net_buy", "reason"]
         ]
+        top_list = deduplicate_exact_rows(top_list)
     top_detail = pro.top_inst(trade_date=date)
 
     print("   ⬇️  下载主要指数...")

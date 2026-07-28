@@ -15,8 +15,10 @@ os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test"
 os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from deep_fix_streak import is_limit_up  # noqa: E402
+from export_report import deduplicate_codes  # noqa: E402
 from restore_database_drill import validate_target_database  # noqa: E402
 from runtime import (  # noqa: E402
+    deduplicate_exact_rows,
     latest_open_trade_date,
     replace_trade_date_rows,
     validate_trade_date,
@@ -64,6 +66,26 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_target_database("unrelated_test", "stock_db")
 
+    def test_fundamental_merge_codes_are_deduplicated(self):
+        self.assertEqual(
+            deduplicate_codes(["000001.SZ", "000002.SZ", "000001.SZ"]),
+            ["000001.SZ", "000002.SZ"],
+        )
+
+    def test_only_exact_top_list_rows_are_deduplicated(self):
+        frame = pd.DataFrame(
+            [
+                {"ts_code": "000001.SZ", "reason": "涨幅偏离", "net_buy": 100},
+                {"ts_code": "000001.SZ", "reason": "涨幅偏离", "net_buy": 100},
+                {"ts_code": "000001.SZ", "reason": "涨幅偏离", "net_buy": 200},
+            ]
+        )
+
+        result = deduplicate_exact_rows(frame)
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result["net_buy"].tolist(), [100, 200])
+
 
 class LimitUpTests(unittest.TestCase):
     def row(self, **overrides):
@@ -79,6 +101,11 @@ class LimitUpTests(unittest.TestCase):
 
     def test_official_limit_price_has_priority(self):
         self.assertTrue(is_limit_up(self.row(pct_chg=9.2)))
+
+    def test_official_limit_price_rejects_pct_fallback(self):
+        self.assertFalse(
+            is_limit_up(self.row(close=10.2, up_limit=11.0, pct_chg=10.0))
+        )
 
     def test_main_board_st_fallback(self):
         self.assertTrue(

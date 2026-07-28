@@ -26,7 +26,7 @@
 | `vol` | NUMERIC | 手 | 1 手 = 100 股 |
 | `amount` | NUMERIC | 千元 | `/100000` 转亿元 |
 | `up_limit/down_limit` | NUMERIC | 元 | 当日涨跌停价 |
-| `limit_times` | INTEGER | 次 | 自研连板数，非 Tushare 原始字段 |
+| `limit_times` | INTEGER | 次 | 自研连板数；有效 `up_limit` 为最终判定，仅缺失时按板块/ST 阈值兜底 |
 
 ## `daily_basic`
 

@@ -82,6 +82,26 @@ python scripts/restore_database_drill.py \
 事务中运行 `sql/verify_restore.sql`，检查全部表的精确行数、日期范围、约束、索引和已知
 重复项。测试库默认保留供复核；删除测试库属于破坏性操作，必须单独确认后人工执行。
 
+## 历史连板重算
+
+仅在 `limit_times` 与官方 `up_limit` 出现系统性偏差时使用。先备份指定范围的原字段：
+
+```bash
+python scripts/backup_limit_streaks.py 20251101 20260728
+```
+
+确认压缩 CSV 和 SHA-256 文件存在后，再执行事务迁移：
+
+```bash
+psql -h localhost -U postgres -d stock_db -W \
+  -v start_date=20251101 -v end_date=20260728 \
+  -f sql/migrations/005_rebuild_limit_streaks.sql
+```
+
+迁移以有效 `up_limit` 为最高优先级；仅在其缺失时沿用 `is_limit`。执行前输出预计变更量，
+执行后强制断言 `limit_times >= 1` 与官方收盘封板口径一致，断言失败会回滚整个事务。
+首次执行可额外传入 `-v dry_run=1`，完整运行后回滚，用于验证迁移 SQL。
+
 ## 测试
 
 ```bash
@@ -91,3 +111,18 @@ python -m unittest discover -s tests -v
 
 单元测试不连接生产数据库，也不调用真实网络接口。恢复演练属于显式执行的 PostgreSQL
 集成检查，不包含在默认单元测试中。
+
+指定一个已完成的交易日，可显式运行只读 PostgreSQL 集成测试：
+
+```bash
+RUN_POSTGRES_INTEGRATION=1 STOCK_TEST_TRADE_DATE=20260728 \
+  python -m unittest tests.test_postgres_integration -v
+```
+
+测试在只读事务中检查核心分区、业务键、策略价格和报表源聚合。也可以用 psql 输出人工
+对账表：
+
+```bash
+psql -h localhost -U postgres -d stock_db -W \
+  -v trade_date=20260728 -f sql/reconcile_report.sql
+```

@@ -6,7 +6,7 @@
 |---:|---|---|---|
 | 1 | `update_basic.py` | 周一可选 | `stock_basic` |
 | 2 | `update_today_all.py` | 核心 | 行情、资金流、龙虎榜、指数 |
-| 3 | `deep_fix_streak.py` | 核心 | `daily_price.limit_times` |
+| 3 | `deep_fix_streak.py` | 核心 | 以官方 `up_limit` 优先计算 `daily_price.limit_times` |
 | 4 | `fetch_limit_details.py` | 可选 | `limit_details` |
 | 5 | `update_valuation.py` | 核心 | `daily_basic` |
 | 6 | `update_fina.py` | 可选 | `fina_indicator` |
@@ -29,4 +29,4 @@
 
 ## 幂等规则
 
-日增表按 `trade_date` 原子替换；同一日期重复执行不会产生重复记录。策略选股按日期整体替换，即使本次没有选股，也会清除该日期旧结果。
+日增表按 `trade_date` 原子替换；同一日期重复执行不会累积旧记录。龙虎榜摘要入库前还会清除全字段完全相同的上游重复行，但保留同一股票下字段有差异的合法事件。策略选股按日期整体替换，即使本次没有选股，也会清除该日期旧结果。

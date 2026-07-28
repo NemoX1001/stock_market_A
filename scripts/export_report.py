@@ -69,6 +69,10 @@ def style_range(ws, cell_range, font=FONT_DATA, align='center', border=True):
             cell.font = font; cell.alignment = Alignment(horizontal=align, vertical='center')
             if border: cell.border = BORDER_THIN
 
+def deduplicate_codes(ts_codes):
+    """Remove repeated stock codes while preserving their first-seen order."""
+    return list(dict.fromkeys(ts_codes))
+
 def get_board_type(ts_code):
     if ts_code.endswith('.BJ'): return 30
     elif ts_code.startswith('30') or ts_code.startswith('68'): return 20
@@ -139,6 +143,7 @@ def get_fundamental_data(conn, date, ts_codes):
     获取 PE(TTM), 流通市值(亿), ROE, 净利增速
     """
     if not ts_codes: return pd.DataFrame()
+    ts_codes = deduplicate_codes(ts_codes)
     codes_str = "','" .join(ts_codes)
     
     # 1. 估值 (daily_basic: circ_mv单位是万元 -> 除以10000转亿)

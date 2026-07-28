@@ -128,3 +128,8 @@ def replace_trade_date_rows_on_connection(
 def concat_frames(frames: Iterable[pd.DataFrame]) -> pd.DataFrame:
     non_empty = [frame for frame in frames if frame is not None and not frame.empty]
     return pd.concat(non_empty, ignore_index=True) if non_empty else pd.DataFrame()
+
+
+def deduplicate_exact_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    """Remove only rows whose values are identical across every column."""
+    return frame.drop_duplicates().reset_index(drop=True)

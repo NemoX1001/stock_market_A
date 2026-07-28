@@ -16,10 +16,9 @@ def is_limit_up(row):
     
     # 1. 绝对优先：官方涨停价 (容忍 0.01 元的挂单滑点)
     if pd.notnull(up_limit) and up_limit > 0:
-        if close_p >= (up_limit - 0.01):
-            return True
+        return close_p >= (up_limit - 0.01)
             
-    # 2. 智能兜底：如果 Tushare 没给涨停价，根据板块和 ST 状态推算
+    # 2. 智能兜底：仅当 Tushare 没给涨停价时，根据板块和 ST 状态推算
     name = str(row.get('name', ''))
     ts_code = str(row['ts_code'])
     
