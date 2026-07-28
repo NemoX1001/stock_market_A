@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import subprocess
 import time
+from contextlib import nullcontext, redirect_stdout
 from datetime import datetime
 from pathlib import Path
 
@@ -149,18 +151,27 @@ def calculate_rows(
     trade_date: str,
     main_force_history=None,
     basic_info_frame=None,
+    quiet: bool = False,
 ) -> tuple[pd.DataFrame, int, int, float, float]:
-    ordinary_started = time.monotonic()
-    ordinary = get_strategy_picks(conn, trade_date)
-    ordinary_seconds = time.monotonic() - ordinary_started
-    main_force_started = time.monotonic()
-    main_force = get_main_force_picks(
-        conn,
-        trade_date,
-        history_frame=main_force_history,
-        basic_info_frame=basic_info_frame,
-    )
-    main_force_seconds = time.monotonic() - main_force_started
+    captured = io.StringIO()
+    output_context = redirect_stdout(captured) if quiet else nullcontext()
+    try:
+        with output_context:
+            ordinary_started = time.monotonic()
+            ordinary = get_strategy_picks(conn, trade_date)
+            ordinary_seconds = time.monotonic() - ordinary_started
+            main_force_started = time.monotonic()
+            main_force = get_main_force_picks(
+                conn,
+                trade_date,
+                history_frame=main_force_history,
+                basic_info_frame=basic_info_frame,
+            )
+            main_force_seconds = time.monotonic() - main_force_started
+    except Exception:
+        if quiet:
+            print(captured.getvalue(), end="")
+        raise
     frames = [ordinary]
     if not main_force.empty:
         main_force = main_force.copy()
@@ -184,6 +195,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("start_date", help="开始日期 YYYYMMDD")
     parser.add_argument("end_date", nargs="?", help="结束日期 YYYYMMDD")
     parser.add_argument("--output", type=Path, help="结果 CSV 路径")
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="隐藏底层策略明细，只输出逐日汇总；异常时仍回放明细",
+    )
     return parser.parse_args()
 
 
@@ -242,6 +258,7 @@ def main() -> None:
                     trade_date,
                     main_force_history=main_force_history,
                     basic_info_frame=basic_info_frame,
+                    quiet=args.quiet,
                 )
                 new_keys = set(zip(rows["strategy_name"], rows["ts_code"]))
                 old_keys = old_keys_by_date[trade_date]
