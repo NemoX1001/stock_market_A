@@ -15,7 +15,7 @@ os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test"
 os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from deep_fix_streak import is_limit_up  # noqa: E402
-from export_report import deduplicate_codes  # noqa: E402
+from export_report import deduplicate_codes, prepare_strategy_rows  # noqa: E402
 from restore_database_drill import validate_target_database  # noqa: E402
 from repair_source_gaps import validate_partition  # noqa: E402
 from runtime import (  # noqa: E402
@@ -111,6 +111,21 @@ class RuntimeTests(unittest.TestCase):
                 required_columns=["ts_code", "trade_date", "close"],
                 minimum_rows=2,
             )
+
+    def test_strategy_rows_use_the_database_contract(self):
+        frame = pd.DataFrame(
+            [
+                {"战法": "测试", "代码": "000001.SZ", "名称": "平安银行", "现价": 10.0},
+                {"战法": "测试", "代码": "000001.SZ", "名称": "平安银行", "现价": 10.0},
+            ]
+        )
+        result = prepare_strategy_rows("20260728", frame)
+        self.assertEqual(
+            result.columns.tolist(),
+            ["trade_date", "strategy_name", "ts_code", "stock_name", "buy_price"],
+        )
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result.iloc[0]["trade_date"], "20260728")
 
 
 class LimitUpTests(unittest.TestCase):

@@ -1224,19 +1224,11 @@ def get_main_force_picks(conn, date):
 
     return df_picks
 
-def save_daily_picks(conn, date, df_picks, replace_date=False):
-    """
-    保存选股结果到数据库 (v13.13 强力去重版)
-    """
+def prepare_strategy_rows(date, df_picks):
+    """Normalize report strategy frames to the database contract."""
+    target_cols = ['trade_date', 'strategy_name', 'ts_code', 'stock_name', 'buy_price']
     if df_picks.empty:
-        if replace_date:
-            with engine.begin() as write_conn:
-                write_conn.execute(
-                    text("DELETE FROM strategy_picks WHERE trade_date = :date"),
-                    {"date": date},
-                )
-        return
-
+        return pd.DataFrame(columns=target_cols)
     df_save = df_picks.copy()
     
     # 1. 防止 merge 带来的冗余列冲突
@@ -1253,15 +1245,30 @@ def save_daily_picks(conn, date, df_picks, replace_date=False):
     df_save = df_save.rename(columns=col_map)
     
     # 3. 筛选列
-    target_cols = ['strategy_name', 'ts_code', 'stock_name', 'buy_price']
-    for c in target_cols:
+    value_cols = ['strategy_name', 'ts_code', 'stock_name', 'buy_price']
+    for c in value_cols:
         if c not in df_save.columns: df_save[c] = None
-    df_save = df_save[target_cols]
+    df_save = df_save[value_cols]
     df_save['trade_date'] = date
     
     # 🔥 [核心修复] 在入库前，强制在这个 DataFrame 内部去重！
     # 确保 (日期, 策略, 代码) 组合是唯一的
     df_save = df_save.drop_duplicates(subset=['strategy_name', 'ts_code'])
+    return df_save[target_cols]
+
+def save_daily_picks(conn, date, df_picks, replace_date=False):
+    """
+    保存选股结果到数据库 (v13.13 强力去重版)
+    """
+    df_save = prepare_strategy_rows(date, df_picks)
+    if df_save.empty:
+        if replace_date:
+            with engine.begin() as write_conn:
+                write_conn.execute(
+                    text("DELETE FROM strategy_picks WHERE trade_date = :date"),
+                    {"date": date},
+                )
+        return
 
     try:
         if replace_date:

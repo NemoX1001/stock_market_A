@@ -127,6 +127,18 @@ python scripts/repair_source_gaps.py --apply
 终止并回滚。2026-07-28 的备份位于
 `backups/source_gap_repair_20260728_214914/`。
 
+## 历史策略只读对比
+
+单日验证：
+
+```bash
+python scripts/backfill_strategy_picks.py 20260724
+```
+
+区间参数和输出解释见 `docs/STRATEGY_BACKFILL.md`。该工具当前只有只读 dry-run，不提供
+写库参数。20260724 基准耗时为 149.4 秒；在完成历史数据缓存优化前，不建议直接启动
+131 日全区间计算。
+
 ## 测试
 
 ```bash
