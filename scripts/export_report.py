@@ -1016,7 +1016,7 @@ def get_strategy_picks(conn, date):
     return df_picks
 
 # [保留] 您的核心心法 (完全复刻，增加了基本面注入以便展示)
-def get_main_force_picks(conn, date):
+def get_main_force_picks(conn, date, history_frame=None, basic_info_frame=None):
     """
     [v13.11 通达信1:1复刻版] 主力控盘/红带选股
     特性：
@@ -1026,26 +1026,31 @@ def get_main_force_picks(conn, date):
     """
     print(f"   👹 正在计算 [主力控盘] (通达信严格对齐版)...")
     
-    # 1. 扩大数据范围 (计算 MA250 需要)
-    sql_date = f"SELECT DISTINCT trade_date FROM daily_price WHERE trade_date <= '{date}' ORDER BY trade_date DESC OFFSET 400 LIMIT 1"
-    try:
-        start_date = conn.execute(text(sql_date)).scalar() or '20220101'
-    except:
-        start_date = '20220101'
-        try: conn.rollback()
-        except: pass
-    
-    # 2. 拉取行情 (单位: amount/100000 = 亿元)
-    sql_hist = f"""
-    SELECT ts_code, trade_date, close, open, high, low, vol, pct_chg, 
-           amount/100000 as amount, up_limit 
-    FROM daily_price 
-    WHERE trade_date >= '{start_date}' AND trade_date <= '{date}'
-    """
-    df = pd.read_sql(text(sql_hist), conn)
+    # 1. 扩大数据范围 (计算 MA250 需要)。历史回补可传入已排序的共享缓存，
+    # 避免为每个日期重复读取约 400 个交易日的行情；日报默认路径保持不变。
+    if history_frame is None:
+        sql_date = f"SELECT DISTINCT trade_date FROM daily_price WHERE trade_date <= '{date}' ORDER BY trade_date DESC OFFSET 400 LIMIT 1"
+        try:
+            start_date = conn.execute(text(sql_date)).scalar() or '20220101'
+        except:
+            start_date = '20220101'
+            try: conn.rollback()
+            except: pass
+
+        sql_hist = f"""
+        SELECT ts_code, trade_date, close, open, high, low, vol, pct_chg,
+               amount/100000 as amount, up_limit
+        FROM daily_price
+        WHERE trade_date >= '{start_date}' AND trade_date <= '{date}'
+        """
+        df = pd.read_sql(text(sql_hist), conn)
+        if not df.empty:
+            df['trade_date'] = pd.to_datetime(df['trade_date'])
+            df = df.sort_values(by=['ts_code', 'trade_date'])
+    else:
+        current_date = pd.to_datetime(date)
+        df = history_frame.loc[history_frame['trade_date'] <= current_date]
     if df.empty: return pd.DataFrame()
-    df['trade_date'] = pd.to_datetime(df['trade_date'])
-    df = df.sort_values(by=['ts_code', 'trade_date'])
 
     # 3. 拉取财务数据 (使用 profit_dedt 替代 n_income_attr_p)
     # 取最近 550 天数据以确保能匹配到最新财报
@@ -1074,7 +1079,13 @@ def get_main_force_picks(conn, date):
 
     # 4. 拉取基础信息 (板块/ST)
     try:
-        df_basic_info = pd.read_sql(text("SELECT ts_code, name, industry, market FROM stock_basic"), conn)
+        df_basic_info = (
+            basic_info_frame
+            if basic_info_frame is not None
+            else pd.read_sql(
+                text("SELECT ts_code, name, industry, market FROM stock_basic"), conn
+            )
+        )
         map_basic = df_basic_info.set_index('ts_code').to_dict(orient='index')
     except: 
         map_basic = {}
