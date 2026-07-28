@@ -65,7 +65,9 @@
 - `stock_basic`：股票名称、行业、地域、市场、上市日；主键 `ts_code`。
 - `tdx_concepts`：股票与概念多对多映射；唯一键 `(ts_code, block_name)`。
 - `limit_details`：封板时间、开板次数、量比和数据来源；唯一键 `(ts_code, trade_date)`。未知时间保存为 `NULL`，不能伪造为 09:30。
-- `strategy_picks`：每日策略结果；唯一键 `(trade_date, strategy_name, ts_code)`。
+- `strategy_picks`：每日策略原始结果；唯一键 `(trade_date, strategy_name, ts_code)`，保留当时系统实际产出。
+- `strategy_picks_versioned`：统一版本研究结果；业务键 `(strategy_version, trade_date, strategy_name, ts_code)`，通过 `run_id` 关联发布记录。
+- `strategy_backfill_runs`：保存策略 SHA-256、发布/dry-run Git 提交、清单哈希、日期范围及新旧数量。查询版本化结果必须指定 `strategy_version` 或 `run_id`。
 
 ## 缺失值规则
 

@@ -139,6 +139,20 @@ python scripts/backfill_strategy_picks.py 20260724
 写库参数。多日区间会一次性预加载主力控盘历史行情；单日运行不启用缓存，避免承担不
 必要的一次性加载成本。
 
+版本化发布前先备份原表，再执行迁移和发布工具：
+
+```bash
+python scripts/backup_strategy_picks.py 20260105 20260724
+psql -h localhost -U postgres -d stock_db -W \
+  -f sql/migrations/006_create_versioned_strategy_tables.sql
+python scripts/publish_versioned_strategy_picks.py \
+  reports/strategy_backfill_dry_run_20260105_20260724.json \
+  backups/strategy_picks_20260105_20260724_时间戳/manifest.json
+```
+
+发布要求干净 Git、策略 SHA 与 dry-run 一致、备份哈希有效，并在写库前逐日复现
+dry-run。结果只写 `strategy_picks_versioned`；原 `strategy_picks` 不覆盖。
+
 ## 测试
 
 ```bash
