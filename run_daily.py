@@ -1,0 +1,145 @@
+import sys
+import time
+import os
+import subprocess
+import datetime
+
+# =========================================================
+# 1. 路径修正 (修复找不到文件的核心)
+# =========================================================
+# 获取当前脚本 (run_daily.py) 所在的绝对路径
+CURRENT_SCRIPT_PATH = os.path.abspath(__file__)
+
+# 项目根目录 (stock_data)
+# 因为 run_daily.py 就在 stock_data 下，所以取一次父目录即可
+BASE_DIR = os.path.dirname(CURRENT_SCRIPT_PATH) 
+
+# 脚本目录 (stock_data/scripts)
+SCRIPTS_DIR = os.path.join(BASE_DIR, 'scripts')
+
+# =========================================================
+# 2. 工具函数
+# =========================================================
+def run_script(script_name, description, allow_fail=False, args=None):
+    """
+    通用脚本执行函数
+    :param script_name: 脚本文件名 (如 update_today_all.py)
+    :param description: 任务描述
+    :param allow_fail: 是否允许失败 (True=失败继续, False=失败终止)
+    """
+    print(f"\n{'='*60}")
+    print(f"🚀 正在执行: {description}")
+    print(f"{'='*60}")
+    
+    start_time = time.time()
+    
+    # 拼接完整的脚本路径: stock_data/scripts/xxxx.py
+    script_path = os.path.join(SCRIPTS_DIR, script_name)
+    
+    # 1. 检查文件是否存在
+    if not os.path.exists(script_path):
+        print(f"❌ 错误: 找不到文件 {script_path}")
+        print(f"   (请确认文件是否在 {SCRIPTS_DIR} 目录下)")
+        if not allow_fail:
+            print("🚫 核心文件缺失，程序终止。")
+            sys.exit(1)
+        return False
+
+    try:
+        # 2. 调用子进程执行
+        # cwd=BASE_DIR 确保子脚本在项目根目录下运行，避免相对路径报错
+        command = [sys.executable, script_path, *(args or [])]
+        subprocess.run(
+            command,
+            check=True,
+            cwd=BASE_DIR 
+        )
+        elapsed = time.time() - start_time
+        print(f"✅ 执行成功! (耗时: {elapsed:.1f}秒)")
+        return True
+        
+    except subprocess.CalledProcessError as e:
+        elapsed = time.time() - start_time
+        print(f"❌ 执行失败! (耗时: {elapsed:.1f}秒)")
+        if not allow_fail:
+            print(f"🚫 核心环节失败 (Code: {e.returncode})，程序终止。")
+            sys.exit(1)
+        else:
+            print("⚠️ 非核心环节，跳过继续...")
+            return False
+
+def get_smart_tasks(target_date=None):
+    """
+    根据日期智能生成任务清单
+    """
+    reference_date = (
+        datetime.datetime.strptime(target_date, "%Y%m%d")
+        if target_date
+        else datetime.datetime.now()
+    )
+    weekday = reference_date.weekday() # 0=周一 ... 6=周日
+    today_str = datetime.datetime.now().strftime("%Y-%m-%d")
+    
+    print(f"📅 今天是: {today_str} (星期{weekday + 1})")
+    
+    tasks = []
+
+    # --- 1. 周期性维护 (周一抓新股) ---
+    # 如果你还没有 update_basic.py，这步会报错。如果没有，请告诉我，我给你代码。
+    if weekday == 0: 
+        tasks.append(("update_basic.py", "📅 [周一例行] 更新全市场股票列表 (IPO)", True, []))
+    
+    # --- 2. 每日核心数据 (行情+连板) ---
+    date_args = [target_date] if target_date else []
+    tasks.append(("update_today_all.py", "📥 [核心] 下载今日行情/资金/龙虎榜", False, date_args))
+
+# --- 3. 涨停与情绪分析 (BaoStock + 本地推演) ---
+    # 🔥 这里就是您要加的步骤！
+    tasks.append(("deep_fix_streak.py", "🔧 [核心] 深度修正连板高度", False, date_args))
+
+    tasks.append(("fetch_limit_details.py", "🕷️ [Step 3] 抓取涨停详情 (时间/量比)", True, date_args))
+
+    # --- 3. 每日基本面数据 (v13.4 新增) ---
+    tasks.append(("update_valuation.py", "💰 [核心] 更新每日估值 (PE/PB/市值)", False, date_args))
+
+    # --- 4. 财报与报表策略 ---
+    tasks.append(("update_fina.py", "📜 [后台] 检查是否有新财报发布", True, []))
+
+    tasks.append(("export_report.py", "📊 [产出] 生成游资复盘报表", False, date_args))
+    tasks.append(("generate_ai_prompt.py", "🤖 [智能] 生成 AI 复盘提示词", True, date_args))
+    
+    return tasks
+
+def main():
+    print(f"\n{'#'*60}")
+    print("🔥 A股游资复盘流水线 v4.1 (路径修复版)")
+    print(f"📂 项目根目录: {BASE_DIR}")
+    print(f"📂 脚本目录: {SCRIPTS_DIR}")
+    print(f"{'#'*60}\n")
+    
+    total_start = time.time()
+    target_date = None
+    if len(sys.argv) > 1:
+        target_date = sys.argv[1]
+        datetime.datetime.strptime(target_date, "%Y%m%d")
+        print(f"🎯 指定交易日: {target_date}")
+    task_list = get_smart_tasks(target_date)
+    
+    print(f"📋 今日待执行任务数: {len(task_list)}\n")
+    
+    failed_optional = []
+    for script, desc, allow_fail, args in task_list:
+        ok = run_script(script, desc, allow_fail, args)
+        if not ok and allow_fail:
+            failed_optional.append(script)
+        
+    total_time = time.time() - total_start
+    print(f"\n{'='*60}")
+    print(f"🎉 全部流程结束！总耗时: {total_time/60:.1f} 分钟")
+    print(f"📂 报表已生成至 reports 文件夹，请查收。")
+    if failed_optional:
+        print(f"⚠️ 可选任务失败: {', '.join(failed_optional)}")
+    print(f"{'='*60}")
+
+if __name__ == "__main__":
+    main()
