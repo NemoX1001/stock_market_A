@@ -74,10 +74,10 @@
 - `strategy_picks_versioned`：统一版本研究结果；业务键 `(strategy_version, trade_date, strategy_name, ts_code)`，通过 `run_id` 关联发布记录。
 - `strategy_backfill_runs`：保存策略 SHA-256、发布/dry-run Git 提交、清单哈希、日期范围及新旧数量。查询版本化结果必须指定 `strategy_version` 或 `run_id`。
 
-## 涨停事件研究原始层（阶段 B，尚未部署）
+## 涨停事件研究原始层（阶段 B 已部署、当前为空）
 
-以下结构已写入迁移资产，但在获得单独授权并执行 `008` 前，生产数据库中不存在。原始层
-不覆盖 `daily_price`、`limit_details` 或正式策略表。
+以下结构已通过 `008` 建立并完成只读空结构验收，尚未写入历史数据。原始层不覆盖
+`daily_price`、`limit_details` 或正式策略表。
 
 ### 公共溯源字段
 

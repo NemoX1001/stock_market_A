@@ -31,9 +31,9 @@
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
 | `reports/limit_event_source_probe_20260728.json` | 本机忽略产物；阶段 A 真实 dry-run 审计清单 |
-| `docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md` | 阶段 B 迁移、验收、授权和回滚操作手册 |
-| `sql/migrations/008_create_limit_event_raw_schema.sql` | dry-run 已通过、正式未执行；新增 4 张 raw 表和 2 张控制表 |
-| `sql/validate_limit_event_schema.sql` | 已编写、未执行；迁移后只读验收 |
+| `docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md` | 阶段 B 已完成；迁移、验收、授权和回滚执行记录 |
+| `sql/migrations/008_create_limit_event_raw_schema.sql` | 已正式执行；新增 4 张 raw 表和 2 张控制表 |
+| `sql/validate_limit_event_schema.sql` | 已执行并通过；迁移后只读验收 |
 | `scripts/backup_before_limit_event_migration.py` | 已执行并验收一次；迁移前 schema-only 备份 |
 | `sql/rollback/008_drop_empty_limit_event_raw_schema.sql` | 已编写、未执行；仅允许删除全空结构 |
 
@@ -54,7 +54,7 @@
 |---|---|
 | `sql/schema.sql` | 新环境参考结构；通过 `\ir` 引用阶段 B 规范迁移模块 |
 | `sql/migrations/001`–`007` | 已有完整性、连板和策略版本迁移 |
-| `sql/migrations/008_create_limit_event_raw_schema.sql` | 阶段 B 待执行迁移 |
+| `sql/migrations/008_create_limit_event_raw_schema.sql` | 阶段 B 已执行迁移 |
 | `sql/verify_restore.sql` | 独立恢复库验收 |
 | `sql/reconcile_report.sql` | 指定交易日生产源对账 |
 | `tests/` | 默认离线测试；PostgreSQL 集成测试需显式开启 |

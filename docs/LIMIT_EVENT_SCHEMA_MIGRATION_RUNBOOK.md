@@ -181,3 +181,14 @@ psql -h localhost -U postgres -d stock_db -W \
 - 文件末尾执行 `ROLLBACK`，没有提交结构变更；
 - 运行后独立查询 `pg_catalog.pg_tables`，6 张目标表残留数量为 0；
 - 正式建表与历史回补均未执行。
+
+### 2026-07-29 正式迁移与空结构验收
+
+- Git：`bdd6e0c`，迁移前备份和 dry-run 均已通过；
+- `008` 在单一事务中成功提交，新增 6 张表和 11 个显式索引，不修改既有表；
+- 随后独立执行 `validate_limit_event_schema.sql -v expect_empty=1`；
+- 验收事务 `transaction_read_only=on`，缺失表/关键字段/索引均为 0；
+- 43 项主键、唯一、外键和检查约束全部 `is_valid=true`；
+- 6 张新表行数全部为 0，5 项来源/发布哈希异常检查全部为 0；
+- 迁移后 4 项既有 PostgreSQL 只读集成测试全部通过，20260728 生产基线未受影响；
+- 正式迁移只改变数据库结构，没有写入 Tushare 数据，阶段 C 历史回补尚未开始。

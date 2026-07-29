@@ -33,7 +33,7 @@ flowchart TD
     G --> Y[AI Prompt]
 ```
 
-涨停事件研究采用与正式日报隔离的旁路架构。阶段 B 只准备结构，尚未接入生产：
+涨停事件研究采用与正式日报隔离的旁路架构。阶段 B 空结构已部署，尚未回补或接入日报：
 
 ```mermaid
 flowchart LR
@@ -70,7 +70,7 @@ flowchart LR
 - 原始/准原始数据：`daily_price`、`daily_basic`、`stock_moneyflow`、`top_list`、`top_list_detail`、`index_daily`、`fina_indicator`。
 - 业务派生数据：`daily_price.limit_times`、`limit_details`、`strategy_picks`。
 - 维度与映射：`stock_basic`、`tdx_concepts`。
-- 隔离研究原始层（尚未部署）：`raw_limit_list_d`、`raw_kpl_list`、
+- 隔离研究原始层（已建空表、尚未回补）：`raw_limit_list_d`、`raw_kpl_list`、
   `raw_kpl_concept_cons`、`raw_stk_auction`；运行与分区溯源分别进入
   `limit_event_ingest_runs`、`limit_event_partitions`。
 
