@@ -217,6 +217,20 @@ psql -h localhost -U postgres -d stock_db -W \
 `008` 只新增 6 张空表，不修改任何现有表，也不执行历史回补。回滚 SQL 仅允许删除全部
 为空的目标表，并要求显式确认；任何表已有数据时会拒绝执行。
 
+## `kpl_list` 历史 dry-run（尚未真实调用）
+
+阶段 C 首个工具只下载和校验本地分区，没有 `--apply` 参数。先经授权运行单日 smoke：
+
+```bash
+python scripts/backfill_kpl_list_dry_run.py 20180102 20180102 \
+  --request-budget 6 --max-trade-dates 1
+```
+
+全区间预计约 10,390 次基础请求，应按 9,000 次进程预算至少分两次，并在新的请求额度可用
+后使用 `--resume` 续跑。完整命令、目录结构和验收规则见
+`docs/KPL_LIST_BACKFILL_RUNBOOK.md`。在完整 dry-run 验收和写入前备份完成前，不得开发
+快捷写库入口或手工导入分区文件。
+
 ## 测试
 
 ```bash
