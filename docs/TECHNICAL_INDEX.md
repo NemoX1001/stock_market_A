@@ -36,7 +36,7 @@
 | `sql/validate_limit_event_schema.sql` | 已执行并通过；迁移后只读验收 |
 | `scripts/backup_before_limit_event_migration.py` | 已执行并验收一次；迁移前 schema-only 备份 |
 | `sql/rollback/008_drop_empty_limit_event_raw_schema.sql` | 已编写、未执行；仅允许删除全空结构 |
-| `scripts/backfill_kpl_list_dry_run.py` | 阶段 C 已真实调用；首次哈希验收失败，已修复、等待重新 smoke |
+| `scripts/backfill_kpl_list_dry_run.py` | 阶段 C 已真实调用；首次哈希验收失败，`017af67` 修复版 smoke 已通过 |
 | `docs/KPL_LIST_BACKFILL_RUNBOOK.md` | `kpl_list` 请求预算、分段续跑、失败规则和验收标准 |
 
 ## 策略版本与验证
