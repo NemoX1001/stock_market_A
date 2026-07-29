@@ -34,7 +34,7 @@
 | `docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md` | 阶段 B 迁移、验收、授权和回滚操作手册 |
 | `sql/migrations/008_create_limit_event_raw_schema.sql` | 已编写、未执行；新增 4 张 raw 表和 2 张控制表 |
 | `sql/validate_limit_event_schema.sql` | 已编写、未执行；迁移后只读验收 |
-| `scripts/backup_before_limit_event_migration.py` | 已编写、未执行；迁移前 schema-only 备份 |
+| `scripts/backup_before_limit_event_migration.py` | 已执行并验收一次；迁移前 schema-only 备份 |
 | `sql/rollback/008_drop_empty_limit_event_raw_schema.sql` | 已编写、未执行；仅允许删除全空结构 |
 
 ## 策略版本与验证

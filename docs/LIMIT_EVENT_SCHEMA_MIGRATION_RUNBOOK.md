@@ -65,6 +65,14 @@ backups/before_limit_event_schema_YYYYMMDD_HHMMSS/
 └── manifest.json
 ```
 
+校验文件中的文件名是相对于备份目录的路径，应在该目录内执行：
+
+```bash
+cd backups/before_limit_event_schema_YYYYMMDD_HHMMSS
+sha256sum -c schema_before.dump.sha256
+pg_restore --list schema_before.dump
+```
+
 该备份只能恢复迁移前结构，不包含任何表数据。因为本次迁移是纯新增且不接触现有表，结构
 备份足以支持阶段 B 回滚；进入阶段 C 写入历史数据前必须另做包含目标表数据的备份方案。
 
@@ -151,3 +159,16 @@ psql -h localhost -U postgres -d stock_db -W \
 - 只读验收确认 6 张表、约束和索引完整且全部为空；
 - Git、变更记录、项目状态和数据字典同步；
 - 尚未执行任何历史回补。
+
+## 8. 执行记录
+
+### 2026-07-29 迁移前结构备份
+
+- Git：`e31639add313b0af431fac282a2f4845bc85daf5`，工作树干净；
+- 目录：`backups/before_limit_event_schema_20260729_204524/`；
+- 数据库：`stock_db` / PostgreSQL 16.14，备份时 public 表 19 张；
+- 6 张目标表均不存在，数据库事务为只读，修改 0 行；
+- `schema_before.dump` SHA-256：
+  `6135541432bc2c1704188e6c34fe2a64a778efd0e54e53e41b1c808927891e03`；
+- 目录权限 700，三个文件权限 600；`sha256sum -c` 与 `pg_restore --list` 均通过；
+- 备份仅含结构，不含表数据；迁移 dry-run 和正式建表尚未执行。
