@@ -172,3 +172,12 @@ psql -h localhost -U postgres -d stock_db -W \
   `6135541432bc2c1704188e6c34fe2a64a778efd0e54e53e41b1c808927891e03`；
 - 目录权限 700，三个文件权限 600；`sha256sum -c` 与 `pg_restore --list` 均通过；
 - 备份仅含结构，不含表数据；迁移 dry-run 和正式建表尚未执行。
+
+### 2026-07-29 迁移事务 dry-run
+
+- Git：`421459c`，工作树干净；
+- 在 `stock_db` 中使用 `-v dry_run=1` 执行 `008`；
+- 6 张表、11 个显式索引、约束和表注释全部成功创建；
+- 文件末尾执行 `ROLLBACK`，没有提交结构变更；
+- 运行后独立查询 `pg_catalog.pg_tables`，6 张目标表残留数量为 0；
+- 正式建表与历史回补均未执行。

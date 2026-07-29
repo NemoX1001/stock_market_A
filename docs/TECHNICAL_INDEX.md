@@ -32,7 +32,7 @@
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
 | `reports/limit_event_source_probe_20260728.json` | 本机忽略产物；阶段 A 真实 dry-run 审计清单 |
 | `docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md` | 阶段 B 迁移、验收、授权和回滚操作手册 |
-| `sql/migrations/008_create_limit_event_raw_schema.sql` | 已编写、未执行；新增 4 张 raw 表和 2 张控制表 |
+| `sql/migrations/008_create_limit_event_raw_schema.sql` | dry-run 已通过、正式未执行；新增 4 张 raw 表和 2 张控制表 |
 | `sql/validate_limit_event_schema.sql` | 已编写、未执行；迁移后只读验收 |
 | `scripts/backup_before_limit_event_migration.py` | 已执行并验收一次；迁移前 schema-only 备份 |
 | `sql/rollback/008_drop_empty_limit_event_raw_schema.sql` | 已编写、未执行；仅允许删除全空结构 |
