@@ -34,6 +34,9 @@ python run_backfill.py 20260701 20260728
 - [策略可成交回测](docs/STRATEGY_EXECUTION_BACKTEST.md)：T+1、可买性、成本和小资金 Top-N 口径
 - [首轮可成交基线](docs/STRATEGY_EXECUTION_BASELINE_20260729.md)：131 日结果、淘汰项与下一轮研究方向
 - [逆势首板研究协议](docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md)：账户边界、特征契约、冻结流程和模拟盘门禁
+- [涨停事件数据采集设计](docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md)：四源权限、历史边界、数据分层和授权阶段
+- [涨停事件迁移手册](docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md)：阶段 B 备份、迁移、验收和回滚
+- [技术资产索引](docs/TECHNICAL_INDEX.md)：项目继承入口和资产状态
 - [数据库参考 DDL](sql/schema.sql)：新环境建表参考
 
 ## 目录结构
@@ -52,6 +55,7 @@ stock_data/
 │   ├── update_fina.py           # 财务指标
 │   ├── export_report.py         # Excel 报告与策略落库
 │   ├── backtest_strategy_execution.py # 版本化策略只读可成交回测
+│   ├── probe_limit_event_sources.py # 涨停事件四源只读探针
 │   └── generate_ai_prompt.py    # AI Prompt
 ├── reports/                     # 产出目录
 ├── docs/                        # 项目文档

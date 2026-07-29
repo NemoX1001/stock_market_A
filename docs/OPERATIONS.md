@@ -184,6 +184,38 @@ SHA-256、数据库只读状态、题材分页、单位检查、跨源差异和�
 缺失、业务键重复、日期串分区、分页重叠、到达最大页数或单位检查失败都会终止，不执行
 数据库写入。完整设计见 `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md`。
 
+## 涨停事件原始层迁移（尚未执行）
+
+阶段 B 的迁移、备份、只读验收和空结构回滚资产已经准备，但生产数据库尚未建表。完整
+授权边界和逐步操作见 `docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md`。
+
+获得迁移前备份授权后：
+
+```bash
+python scripts/backup_before_limit_event_migration.py
+```
+
+获得事务 dry-run 授权后：
+
+```bash
+psql -h localhost -U postgres -d stock_db -W \
+  -v dry_run=1 \
+  -f sql/migrations/008_create_limit_event_raw_schema.sql
+```
+
+正式建表必须再次单独授权。正式提交后立即执行只读空结构验收：
+
+```bash
+psql -h localhost -U postgres -d stock_db -W \
+  -f sql/migrations/008_create_limit_event_raw_schema.sql
+psql -h localhost -U postgres -d stock_db -W \
+  -v expect_empty=1 \
+  -f sql/validate_limit_event_schema.sql
+```
+
+`008` 只新增 6 张空表，不修改任何现有表，也不执行历史回补。回滚 SQL 仅允许删除全部
+为空的目标表，并要求显式确认；任何表已有数据时会拒绝执行。
+
 ## 测试
 
 ```bash

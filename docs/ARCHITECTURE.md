@@ -33,6 +33,20 @@ flowchart TD
     G --> Y[AI Prompt]
 ```
 
+涨停事件研究采用与正式日报隔离的旁路架构。阶段 B 只准备结构，尚未接入生产：
+
+```mermaid
+flowchart LR
+    P[只读 source probe] --> TS[Tushare 四接口]
+    TS --> V[字段/分页/单位门禁]
+    V -. 阶段 C 才允许写入 .-> R[(四张 raw 表)]
+    V --> J[(limit_event_ingest_runs)]
+    V --> Q[(limit_event_partitions)]
+    R -. 后续派生 .-> E[(统一事件/题材/竞价事实)]
+    E -. 独立研究 .-> S[逆势首板评分与前向模拟]
+    R -. 不覆盖 .-> P0[(daily_price / limit_details)]
+```
+
 ## 3. 分层
 
 ### 编排层
@@ -56,6 +70,9 @@ flowchart TD
 - 原始/准原始数据：`daily_price`、`daily_basic`、`stock_moneyflow`、`top_list`、`top_list_detail`、`index_daily`、`fina_indicator`。
 - 业务派生数据：`daily_price.limit_times`、`limit_details`、`strategy_picks`。
 - 维度与映射：`stock_basic`、`tdx_concepts`。
+- 隔离研究原始层（尚未部署）：`raw_limit_list_d`、`raw_kpl_list`、
+  `raw_kpl_concept_cons`、`raw_stk_auction`；运行与分区溯源分别进入
+  `limit_event_ingest_runs`、`limit_event_partitions`。
 
 ### 展示层
 
@@ -69,3 +86,7 @@ flowchart TD
 ## 5. 历史脚本边界
 
 `archive/`、`scripts/archive/` 和根目录的旧版临时脚本不属于生产调用链。它们只能用于参考，不应由定时任务或新代码导入。所有新增功能应接入 `run_daily.py` 或 `run_backfill.py`。
+
+涨停事件研究是这一规则的临时例外：在完成历史回补、数据验收和前向验证之前，它保持
+独立入口，不接入 `run_daily.py` 或 `run_backfill.py`。是否升级为正式生产依赖必须另作
+决策并更新架构、流水线和可靠性文档。

@@ -1,0 +1,68 @@
+# 技术资产索引
+
+本页是项目继承入口。先看状态，再按任务进入对应文档；不要仅凭脚本文件名猜测生产边界。
+
+## 项目入口
+
+| 资产 | 用途 |
+|---|---|
+| `README.md` | 项目定位、快速开始和文档导航 |
+| `PROJECT_STATUS.md` | 当前生产基线、已完成能力、限制和下一步 |
+| `CHANGELOG.md` | 架构、口径、迁移和验收的时间线 |
+| `run_daily.py` | 当前每日正式入口 |
+| `run_backfill.py` | 当前日频历史回溯入口 |
+
+## 核心文档
+
+| 文档 | 何时查阅 |
+|---|---|
+| `docs/ARCHITECTURE.md` | 理解组件、数据分层和依赖方向 |
+| `docs/PIPELINE.md` | 调整运行顺序、核心/可选任务和失败策略 |
+| `docs/DATA_DICTIONARY.md` | 编写 SQL、换算单位或增加字段之前 |
+| `docs/OPERATIONS.md` | 手动运行、回溯、备份、迁移和恢复 |
+| `docs/RELIABILITY.md` | 修改事务、幂等、数据质量或授权门禁时 |
+| `docs/DATABASE_AUDIT_20260728.md` | 查询初始生产库问题及既有迁移执行证据 |
+
+## 涨停事件与小资金研究
+
+| 资产 | 状态与用途 |
+|---|---|
+| `docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md` | 已冻结的逆势首板研究与前向模拟契约 |
+| `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
+| `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
+| `reports/limit_event_source_probe_20260728.json` | 本机忽略产物；阶段 A 真实 dry-run 审计清单 |
+| `docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md` | 阶段 B 迁移、验收、授权和回滚操作手册 |
+| `sql/migrations/008_create_limit_event_raw_schema.sql` | 已编写、未执行；新增 4 张 raw 表和 2 张控制表 |
+| `sql/validate_limit_event_schema.sql` | 已编写、未执行；迁移后只读验收 |
+| `scripts/backup_before_limit_event_migration.py` | 已编写、未执行；迁移前 schema-only 备份 |
+| `sql/rollback/008_drop_empty_limit_event_raw_schema.sql` | 已编写、未执行；仅允许删除全空结构 |
+
+## 策略版本与验证
+
+| 资产 | 用途 |
+|---|---|
+| `docs/STRATEGY_BACKFILL.md` | 版本化策略 dry-run 与发布 |
+| `docs/STRATEGY_EXECUTION_BACKTEST.md` | 可成交口径、T+1、成本和排除规则 |
+| `docs/STRATEGY_EXECUTION_BASELINE_20260729.md` | 第一轮 131 日基线结论 |
+| `scripts/backfill_strategy_picks.py` | 历史策略只读重算 |
+| `scripts/publish_versioned_strategy_picks.py` | 向独立版本表发布，不覆盖原策略表 |
+| `scripts/backtest_strategy_execution.py` | 版本化策略只读可成交回测 |
+
+## 数据库资产
+
+| 资产 | 用途 |
+|---|---|
+| `sql/schema.sql` | 新环境参考结构；通过 `\ir` 引用阶段 B 规范迁移模块 |
+| `sql/migrations/001`–`007` | 已有完整性、连板和策略版本迁移 |
+| `sql/migrations/008_create_limit_event_raw_schema.sql` | 阶段 B 待执行迁移 |
+| `sql/verify_restore.sql` | 独立恢复库验收 |
+| `sql/reconcile_report.sql` | 指定交易日生产源对账 |
+| `tests/` | 默认离线测试；PostgreSQL 集成测试需显式开启 |
+
+## 继承规则
+
+1. 先读 `PROJECT_STATUS.md`，确认“已编写”“已 dry-run”“已执行”的差异。
+2. 任何字段或单位变化同步数据字典、设计文档、参考 schema、迁移和测试。
+3. 任何生产数据库状态变化同步变更记录、项目状态和对应执行手册。
+4. 报告或策略引用数据时记录 Git 提交、脚本 SHA-256、日期范围和清单哈希。
+5. `archive/`、`scripts/archive/` 和根目录旧实验脚本不属于正式调用链。

@@ -120,3 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_strategy_versioned_date
     ON strategy_picks_versioned(trade_date);
 CREATE INDEX IF NOT EXISTS idx_strategy_versioned_run
     ON strategy_picks_versioned(run_id);
+
+-- The limit-event raw layer is maintained as one canonical additive module.
+-- This reference schema is intended for psql on a fresh database.
+\ir migrations/008_create_limit_event_raw_schema.sql

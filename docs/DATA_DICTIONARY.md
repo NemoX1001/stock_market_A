@@ -10,6 +10,11 @@
 | `daily_basic.total_mv/circ_mv` | 万元 | `/ 10000` |
 | `stock_moneyflow.*_amount/net_mf_amount` | 万元 | `/ 10000` |
 | `top_list.amount/net_buy`、`top_list_detail` 席位金额 | 元 | `/ 100000000` |
+| `raw_limit_list_d.amount/float_mv` | 元 | `/ 100000000` |
+| `raw_kpl_list.amount/free_float` | 元 | `/ 100000000` |
+| `raw_stk_auction.amount` | 元 | `/ 100000000` |
+| `raw_stk_auction.vol` | 股 | `/ 100` 转手 |
+| `raw_stk_auction.float_share` | 万股 | `* 10000` 转股 |
 | `pct_chg`、换手率、财务比率 | 百分数 | `9.95` 表示 `9.95%` |
 
 ## `daily_price`
@@ -68,6 +73,83 @@
 - `strategy_picks`：每日策略原始结果；唯一键 `(trade_date, strategy_name, ts_code)`，保留当时系统实际产出。
 - `strategy_picks_versioned`：统一版本研究结果；业务键 `(strategy_version, trade_date, strategy_name, ts_code)`，通过 `run_id` 关联发布记录。
 - `strategy_backfill_runs`：保存策略 SHA-256、发布/dry-run Git 提交、清单哈希、日期范围及新旧数量。查询版本化结果必须指定 `strategy_version` 或 `run_id`。
+
+## 涨停事件研究原始层（阶段 B，尚未部署）
+
+以下结构已写入迁移资产，但在获得单独授权并执行 `008` 前，生产数据库中不存在。原始层
+不覆盖 `daily_price`、`limit_details` 或正式策略表。
+
+### 公共溯源字段
+
+四张 `raw_*` 表均包含：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `ingest_run_id` | UUID | 关联 `limit_event_ingest_runs.run_id` |
+| `fetched_at` | TIMESTAMPTZ | 本项目真实取得响应的时刻 |
+| `available_at` | TIMESTAMPTZ | 有证据支持的数据可用时刻；未知为 `NULL` |
+| `availability_quality` | VARCHAR | `observed/documented/inferred/unknown` |
+| `history_quality` | VARCHAR | `observed_forward/documented_history/pre_documented_history/availability_unknown` |
+| `source_endpoint` | VARCHAR | 固定为对应 Tushare 接口名 |
+| `source_row_hash` | CHAR(64) | 规范化源业务字段的 SHA-256 |
+| `created_at/updated_at` | TIMESTAMPTZ | 首次创建与最近原子替换时刻 |
+
+历史回补在无法证明当时发布时间时必须使用 `availability_unknown`，不能因为今天能查询到
+数据就改写为 `observed_forward`。
+
+### `raw_limit_list_d`
+
+业务键：`(trade_date, ts_code, limit)`；`limit` 为 `U`（涨停）、`D`（跌停）或
+`Z`（炸板）。主要源字段包括收盘价、涨跌幅、成交额、封单额、流通/总市值、换手率、
+封板资金、首次/最后封板时间、开板次数和连板统计。
+
+- 已实测 `amount` 与 `float_mv` 为元；
+- `pct_chg`、`turnover_ratio` 为百分数；
+- `limit_amount`、`fd_amount` 等未完成逐字段跨源量纲验收前只在原始层保留，不进入策略换算。
+
+### `raw_kpl_list`
+
+业务键：`(trade_date, ts_code, tag)`。保存涨停、炸板、跌停、自然涨停和竞价标签的原始
+榜单字段。同一股票可因不同 `tag` 合法出现多次。
+
+- 已实测 `amount` 为元；
+- `free_float` 与 `daily_basic.circ_mv` 同为元量级但定义不同，前者是实际自由流通市值，
+  禁止互相替代；
+- `bid_amount`、`limit_order`、`lu_limit_order`、`lu_bid_vol` 在进一步量纲验收前不做推导。
+
+### `raw_kpl_concept_cons`
+
+业务键：`(trade_date, ts_code, con_code)`。其中 `ts_code` 是题材代码，`con_code` 是证券
+代码；`desc` 保留源端题材描述。股票—题材是多对多关系，全市场统计必须先按股票去重。
+
+### `raw_stk_auction`
+
+业务键：`(trade_date, ts_code)`。接口返回股票、ETF、可转债等全部证券，原始层不按代码
+前缀删减。
+
+| 字段 | 单位 | 已验证口径 |
+|---|---|---|
+| `price/pre_close` | 元 | 价格 |
+| `vol` | 股 | `amount / (price * vol)` 实测中位数为 1 |
+| `amount` | 元 | 竞价成交额 |
+| `turnover_rate` | % | 百分数 |
+| `float_share` | 万股 | 与 `vol / (float_share*10000) * 100` 对账通过 |
+| `volume_ratio` | 倍 | 量比 |
+
+最终集合竞价结果约在 9:26–9:29 可用。使用这些字段做决策时，成交模型必须从 9:30 连续
+竞价开始，不能宣称以同一次 9:25 集合竞价价格成交。
+
+### 审计控制表
+
+- `limit_event_ingest_runs`：每个接口、每次探针/回补/日更一行，记录 Git、脚本/清单哈希、
+  日期范围、请求数、收取/写入行数、分区数量和脱敏错误摘要。
+- `limit_event_partitions`：按运行追加分区校验与发布记录，保存请求参数哈希、原始/验收
+  行数、是否触及接口上限、前后分区哈希和状态。业务唯一约束为
+  `(run_id, source_endpoint, trade_date, partition_key)`。
+
+控制表对 `(run_id, source_endpoint)` 建立唯一约束，所有分区和原始行均通过这一组合外键
+引用运行，数据库层禁止跨接口错误挂接。`observed_forward` 还要求
+`availability_quality='observed'`，而 `observed` 必须具有非空 `available_at`。
 
 ## 缺失值规则
 
