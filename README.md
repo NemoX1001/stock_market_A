@@ -32,6 +32,7 @@ python run_backfill.py 20260701 20260728
 - [运行手册](docs/OPERATIONS.md)：配置、日常运行、回溯和恢复
 - [可靠性与质量门禁](docs/RELIABILITY.md)：事务、幂等、数据校验和已知边界
 - [策略可成交回测](docs/STRATEGY_EXECUTION_BACKTEST.md)：T+1、可买性、成本和小资金 Top-N 口径
+- [首轮可成交基线](docs/STRATEGY_EXECUTION_BASELINE_20260729.md)：131 日结果、淘汰项与下一轮研究方向
 - [数据库参考 DDL](sql/schema.sql)：新环境建表参考
 
 ## 目录结构
