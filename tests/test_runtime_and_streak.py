@@ -1,5 +1,9 @@
 import os
 import sys
+import gzip
+import hashlib
+import json
+import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +22,11 @@ from deep_fix_streak import is_limit_up  # noqa: E402
 from export_report import deduplicate_codes, prepare_strategy_rows  # noqa: E402
 from restore_database_drill import validate_target_database  # noqa: E402
 from repair_source_gaps import validate_partition  # noqa: E402
+from publish_versioned_strategy_picks import (  # noqa: E402
+    ensure_version_range_is_empty,
+    read_and_verify_manifest,
+    verify_backup,
+)
 from runtime import (  # noqa: E402
     deduplicate_exact_rows,
     latest_open_trade_date,
@@ -126,6 +135,67 @@ class RuntimeTests(unittest.TestCase):
         )
         self.assertEqual(len(result), 1)
         self.assertEqual(result.iloc[0]["trade_date"], "20260728")
+
+    def test_versioned_publication_manifests_are_verified(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            dry_csv = root / "dry.csv"
+            dry_csv.write_text(
+                "trade_date,old_count,new_count,added_count,removed_count\n"
+                "20260724,2,3,1,0\n",
+                encoding="utf-8",
+            )
+            dry_json = root / "dry.json"
+            dry_json.write_text(
+                json.dumps(
+                    {
+                        "result_csv": dry_csv.name,
+                        "result_sha256": hashlib.sha256(dry_csv.read_bytes()).hexdigest(),
+                        "trade_dates": 1,
+                        "start_date": "20260724",
+                        "end_date": "20260724",
+                        "old_count": 2,
+                        "new_count": 3,
+                        "added_count": 1,
+                        "removed_count": 0,
+                        "strategy_sha256": "a" * 64,
+                        "git_commit": "b" * 40,
+                        "git_dirty": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            metadata, frame, _ = read_and_verify_manifest(dry_json)
+            self.assertEqual(metadata["trade_dates"], 1)
+            self.assertEqual(len(frame), 1)
+
+            backup = root / "strategy.csv.gz"
+            with gzip.open(backup, "wt", encoding="utf-8", newline="") as stream:
+                stream.write("trade_date,strategy_name,ts_code,stock_name,buy_price\n")
+                stream.write("20260724,测试,000001.SZ,平安银行,10\n")
+                stream.write("20260724,测试,000002.SZ,万科A,20\n")
+            backup_json = root / "backup.json"
+            backup_json.write_text(
+                json.dumps(
+                    {
+                        "database": "stock_db",
+                        "start_date": "20260724",
+                        "end_date": "20260724",
+                        "row_count": 2,
+                        "trade_date_count": 1,
+                        "file": backup.name,
+                        "sha256": hashlib.sha256(backup.read_bytes()).hexdigest(),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            manifest = verify_backup(backup_json, "20260724", "20260724", 2, 1)
+            self.assertEqual(manifest["database"], "stock_db")
+
+    def test_versioned_publication_refuses_existing_rows(self):
+        ensure_version_range_is_empty(0)
+        with self.assertRaises(RuntimeError):
+            ensure_version_range_is_empty(1)
 
 
 class LimitUpTests(unittest.TestCase):

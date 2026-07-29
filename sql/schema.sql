@@ -82,3 +82,41 @@ CREATE TABLE IF NOT EXISTS strategy_picks (
     ts_code VARCHAR(10) NOT NULL, stock_name VARCHAR(50), buy_price NUMERIC,
     PRIMARY KEY (trade_date, strategy_name, ts_code)
 );
+
+CREATE TABLE IF NOT EXISTS strategy_backfill_runs (
+    run_id UUID PRIMARY KEY,
+    strategy_version CHAR(64) NOT NULL,
+    code_commit CHAR(40) NOT NULL,
+    dry_run_commit CHAR(40) NOT NULL,
+    dry_run_manifest_sha256 CHAR(64) NOT NULL,
+    start_date VARCHAR(8) NOT NULL CHECK (start_date ~ '^[0-9]{8}$'),
+    end_date VARCHAR(8) NOT NULL CHECK (end_date ~ '^[0-9]{8}$'),
+    trade_date_count INTEGER NOT NULL CHECK (trade_date_count > 0),
+    previous_pick_count INTEGER NOT NULL CHECK (previous_pick_count >= 0),
+    pick_count INTEGER NOT NULL CHECK (pick_count >= 0),
+    added_count INTEGER NOT NULL CHECK (added_count >= 0),
+    removed_count INTEGER NOT NULL CHECK (removed_count >= 0),
+    generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (start_date <= end_date),
+    CHECK (pick_count = previous_pick_count + added_count - removed_count),
+    UNIQUE (strategy_version, start_date, end_date),
+    UNIQUE (run_id, strategy_version)
+);
+
+CREATE TABLE IF NOT EXISTS strategy_picks_versioned (
+    strategy_version CHAR(64) NOT NULL,
+    run_id UUID NOT NULL,
+    trade_date VARCHAR(8) NOT NULL CHECK (trade_date ~ '^[0-9]{8}$'),
+    strategy_name VARCHAR(100) NOT NULL,
+    ts_code VARCHAR(10) NOT NULL,
+    stock_name VARCHAR(50),
+    buy_price NUMERIC CHECK (buy_price IS NULL OR buy_price > 0),
+    generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (strategy_version, trade_date, strategy_name, ts_code),
+    FOREIGN KEY (run_id, strategy_version)
+        REFERENCES strategy_backfill_runs (run_id, strategy_version)
+);
+CREATE INDEX IF NOT EXISTS idx_strategy_versioned_date
+    ON strategy_picks_versioned(trade_date);
+CREATE INDEX IF NOT EXISTS idx_strategy_versioned_run
+    ON strategy_picks_versioned(run_id);

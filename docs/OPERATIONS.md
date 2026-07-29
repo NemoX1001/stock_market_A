@@ -145,6 +145,8 @@ python scripts/backfill_strategy_picks.py 20260724
 python scripts/backup_strategy_picks.py 20260105 20260724
 psql -h localhost -U postgres -d stock_db -W \
   -f sql/migrations/006_create_versioned_strategy_tables.sql
+psql -h localhost -U postgres -d stock_db -W \
+  -f sql/migrations/007_harden_versioned_strategy_constraints.sql
 python scripts/publish_versioned_strategy_picks.py \
   reports/strategy_backfill_dry_run_20260105_20260724.json \
   backups/strategy_picks_20260105_20260724_时间戳/manifest.json
@@ -152,6 +154,7 @@ python scripts/publish_versioned_strategy_picks.py \
 
 发布要求干净 Git、策略 SHA 与 dry-run 一致、备份哈希有效，并在写库前逐日复现
 dry-run。结果只写 `strategy_picks_versioned`；原 `strategy_picks` 不覆盖。
+`007` 将日期、数量勾稽、正价格以及 `(run_id,strategy_version)` 一致性下沉为数据库约束。
 
 ## 测试
 
