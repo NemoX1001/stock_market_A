@@ -157,3 +157,5 @@
 - 新建 `strategy_backfill_runs` 与 `strategy_picks_versioned`，原 `strategy_picks` 不修改。
 - 发布运行 `ed0db68a-73e1-4300-a405-116df744371a` 在写入前逐日复现 dry-run，随后单事务写入 118,085 行。
 - 独立验收：版本表 131 日、重复 0、无效价格 0、孤儿外键 0、逐日数量不匹配 0；原表仍为 118,108 行。
+- 2026-07-29 执行 `007_harden_versioned_strategy_constraints.sql`：日期格式/顺序、数量勾稽、运行版本唯一、复合外键和价格检查共 7 项约束全部 `convalidated=true`，旧单列外键已移除。
+- 迁移后独立复核行数为原表 118,108、版本表 118,085、运行表 1，与迁移前一致。
