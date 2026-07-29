@@ -217,7 +217,7 @@ psql -h localhost -U postgres -d stock_db -W \
 `008` 只新增 6 张空表，不修改任何现有表，也不执行历史回补。回滚 SQL 仅允许删除全部
 为空的目标表，并要求显式确认；任何表已有数据时会拒绝执行。
 
-## `kpl_list` 历史 dry-run（尚未真实调用）
+## `kpl_list` 历史 dry-run（首次 smoke 失败，等待修复后复验）
 
 阶段 C 首个工具只下载和校验本地分区，没有 `--apply` 参数。先经授权运行单日 smoke：
 

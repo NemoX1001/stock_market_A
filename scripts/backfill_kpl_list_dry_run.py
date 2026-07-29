@@ -57,11 +57,11 @@ def validate_parameters(
         raise ValueError("max_trade_dates 必须大于 0")
 
 
-def canonical_value(value: Any) -> Any:
+def canonical_value(value: Any) -> str:
     if value is None or bool(pd.isna(value)):
-        return None
+        return ""
     if isinstance(value, bool):
-        return value
+        return "true" if value else "false"
     if isinstance(value, Integral):
         return str(int(value))
     if isinstance(value, Real):
@@ -69,6 +69,13 @@ def canonical_value(value: Any) -> Any:
     if isinstance(value, (datetime, pd.Timestamp)):
         return value.isoformat()
     return str(value)
+
+
+def normalize_source_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Freeze source values to the exact UTF-8 CSV representation we hash."""
+    return frame[SOURCE_FIELDS].apply(
+        lambda column: column.map(canonical_value)
+    )
 
 
 def source_row_hash(row: pd.Series) -> str:
@@ -129,6 +136,7 @@ def fetch_kpl_trade_date(
     combined = combined.sort_values(BUSINESS_KEY, kind="mergesort").reset_index(
         drop=True
     )
+    combined = normalize_source_frame(combined)
     combined["source_row_hash"] = combined.apply(source_row_hash, axis=1)
     return combined, tag_rows
 
@@ -173,6 +181,15 @@ def write_partition(
     fetched_at: str,
     request_count: int,
 ) -> dict[str, Any]:
+    if frame.columns.tolist() != SOURCE_FIELDS + ["source_row_hash"]:
+        raise RuntimeError(f"{trade_date} 待写分区字段与冻结契约不一致")
+    persisted_frame = normalize_source_frame(frame)
+    expected_hashes = persisted_frame.apply(source_row_hash, axis=1)
+    if not expected_hashes.equals(frame["source_row_hash"]):
+        raise RuntimeError(f"{trade_date} 待写分区源行哈希不一致")
+    persisted_frame["source_row_hash"] = expected_hashes
+    frame = persisted_frame
+
     partition_dir = run_dir / "partitions"
     partition_dir.mkdir(parents=True, exist_ok=True)
     data_path = partition_dir / f"{trade_date}.csv.gz"
@@ -295,6 +312,8 @@ def load_partition_metadata(run_dir: Path) -> list[dict[str, Any]]:
             raise RuntimeError(f"分区文件字段不一致: {data_path}")
         if len(frame) != int(metadata["rows"]):
             raise RuntimeError(f"分区文件行数不一致: {data_path}")
+        if int(metadata["unique_keys"]) != len(frame):
+            raise RuntimeError(f"分区元数据唯一键计数不一致: {data_path}")
         if int(frame.duplicated(BUSINESS_KEY).sum()) != 0:
             raise RuntimeError(f"分区文件业务键重复: {data_path}")
         if set(frame["trade_date"]) != {trade_date}:
@@ -306,6 +325,14 @@ def load_partition_metadata(run_dir: Path) -> list[dict[str, Any]]:
             raise RuntimeError(f"分区文件标签计数不一致: {data_path}")
         if not frame["source_row_hash"].str.fullmatch(r"[0-9a-f]{64}").all():
             raise RuntimeError(f"分区文件存在非法行哈希: {data_path}")
+        recomputed_hashes = frame.apply(source_row_hash, axis=1)
+        if not recomputed_hashes.equals(frame["source_row_hash"]):
+            mismatch_count = int(
+                (recomputed_hashes != frame["source_row_hash"]).sum()
+            )
+            raise RuntimeError(
+                f"分区文件有 {mismatch_count} 条源行哈希不一致: {data_path}"
+            )
         result.append(metadata)
     return result
 

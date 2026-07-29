@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -21,7 +23,9 @@ from backfill_kpl_list_dry_run import (  # noqa: E402
     fetch_kpl_trade_date,
     load_and_validate_config,
     load_partition_metadata,
+    normalize_source_frame,
     source_row_hash,
+    write_deterministic_gzip_csv,
     validate_parameters,
     write_partition,
 )
@@ -94,6 +98,16 @@ class KplListBackfillDryRunTests(unittest.TestCase):
         changed["amount"] = 1001.0
         self.assertNotEqual(first, source_row_hash(changed))
 
+    def test_normalized_source_hash_survives_csv_round_trip(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "round-trip.csv.gz"
+            frame = normalize_source_frame(kpl_frame("涨停"))
+            frame["source_row_hash"] = frame.apply(source_row_hash, axis=1)
+            write_deterministic_gzip_csv(path, frame)
+            loaded = pd.read_csv(path, dtype=str, keep_default_na=False)
+            recomputed = loaded.apply(source_row_hash, axis=1)
+            self.assertTrue(recomputed.equals(loaded["source_row_hash"]))
+
     def test_partition_files_are_hashed_and_resume_verified(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             run_dir = Path(temp_dir)
@@ -115,6 +129,34 @@ class KplListBackfillDryRunTests(unittest.TestCase):
             with data_path.open("ab") as stream:
                 stream.write(b"tampered")
             with self.assertRaisesRegex(RuntimeError, "哈希不一致"):
+                load_partition_metadata(run_dir)
+
+    def test_resume_recomputes_source_hash_after_file_hash_is_replaced(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            run_dir = Path(temp_dir)
+            frame = normalize_source_frame(kpl_frame("涨停"))
+            frame["source_row_hash"] = frame.apply(source_row_hash, axis=1)
+            write_partition(
+                run_dir,
+                trade_date="20260728",
+                frame=frame,
+                tag_rows={tag: int(tag == "涨停") for tag in KPL_TAGS},
+                fetched_at="2026-07-29T20:00:00+08:00",
+                request_count=5,
+            )
+            data_path = run_dir / "partitions" / "20260728.csv.gz"
+            changed = pd.read_csv(data_path, dtype=str, keep_default_na=False)
+            changed.loc[0, "amount"] = "999999"
+            write_deterministic_gzip_csv(data_path, changed)
+            metadata_path = run_dir / "partitions" / "20260728.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["file_sha256"] = hashlib.sha256(
+                data_path.read_bytes()
+            ).hexdigest()
+            metadata_path.write_text(
+                json.dumps(metadata, ensure_ascii=False), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(RuntimeError, "源行哈希不一致"):
                 load_partition_metadata(run_dir)
 
     def test_partition_resume_rejects_sidecar_request_hash_tampering(self):
