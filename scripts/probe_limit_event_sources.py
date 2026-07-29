@@ -284,11 +284,14 @@ def fetch_probe_sources(
             endpoint="kpl_list", partition=tag, frame=frame,
             capped=len(frame) >= 8000,
         ))
-    combined_kpl = pd.concat(
-        [frame for frame in kpl_frames.values() if not frame.empty],
+    combined_kpl_keys = pd.concat(
+        [
+            frame[KEY_COLUMNS["kpl_list"]]
+            for frame in kpl_frames.values() if not frame.empty
+        ],
         ignore_index=True,
     )
-    duplicate_kpl = int(combined_kpl.duplicated(KEY_COLUMNS["kpl_list"]).sum())
+    duplicate_kpl = int(combined_kpl_keys.duplicated().sum())
     if duplicate_kpl:
         raise RuntimeError(
             f"kpl_list/{trade_date} 跨标签存在 {duplicate_kpl} 条重复业务键"
@@ -465,6 +468,14 @@ def build_quality_report(
         ),
         "auction_pre_close_comparable": int(comparable.sum()),
         "auction_pre_close_mismatch": mismatch,
+        "daily_closed_not_in_limit_list_d_codes": sorted(
+            daily_closed - limit_codes
+        ),
+        "limit_list_d_not_in_daily_closed_codes": sorted(
+            limit_codes - daily_closed
+        ),
+        "kpl_not_in_limit_list_d_codes": sorted(kpl_codes - limit_codes),
+        "limit_list_d_not_in_kpl_codes": sorted(limit_codes - kpl_codes),
     }
     return unit_checks, cross_checks
 
