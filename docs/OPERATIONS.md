@@ -156,6 +156,19 @@ python scripts/publish_versioned_strategy_picks.py \
 dry-run。结果只写 `strategy_picks_versioned`；原 `strategy_picks` 不覆盖。
 `007` 将日期、数量勾稽、正价格以及 `(run_id,strategy_version)` 一致性下沉为数据库约束。
 
+## 策略可成交回测
+
+统一策略版本发布后，用只读工具按 D+1 开盘买入、D+2 收盘卖出评估：
+
+```bash
+python scripts/backtest_strategy_execution.py 20260105 20260724 \
+  --top-n 1 --sleeves 2 --cost-bps 20
+```
+
+默认排除次日一字涨停和无法可靠处理公司行动的记录，使用两个轮换资金槽近似 T+1 资金
+占用。`cost-bps` 是完整买卖的模拟成本，需要按实际券商费率调整。结果只写 `reports/`，
+不会修改数据库。详细口径及限制见 `docs/STRATEGY_EXECUTION_BACKTEST.md`。
+
 ## 测试
 
 ```bash

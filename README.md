@@ -31,6 +31,7 @@ python run_backfill.py 20260701 20260728
 - [数据字典](docs/DATA_DICTIONARY.md)：字段、单位、主键及业务口径
 - [运行手册](docs/OPERATIONS.md)：配置、日常运行、回溯和恢复
 - [可靠性与质量门禁](docs/RELIABILITY.md)：事务、幂等、数据校验和已知边界
+- [策略可成交回测](docs/STRATEGY_EXECUTION_BACKTEST.md)：T+1、可买性、成本和小资金 Top-N 口径
 - [数据库参考 DDL](sql/schema.sql)：新环境建表参考
 
 ## 目录结构
@@ -48,6 +49,7 @@ stock_data/
 │   ├── update_valuation.py      # 每日估值
 │   ├── update_fina.py           # 财务指标
 │   ├── export_report.py         # Excel 报告与策略落库
+│   ├── backtest_strategy_execution.py # 版本化策略只读可成交回测
 │   └── generate_ai_prompt.py    # AI Prompt
 ├── reports/                     # 产出目录
 ├── docs/                        # 项目文档
