@@ -169,6 +169,21 @@ python scripts/backtest_strategy_execution.py 20260105 20260724 \
 占用。`cost-bps` 是完整买卖的模拟成本，需要按实际券商费率调整。结果只写 `reports/`，
 不会修改数据库。详细口径及限制见 `docs/STRATEGY_EXECUTION_BACKTEST.md`。
 
+## 涨停事件数据源只读探针
+
+在创建新表或历史回补前，用一个现有核心数据完整的交易日验证接口字段、题材分页、金额
+单位和预计调用量：
+
+```bash
+python scripts/probe_limit_event_sources.py 20260728
+```
+
+工具显式使用 PostgreSQL 只读事务并只调用 Tushare 查询接口，不提供 `--apply` 参数。
+结果写入 `reports/limit_event_source_probe_YYYYMMDD.csv/.json`；JSON 清单记录 Git、脚本
+SHA-256、数据库只读状态、题材分页、单位检查、跨源差异和历史回补容量估算。任一必需字段
+缺失、业务键重复、日期串分区、分页重叠、到达最大页数或单位检查失败都会终止，不执行
+数据库写入。完整设计见 `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md`。
+
 ## 测试
 
 ```bash
