@@ -39,11 +39,11 @@
 | `scripts/backfill_kpl_list_dry_run.py` | 阶段 C 已完成全区间 dry-run；2,078 日、578,056 行，全量哈希验收通过 |
 | `docs/KPL_LIST_BACKFILL_RUNBOOK.md` | `kpl_list` 三会话执行记录、请求预算、失败规则、最终哈希和发布前门禁 |
 | `docs/KPL_LIST_PUBLICATION_RUNBOOK.md` | `kpl_list` 计划、空目标备份、测试发布、独立验收、回滚和生产授权 |
-| `scripts/prepare_kpl_list_publication.py` | 隔离库已执行；只读生成绑定提交的预计写入计划 |
-| `scripts/backup_kpl_list_target.py` | 隔离库已执行；只读备份并证明首发目标区间为空 |
-| `scripts/publish_kpl_list.py` | 隔离库 dry-run/正式发布均通过；生产提交仍需三重确认 |
-| `sql/validate_kpl_list_publication.sql` | 隔离库已执行；11 项独立只读验收全部通过 |
-| `scripts/rollback_kpl_list_publication.py` | 隔离库 dry-run/正式回滚均通过；按精确 run_id 删除 |
+| `scripts/prepare_kpl_list_publication.py` | 测试库与生产库均已执行；只读生成绑定提交的计划 |
+| `scripts/backup_kpl_list_target.py` | 测试库与生产库均已执行；生产发布前空目标备份已验收 |
+| `scripts/publish_kpl_list.py` | 测试库和生产库 dry-run/正式发布均通过；提交需三重确认 |
+| `sql/validate_kpl_list_publication.sql` | 测试库和生产库均已执行；11 项独立只读验收通过 |
+| `scripts/rollback_kpl_list_publication.py` | 测试库回滚已验证；生产未回滚，执行仍需精确授权 |
 
 ## 策略版本与验证
 
