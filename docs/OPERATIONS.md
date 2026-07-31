@@ -230,7 +230,9 @@ python scripts/backfill_kpl_list_dry_run.py 20180102 20180102 \
 578,056 行和同数唯一业务键，数据库只读、修改 0 行，`raw_kpl_list` 仍为空。运行目录、
 三会话状态、续跑命令、失败处理和验收 SHA-256 见 `docs/KPL_LIST_BACKFILL_RUNBOOK.md`。
 该本地目录是后续发布输入证据，不得手工编辑或直接导入；发布工具、目标分区备份、测试库
-演练和生产写入均是后续独立权限边界。
+演练和生产写入均是后续独立权限边界。发布资产、隔离测试库命令、三重提交确认、独立验收
+SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。当前资产只完成离线
+实现，尚未对测试库或生产库执行。
 
 ## 测试
 
