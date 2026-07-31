@@ -28,6 +28,7 @@ from backfill_limit_list_d_dry_run import (  # noqa: E402
     load_and_validate_config,
     load_partition_metadata,
     normalize_source_frame,
+    parse_source_time,
     source_row_hash,
     validate_parameters,
     write_deterministic_gzip_csv,
@@ -156,6 +157,21 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 self.reader(),
                 "20260728",
             )
+
+    def test_time_parser_accepts_both_source_representations(self):
+        self.assertEqual(parse_source_time("093000"), 9 * 3600 + 30 * 60)
+        self.assertEqual(parse_source_time("09:30:00"), 9 * 3600 + 30 * 60)
+        self.assertIsNone(parse_source_time(None))
+        with self.assertRaises(ValueError):
+            parse_source_time("9:30")
+
+        colon_times = limit_frame("U")
+        colon_times.loc[0, "first_time"] = "09:30:00"
+        colon_times.loc[0, "last_time"] = "14:55:00"
+        frame, _ = fetch_limit_trade_date(
+            FakePro({"U": colon_times}), self.reader(), "20260728"
+        )
+        self.assertEqual(frame.loc[0, "first_time"], "09:30:00")
 
     def test_history_quality_distinguishes_pre_documented_partition(self):
         self.assertEqual(

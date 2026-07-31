@@ -113,6 +113,28 @@ def history_quality_for_date(trade_date: str) -> str:
     )
 
 
+def parse_source_time(value: Any) -> int | None:
+    normalized = canonical_value(value)
+    if normalized == "":
+        return None
+    if len(normalized) == 8 and normalized[2] == ":" and normalized[5] == ":":
+        compact = normalized.replace(":", "")
+    elif len(normalized) == 6:
+        compact = normalized
+    else:
+        raise ValueError(f"不支持的时间文本: {normalized!r}")
+    if not compact.isdigit():
+        raise ValueError(f"不支持的时间文本: {normalized!r}")
+    hour, minute, second = (
+        int(compact[0:2]),
+        int(compact[2:4]),
+        int(compact[4:6]),
+    )
+    if hour > 23 or minute > 59 or second > 59:
+        raise ValueError(f"非法时间文本: {normalized!r}")
+    return hour * 3600 + minute * 60 + second
+
+
 def validate_source_values(frame: pd.DataFrame, trade_date: str) -> None:
     for field in NONNEGATIVE_FIELDS:
         raw = frame[field]
@@ -134,17 +156,21 @@ def validate_source_values(frame: pd.DataFrame, trade_date: str) -> None:
                 )
 
     normalized = normalize_source_frame(frame)
+    parsed_times: dict[str, pd.Series] = {}
     for field in TIME_FIELDS:
-        invalid = ~normalized[field].str.fullmatch(r"(?:|\d{6})")
-        if bool(invalid.any()):
+        try:
+            parsed_times[field] = normalized[field].map(parse_source_time)
+        except ValueError as exc:
             raise RuntimeError(
-                f"limit_list_d/{trade_date}/{field} 存在非 HHMMSS 时间"
-            )
-    both = normalized["first_time"].ne("") & normalized["last_time"].ne("")
+                f"limit_list_d/{trade_date}/{field} 存在非法时间文本"
+            ) from exc
+    first_times = parsed_times["first_time"]
+    last_times = parsed_times["last_time"]
+    both = first_times.notna() & last_times.notna()
     if bool(
         (
             both
-            & (normalized["first_time"] > normalized["last_time"])
+            & (first_times > last_times)
         ).any()
     ):
         raise RuntimeError(
