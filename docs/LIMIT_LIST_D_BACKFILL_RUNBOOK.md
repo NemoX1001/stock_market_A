@@ -1,0 +1,173 @@
+# `limit_list_d` 历史回补 Dry-run 手册
+
+状态：可续跑的只读 dry-run 工具和离线测试已经实现，尚未调用真实 Tushare 接口。下一权限
+边界是提交资产后执行一个交易日的真实只读 smoke；工具没有 `--apply`，不会写数据库。
+
+## 1. 范围与容量
+
+| 项目 | 冻结值 |
+|---|---|
+| 接口 | `limit_list_d` |
+| 实际最早非空日 | `20191128` |
+| 官方文档历史起点 | `20200101` |
+| 首轮截止日 | 执行时冻结的最近已完成交易日 |
+| 分区 | 每个交易日完整请求 `U`、`D`、`Z` |
+| 业务键 | `(trade_date, ts_code, limit)` |
+| 单类型上限 | 2,500 行；命中即拒绝 |
+| 预计交易日 | 约 1,615 日，以交易日历为准 |
+| 基础请求量 | 约 4,845 次，另加交易日历和有限重试 |
+| 默认限速 | 每分钟 120 次 |
+| 默认进程预算 | 9,000 次 |
+
+容量估算使用 20260728 的 130 行样本，只用于安排时间和额度，不是历史完整性预期。按基础
+请求量和每分钟 120 次估算，纯限速下界约 40 分钟；文件校验、重试和接口延迟另计。
+
+## 2. 数据与时间质量
+
+原始字段严格使用 `probe_limit_event_sources.py` 已验证的接口契约：
+
+```text
+trade_date, ts_code, industry, name, close, pct_chg, amount,
+limit_amount, float_mv, total_mv, turnover_ratio, fd_amount,
+first_time, last_time, open_times, up_stat, limit_times, limit
+```
+
+金额和市值保留 Tushare 的元口径，不在 dry-run 中换算。历史可得时刻无法证明，因此所有
+分区固定使用：
+
+```text
+availability_quality = unknown
+available_at = NULL（发布阶段）
+```
+
+历史范围质量按日期区分：
+
+- `20191128–20191231`：`pre_documented_history`；
+- `20200101` 起：`documented_history`。
+
+这只描述数据位于官方文档范围内还是范围外，不代表当时盘中真实可得。历史记录仍只允许
+用于收盘后研究。
+
+## 3. 工具边界
+
+入口：
+
+```text
+scripts/backfill_limit_list_d_dry_run.py
+```
+
+工具会：
+
+- 通过 Tushare 交易日历枚举区间内开市日；
+- 每日分别请求 `U`（涨停）、`D`（跌停）、`Z`（炸板）；
+- 显式冻结字段、2,500 行上限和请求参数哈希；
+- 校验返回日期、类型、业务键、非负数、整数计数字段和封板时间顺序；
+- 允许某一种类型为空，但拒绝一个交易日三种类型全部为空；
+- 将三类数据合并为一个确定性 gzip 分区，并保存 JSON 审计侧车；
+- 逐行生成可从持久化 CSV 复算的 `source_row_hash`；
+- 在每次续跑前重新校验请求参数、文件、逐行哈希、类型计数和质量标记；
+- 冻结 Git 提交、当前脚本、探针脚本和运行时脚本 SHA-256；
+- 使用 PostgreSQL 只读事务确认 `raw_limit_list_d` 仍为空。
+
+工具不会：
+
+- 写 `raw_limit_list_d`、运行台账或其他数据库表；
+- 修改已经发布的 `raw_kpl_list`；
+- 自动接受 U/D/Z 全空的交易日；
+- 覆盖已有分区或忽略 `.partial` 文件；
+- 提供 `--apply` 或生产发布入口。
+
+## 4. 输出资产
+
+默认目录：
+
+```text
+reports/limit_list_d_backfill_dry_run_起始日_结束日_GIT提交/
+├── run.json
+├── manifest.json
+├── summary.csv
+└── partitions/
+    ├── YYYYMMDD.csv.gz
+    └── YYYYMMDD.json
+```
+
+目录权限为 0700，文件权限为 0600。每个侧车记录：
+
+- 精确请求参数及 SHA-256；
+- gzip 文件 SHA-256；
+- 总行数、唯一键数、U/D/Z 分项行数；
+- 请求数、抓取时间和历史质量；
+- 数据库修改 0 行。
+
+`manifest.json` 汇总已完成/剩余交易日、下一日期、会话状态、请求数、行数、依赖哈希和
+`summary.csv` SHA-256。
+
+## 5. 单日真实 smoke
+
+只有在代码、测试和文档提交后才能运行，因为工具拒绝脏工作树。建议先复用已完成跨源探针
+的 20260728：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
+  --request-budget 4 \
+  --max-trade-dates 1
+```
+
+预计调用一次交易日历和三次 `limit_list_d`。smoke 的通过条件：
+
+1. `manifest.status=complete`；
+2. 交易日、分区和 U/D/Z 请求均完整；
+3. 业务键重复、类型串分区和上限命中均为 0；
+4. 每个源行哈希均可从 gzip 中复算；
+5. `raw_limit_list_d` 查询事务为只读且保持 0 行；
+6. 工作树、脚本和依赖哈希与 `run.json` 一致。
+
+真实接口调用需要单独授权。首次 smoke 失败时保留目录作为失败证据；修复代码后必须使用新
+提交和新目录，不得用新代码续跑旧清单。
+
+## 6. 全区间执行
+
+单日 smoke 独立验收通过后，冻结最近已完成交易日并创建新目录：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20191128 截止日 \
+  --request-budget 9000
+```
+
+默认预算足以覆盖当前约 4,845 次基础请求，但账户当天可能还有其他 API 消耗。进程预算不
+代表账户全局剩余额度。若因预算安全结束为 `partial`，使用相同提交和参数续跑：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20191128 截止日 \
+  --resume reports/limit_list_d_backfill_dry_run_20191128_截止日_GIT提交 \
+  --request-budget 9000
+```
+
+## 7. 失败门禁
+
+以下任一情况立即失败并写入脱敏错误摘要：
+
+- 权限、限流或网络错误超过有限重试；
+- 返回缺字段、其他日期或其他 `limit` 类型；
+- 单类型达到 2,500 行，无法证明未截断；
+- 三种类型全部为空；
+- 业务键为空或重复；
+- 金额、市值、封单额、开板数或连板数为负；
+- `open_times` 或 `limit_times` 不是整数；
+- 封板时间不是 `HHMMSS`，或首次封板晚于最后封板；
+- 已有 gzip、侧车、请求参数、行哈希、类型计数或质量标记不一致；
+- Git、脚本或依赖 SHA-256 漂移；
+- `raw_limit_list_d` 不再为空。
+
+失败后不得手工修改 CSV、JSON 或哈希。先定位来源问题；需要改变字段或时间规则时，必须
+同步数据字典、采集设计、测试和新运行清单。
+
+## 8. 后续权限边界
+
+1. 单日真实 smoke：只调用 Tushare、只读检查 PostgreSQL、数据库 0 写入；
+2. 全区间 dry-run：同样不写数据库，但消耗约 4,846 次请求；
+3. 全量独立验收和发布工具设计；
+4. 隔离测试库发布/回滚演练；
+5. 生产备份、dry-run 和正式发布分别授权。
+
+本手册和 dry-run 工具不授权任何数据库写入。

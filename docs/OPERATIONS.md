@@ -238,6 +238,21 @@ SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。202
 run_id `5120fe37-5036-4a86-af46-f1cd60dfeb48` 已提交并通过 11 项独立只读验收：
 `raw_kpl_list=578056`、分区 2,078、运行记录 1。生产回滚未执行且仍需单独授权。
 
+## `limit_list_d` 历史 dry-run（尚未真实调用）
+
+工具逐交易日完整请求 U/D/Z，只保存本地审计分区，不提供写库参数。提交资产后，单日
+smoke 命令为：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
+  --request-budget 4 \
+  --max-trade-dates 1
+```
+
+该命令预计调用一次交易日历和三次接口；必须单独授权后执行。它会在 PostgreSQL 只读事务
+中确认 `raw_limit_list_d=0`，不会修改已经发布的 `raw_kpl_list`。完整字段、质量分级、
+续跑和失败规则见 `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
+
 ## 测试
 
 ```bash

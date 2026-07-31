@@ -374,4 +374,6 @@ dry-run 已于 2026-07-31 完成：2,078 日、578,056 行、578,056 个唯一�
 阶段 B 已闭环；阶段 C 的 `kpl_list` 全区间本地 dry-run、隔离库演练和生产发布均已通过，
 生产发布后的 11 项独立只读检查全部成功。当前下一动作是按
 `limit_list_d → kpl_concept_cons → stk_auction` 逐源完成 dry-run、备份、发布和验收。
+`limit_list_d` 的离线 dry-run 资产已实现，尚未真实调用；其逐日分区完整请求 U/D/Z，
+并将 2019 年记录标为 `pre_documented_history`。
 `kpl_list` 已入原始层不等于规范化研究层或正式日报已经接入；其余接口仍需分别授权。
