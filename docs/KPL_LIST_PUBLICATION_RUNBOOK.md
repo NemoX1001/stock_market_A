@@ -1,8 +1,8 @@
 # `kpl_list` 历史数据发布与回滚手册
 
-状态：发布计划、空目标备份、受控发布、独立验收和按 `run_id` 回滚资产已经实现；尚未在
-隔离测试库或生产库执行。本文的下一权限边界是创建隔离测试库并完成发布/验收/回滚演练。
-生产库写入必须在演练通过、文档固化后再次单独授权。
+状态：发布计划、空目标备份、受控发布、独立验收和按 `run_id` 回滚资产已经实现；隔离
+测试库发布/验收/回滚演练已于 2026-07-31 全部通过，测试库恢复为空并保留。生产库仍为
+0 行；生产发布必须在重新生成绑定当前提交的计划与备份后再次单独授权。
 
 ## 1. 冻结输入与预计写入
 
@@ -153,7 +153,47 @@ python scripts/rollback_kpl_list_publication.py PUBLICATION_RECEIPT \
 最后以 `sql/validate_limit_event_schema.sql -v expect_empty=1` 确认六张表恢复为空。测试库保留
 还是删除需单独决定；删除数据库属于破坏性操作，不包含在发布演练授权内。
 
-## 7. 生产发布
+## 7. 2026-07-31 隔离测试库执行记录
+
+演练数据库：
+
+```text
+stock_db_kpl_publish_test_20260731
+```
+
+演练前确认同名数据库不存在。随后依次完成 008 迁移 dry-run、正式迁移和空结构验收：
+缺失表、字段、索引均为 0，43 项约束有效，6 张表均为 0 行。演练使用发布 `run_id`：
+
+```text
+0502d9b0-adda-4690-b634-31939c0da8ad
+```
+
+关键证据均位于本机忽略目录，未纳入 Git：
+
+| 证据 | SHA-256 |
+|---|---|
+| `reports/kpl_list_publication_plan_stock_db_kpl_publish_test_20260731.json` | `f2cf619d8b2cad0e4c93c9d8a863de8fe75d60e141b751900a31601f607a9be5` |
+| `backups/before_kpl_list_publish_stock_db_kpl_publish_test_20260731_20180102_20260728_20260731_085950/manifest.json` | `20ccaf978baec7b7b265323c4dbd76643de922e948a20517ef1d85a0950e21aa` |
+| `reports/kpl_list_publication_stock_db_kpl_publish_test_20260731_0502d9b0adda_20260731_090113.json`（发布 dry-run） | `793f5e6019643723c485dd344678af095389a9faed5c20d5ed1ac6a4ebd1dfcf` |
+| `reports/kpl_list_publication_stock_db_kpl_publish_test_20260731_0502d9b0adda_20260731_090309.json`（正式测试发布） | `054d500fb6158880a62d6e89e7e8cf9da0cb21a52ce4f07cd88650acaeb579d1` |
+| `reports/kpl_list_rollback_stock_db_kpl_publish_test_20260731_0502d9b0adda_20260731_090513.json`（回滚 dry-run） | `f078c7dcd95e1bcf8a1fb03f8be22ee746dd81bfeab252f794aac99b0fd6eb34` |
+| `reports/kpl_list_rollback_stock_db_kpl_publish_test_20260731_0502d9b0adda_20260731_090646.json`（正式测试回滚） | `96a97a8761e644dcca31160e56111fcc469794a89b13e3b5fc1501d3d61e755e` |
+
+执行结果：
+
+1. 发布 dry-run 完整装载并校验 578,056 条原始行、2,078 条分区和一条运行记录后回滚；
+   独立查询确认 6 张表仍为空。
+2. 正式测试发布提交 580,135 条数据库记录。独立 SQL 的 11 项检查全部通过，包括日期
+   范围、业务键唯一性、来源哈希、分区行数和运行状态。
+3. 回滚 dry-run 后再次执行发布验收，11 项仍全部通过，证明未实际删除。
+4. 正式回滚只删除该 `run_id` 的 580,135 条记录；空结构验收确认 6 张表全部恢复为 0，
+   43 项约束继续有效。
+5. 演练前后均独立查询生产库 `stock_db.raw_kpl_list=0`，生产库未被触碰。
+
+测试库当前保留供审计，不自动删除。上述计划绑定发布资产提交 `3e89aee`，只可证明测试
+演练，不得改名或复用于生产发布。
+
+## 8. 生产发布
 
 测试演练和文档提交会改变 Git 提交，因此生产发布前必须重新生成 `stock_db` 计划和备份。
 申请生产授权时至少列明：
@@ -166,7 +206,7 @@ python scripts/rollback_kpl_list_publication.py PUBLICATION_RECEIPT \
 
 未经该授权，不执行带 `--apply --confirm-target stock_db` 的命令。
 
-## 8. 失败与回滚规则
+## 9. 失败与回滚规则
 
 以下任一情况立即停止，不修改计划或备份：
 

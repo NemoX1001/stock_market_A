@@ -231,8 +231,10 @@ python scripts/backfill_kpl_list_dry_run.py 20180102 20180102 \
 三会话状态、续跑命令、失败处理和验收 SHA-256 见 `docs/KPL_LIST_BACKFILL_RUNBOOK.md`。
 该本地目录是后续发布输入证据，不得手工编辑或直接导入；发布工具、目标分区备份、测试库
 演练和生产写入均是后续独立权限边界。发布资产、隔离测试库命令、三重提交确认、独立验收
-SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。当前资产只完成离线
-实现，尚未对测试库或生产库执行。
+SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。2026-07-31 已在
+`stock_db_kpl_publish_test_20260731` 完成发布 dry-run、正式发布、独立验收、回滚 dry-run
+和正式回滚，最终测试库 6 张表恢复为空；生产库仍为空。生产发布前必须基于最新干净提交
+重新生成只指向 `stock_db` 的计划和备份，并获得单独写入授权。
 
 ## 测试
 
