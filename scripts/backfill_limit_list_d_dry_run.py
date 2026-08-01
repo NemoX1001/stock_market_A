@@ -529,6 +529,7 @@ def write_partition(
 
     partition_dir = run_dir / "partitions"
     partition_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(partition_dir, 0o700)
     data_path = partition_dir / f"{trade_date}.csv.gz"
     metadata_path = partition_dir / f"{trade_date}.json"
     if data_path.exists() or metadata_path.exists():
@@ -564,6 +565,12 @@ def recover_or_reject_partial_files(run_dir: Path) -> None:
     partition_dir = run_dir / "partitions"
     if not partition_dir.exists():
         return
+    actual_mode = partition_dir.stat().st_mode & 0o777
+    if actual_mode != 0o700:
+        raise RuntimeError(
+            f"分区目录权限必须为 0700，实际为 {actual_mode:04o}: "
+            f"{partition_dir}"
+        )
     for metadata_partial in partition_dir.glob("*.json.partial"):
         metadata = json.loads(metadata_partial.read_text(encoding="utf-8"))
         data_path = partition_dir / str(metadata["file"])

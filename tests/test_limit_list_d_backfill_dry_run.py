@@ -354,6 +354,12 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             self.assertEqual(
                 load_partition_metadata(run_dir), [metadata]
             )
+            partition_dir = run_dir / "partitions"
+            self.assertEqual(partition_dir.stat().st_mode & 0o777, 0o700)
+            partition_dir.chmod(0o755)
+            with self.assertRaisesRegex(RuntimeError, "目录权限必须为 0700"):
+                load_partition_metadata(run_dir)
+            partition_dir.chmod(0o700)
             self.assertEqual(
                 metadata["history_quality"], "documented_history"
             )
