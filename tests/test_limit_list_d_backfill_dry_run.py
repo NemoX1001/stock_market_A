@@ -26,6 +26,7 @@ from backfill_limit_list_d_dry_run import (  # noqa: E402
     create_run_config,
     fetch_limit_trade_date,
     history_quality_for_date,
+    inherit_seed_partitions,
     load_and_validate_config,
     load_partition_metadata,
     normalize_source_frame,
@@ -33,6 +34,7 @@ from backfill_limit_list_d_dry_run import (  # noqa: E402
     source_row_hash,
     validate_source_values,
     validate_parameters,
+    validate_seed_run,
     write_deterministic_gzip_csv,
     write_partition,
 )
@@ -264,6 +266,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         self.assertEqual(parse_source_time("93436"), 9 * 3600 + 34 * 60 + 36)
         self.assertEqual(parse_source_time("09:30:00"), 9 * 3600 + 30 * 60)
         self.assertIsNone(parse_source_time(None))
+        self.assertIsNone(parse_source_time("0"))
         with self.assertRaises(ValueError):
             parse_source_time("9:30")
 
@@ -301,7 +304,11 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         reversed_time.loc[0, "last_time"] = "131709"
         self.assertEqual(
             validate_source_values(reversed_time, "20200421"),
-            {"first_time_after_last_time_rows": 1},
+            {
+                "first_time_after_last_time_rows": 1,
+                "zero_time_sentinel_rows": 0,
+                "zero_market_placeholder_rows": 0,
+            },
         )
         frame, _, _ = fetch_limit_trade_date(
             FakePro({"U": reversed_time}),
@@ -310,6 +317,33 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         )
         self.assertEqual(frame.loc[0, "first_time"], "153103")
         self.assertEqual(frame.loc[0, "last_time"], "131709")
+
+        placeholder = limit_frame("D", trade_date="20260427")
+        placeholder.loc[0, "close"] = 0
+        placeholder.loc[0, "pct_chg"] = -100
+        for field in (
+            "amount",
+            "limit_amount",
+            "float_mv",
+            "total_mv",
+            "turnover_ratio",
+            "fd_amount",
+        ):
+            placeholder.loc[0, field] = 0
+        placeholder.loc[0, "first_time"] = None
+        placeholder.loc[0, "last_time"] = "0"
+        self.assertEqual(
+            validate_source_values(placeholder, "20260427"),
+            {
+                "first_time_after_last_time_rows": 0,
+                "zero_time_sentinel_rows": 1,
+                "zero_market_placeholder_rows": 1,
+            },
+        )
+        frame, _, _ = fetch_limit_trade_date(
+            FakePro({"D": placeholder}), self.reader(), "20260427"
+        )
+        self.assertEqual(frame.loc[0, "last_time"], "0")
 
     def test_history_quality_distinguishes_pre_documented_partition(self):
         self.assertEqual(
@@ -366,7 +400,11 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             self.assertEqual(metadata["availability_quality"], "unknown")
             self.assertEqual(
                 metadata["source_quality_counts"],
-                {"first_time_after_last_time_rows": 0},
+                {
+                    "first_time_after_last_time_rows": 0,
+                    "zero_time_sentinel_rows": 0,
+                    "zero_market_placeholder_rows": 0,
+                },
             )
 
             metadata_path = run_dir / "partitions" / "20260728.json"
@@ -496,6 +534,108 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                     dependencies=changed_dependencies,
                 )
 
+    def test_schema_v3_seed_is_reverified_and_inherited_as_v4(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            seed_dir = root / "seed"
+            target_dir = root / "target"
+            seed_dir.mkdir(mode=0o700)
+            target_dir.mkdir(mode=0o700)
+
+            frame = normalize_source_frame(limit_frame("U"))
+            frame["source_row_hash"] = frame.apply(source_row_hash, axis=1)
+            metadata = write_partition(
+                seed_dir,
+                trade_date="20260728",
+                frame=frame,
+                type_rows={"U": 1, "D": 0, "Z": 0},
+                fetch_details=single_fetch_details(
+                    {"U": 1, "D": 0, "Z": 0}
+                ),
+                fetched_at="2026-08-01T10:00:00+08:00",
+                request_count=3,
+            )
+            metadata_path = seed_dir / "partitions" / "20260728.json"
+            legacy_metadata = json.loads(
+                metadata_path.read_text(encoding="utf-8")
+            )
+            legacy_metadata["source_quality_counts"] = {
+                "first_time_after_last_time_rows": 0,
+            }
+            metadata_path.write_text(
+                json.dumps(legacy_metadata, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+            config = create_run_config(
+                start_date="20260728",
+                end_date="20260728",
+                commit="a" * 40,
+                script_hash="b" * 64,
+                dependencies={},
+                database={"database_rows_modified": 0},
+            )
+            config["schema_version"] = 3
+            config["source_quality_rules"] = {
+                "first_time_after_last_time": "preserve_source_and_count",
+            }
+            run_path = seed_dir / "run.json"
+            run_path.write_text(
+                json.dumps(config, ensure_ascii=False), encoding="utf-8"
+            )
+            run_path.chmod(0o600)
+            manifest, summary = build_manifest(
+                config=config,
+                trade_dates=["20260728"],
+                partitions=[metadata],
+                sessions=[{"request_count": 4}],
+                database={"database_rows_modified": 0},
+                status="complete",
+            )
+            summary_path = seed_dir / "summary.csv"
+            summary.to_csv(summary_path, index=False)
+            summary_path.chmod(0o600)
+            manifest["summary_sha256"] = hashlib.sha256(
+                summary_path.read_bytes()
+            ).hexdigest()
+            manifest_path = seed_dir / "manifest.json"
+            manifest_path.write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+            )
+            manifest_path.chmod(0o600)
+
+            seed_config, seed_manifest, seed_partitions = validate_seed_run(
+                seed_dir,
+                start_date="20260728",
+                end_date="20260728",
+                trade_dates=["20260728"],
+            )
+            provenance = inherit_seed_partitions(
+                seed_dir,
+                target_dir,
+                seed_config=seed_config,
+                seed_manifest=seed_manifest,
+                seed_partitions=seed_partitions,
+            )
+            inherited = load_partition_metadata(target_dir)
+            self.assertEqual(len(inherited), 1)
+            self.assertEqual(provenance["inherited_partitions"], 1)
+            self.assertEqual(provenance["inherited_rows"], 1)
+            self.assertEqual(
+                inherited[0]["source_quality_counts"],
+                {
+                    "first_time_after_last_time_rows": 0,
+                    "zero_time_sentinel_rows": 0,
+                    "zero_market_placeholder_rows": 0,
+                },
+            )
+            self.assertEqual(
+                inherited[0]["file_sha256"], metadata["file_sha256"]
+            )
+            self.assertEqual(
+                inherited[0]["inherited_from"]["schema_version"], 3
+            )
+
     def test_manifest_reports_next_date_and_zero_database_writes(self):
         config = create_run_config(
             start_date="20191128",
@@ -514,6 +654,8 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             "history_quality": "pre_documented_history",
             "source_quality_counts": {
                 "first_time_after_last_time_rows": 2,
+                "zero_time_sentinel_rows": 1,
+                "zero_market_placeholder_rows": 1,
             },
             "file": "20191128.csv.gz",
             "file_sha256": "c" * 64,
@@ -531,11 +673,19 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         self.assertEqual(manifest["database_rows_modified"], 0)
         self.assertEqual(
             manifest["source_quality_counts"],
-            {"first_time_after_last_time_rows": 2},
+            {
+                "first_time_after_last_time_rows": 2,
+                "zero_time_sentinel_rows": 1,
+                "zero_market_placeholder_rows": 1,
+            },
         )
         self.assertEqual(
             int(summary.loc[0, "first_time_after_last_time_rows"]),
             2,
+        )
+        self.assertEqual(int(summary.loc[0, "zero_time_sentinel_rows"]), 1)
+        self.assertEqual(
+            int(summary.loc[0, "zero_market_placeholder_rows"]), 1
         )
         self.assertEqual(len(summary), 1)
 

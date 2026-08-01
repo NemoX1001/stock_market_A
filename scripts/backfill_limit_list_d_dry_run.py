@@ -8,8 +8,10 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import time
 import uuid
+from copy import deepcopy
 from datetime import datetime
 from numbers import Integral, Real
 from pathlib import Path
@@ -46,7 +48,11 @@ EXCHANGE_FALLBACKS = ("SH", "SZ", "BJ")
 DEFAULT_REQUESTS_PER_MINUTE = 120
 DEFAULT_REQUEST_BUDGET = 9000
 DEFAULT_MAX_ATTEMPTS = 3
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+LEGACY_SEED_SCHEMA_VERSION = 3
+LEGACY_SOURCE_QUALITY_RULES = {
+    "first_time_after_last_time": "preserve_source_and_count",
+}
 NONNEGATIVE_FIELDS = (
     "amount",
     "limit_amount",
@@ -60,7 +66,22 @@ INTEGER_FIELDS = ("open_times", "limit_times")
 TIME_FIELDS = ("first_time", "last_time")
 SOURCE_QUALITY_RULES = {
     "first_time_after_last_time": "preserve_source_and_count",
+    "zero_time_sentinel": (
+        "preserve_source_count_and_exclude_from_time_comparison"
+    ),
+    "zero_market_placeholder": (
+        "preserve_source_count_and_exclude_from_research"
+    ),
 }
+ZERO_MARKET_FIELDS = (
+    "close",
+    "amount",
+    "limit_amount",
+    "float_mv",
+    "total_mv",
+    "turnover_ratio",
+    "fd_amount",
+)
 
 
 def validate_parameters(
@@ -119,7 +140,7 @@ def history_quality_for_date(trade_date: str) -> str:
 
 def parse_source_time(value: Any) -> int | None:
     normalized = canonical_value(value)
-    if normalized == "":
+    if normalized in ("", "0"):
         return None
     if len(normalized) == 8 and normalized[2] == ":" and normalized[5] == ":":
         compact = normalized.replace(":", "")
@@ -166,6 +187,21 @@ def validate_source_values(
                 )
 
     normalized = normalize_source_frame(frame)
+    zero_time_rows = int(
+        normalized[list(TIME_FIELDS)].eq("0").any(axis=1).sum()
+    )
+    zero_market = normalized[list(ZERO_MARKET_FIELDS)].apply(
+        pd.to_numeric, errors="coerce"
+    )
+    zero_market_rows = int(
+        (
+            zero_market.notna().all(axis=1)
+            & zero_market.eq(0).all(axis=1)
+            & pd.to_numeric(
+                normalized["pct_chg"], errors="coerce"
+            ).eq(-100)
+        ).sum()
+    )
     parsed_times: dict[str, pd.Series] = {}
     for field in TIME_FIELDS:
         try:
@@ -186,6 +222,8 @@ def validate_source_values(
     )
     return {
         "first_time_after_last_time_rows": reversed_time_rows,
+        "zero_time_sentinel_rows": zero_time_rows,
+        "zero_market_placeholder_rows": zero_market_rows,
     }
 
 
@@ -602,7 +640,11 @@ def recover_or_reject_partial_files(run_dir: Path) -> None:
         )
 
 
-def load_partition_metadata(run_dir: Path) -> list[dict[str, Any]]:
+def load_partition_metadata(
+    run_dir: Path,
+    *,
+    allow_legacy_quality_counts: bool = False,
+) -> list[dict[str, Any]]:
     recover_or_reject_partial_files(run_dir)
     partition_dir = run_dir / "partitions"
     if not partition_dir.exists():
@@ -675,12 +717,213 @@ def load_partition_metadata(run_dir: Path) -> list[dict[str, Any]]:
                 f"分区文件有 {mismatch_count} 条源行哈希不一致: {data_path}"
             )
         actual_quality_counts = validate_source_values(frame, trade_date)
-        if metadata.get("source_quality_counts") != actual_quality_counts:
+        recorded_quality_counts = metadata.get("source_quality_counts")
+        legacy_quality_counts = {
+            "first_time_after_last_time_rows": actual_quality_counts[
+                "first_time_after_last_time_rows"
+            ],
+        }
+        legacy_compatible = (
+            allow_legacy_quality_counts
+            and recorded_quality_counts == legacy_quality_counts
+            and actual_quality_counts["zero_time_sentinel_rows"] == 0
+            and actual_quality_counts["zero_market_placeholder_rows"] == 0
+        )
+        if (
+            recorded_quality_counts != actual_quality_counts
+            and not legacy_compatible
+        ):
             raise RuntimeError(
                 f"分区源质量计数不一致: {data_path}"
             )
         result.append(metadata)
     return result
+
+
+def _require_mode(path: Path, expected_mode: int) -> None:
+    actual_mode = path.stat().st_mode & 0o777
+    if actual_mode != expected_mode:
+        raise RuntimeError(
+            f"继承来源权限必须为 {expected_mode:04o}，"
+            f"实际为 {actual_mode:04o}: {path}"
+        )
+
+
+def validate_seed_run(
+    seed_run_dir: Path,
+    *,
+    start_date: str,
+    end_date: str,
+    trade_dates: list[str],
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    seed_run_dir = seed_run_dir.resolve()
+    if not seed_run_dir.is_dir():
+        raise RuntimeError(f"继承来源目录不存在: {seed_run_dir}")
+    _require_mode(seed_run_dir, 0o700)
+    config_path = seed_run_dir / "run.json"
+    manifest_path = seed_run_dir / "manifest.json"
+    summary_path = seed_run_dir / "summary.csv"
+    for path in (config_path, manifest_path, summary_path):
+        if not path.is_file():
+            raise RuntimeError(f"继承来源缺少文件: {path}")
+        _require_mode(path, 0o600)
+
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    expected = {
+        "schema_version": LEGACY_SEED_SCHEMA_VERSION,
+        "mode": "limit_list_d_backfill_dry_run",
+        "source_endpoint": SOURCE_ENDPOINT,
+        "start_date": start_date,
+        "end_date": end_date,
+        "source_start_date": SOURCE_START_DATE,
+        "documented_start_date": DOCUMENTED_START_DATE,
+        "limit_types": list(LIMIT_TYPES),
+        "source_fields": SOURCE_FIELDS,
+        "business_key": BUSINESS_KEY,
+        "max_rows_per_type": MAX_ROWS_PER_TYPE,
+        "exchange_fallbacks": list(EXCHANGE_FALLBACKS),
+        "source_quality_rules": LEGACY_SOURCE_QUALITY_RULES,
+        "git_dirty": False,
+    }
+    mismatches = {
+        key: {"expected": value, "actual": config.get(key)}
+        for key, value in expected.items()
+        if config.get(key) != value
+    }
+    if mismatches:
+        raise RuntimeError(
+            "继承来源配置不兼容: "
+            + json.dumps(mismatches, ensure_ascii=False, default=str)
+        )
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("run_id") != config.get("run_id"):
+        raise RuntimeError("继承来源 run_id 不一致")
+    if manifest.get("git_commit") != config.get("git_commit"):
+        raise RuntimeError("继承来源 Git 提交不一致")
+    if manifest.get("script_sha256") != config.get("script_sha256"):
+        raise RuntimeError("继承来源脚本哈希不一致")
+    if int(manifest.get("database_rows_modified", -1)) != 0:
+        raise RuntimeError("继承来源报告数据库写入，拒绝继承")
+    if manifest.get("summary_sha256") != file_sha256(summary_path):
+        raise RuntimeError("继承来源 summary.csv 哈希不一致")
+
+    partitions = load_partition_metadata(
+        seed_run_dir, allow_legacy_quality_counts=True
+    )
+    completed_dates = [str(item["trade_date"]) for item in partitions]
+    if completed_dates != trade_dates[: len(completed_dates)]:
+        raise RuntimeError("继承来源分区不是请求交易日区间的连续前缀")
+    manifest_checks = {
+        "trade_dates_completed": len(partitions),
+        "rows": sum(int(item["rows"]) for item in partitions),
+        "unique_keys": sum(
+            int(item["unique_keys"]) for item in partitions
+        ),
+        "partition_request_count_total": sum(
+            int(item["request_count"]) for item in partitions
+        ),
+    }
+    manifest_mismatches = {
+        key: {"expected": value, "actual": manifest.get(key)}
+        for key, value in manifest_checks.items()
+        if int(manifest.get(key, -1)) != value
+    }
+    if manifest_mismatches:
+        raise RuntimeError(
+            "继承来源清单与分区不一致: "
+            + json.dumps(manifest_mismatches, ensure_ascii=False)
+        )
+    return config, manifest, partitions
+
+
+def inherit_seed_partitions(
+    seed_run_dir: Path,
+    run_dir: Path,
+    *,
+    seed_config: dict[str, Any],
+    seed_manifest: dict[str, Any],
+    seed_partitions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    seed_run_dir = seed_run_dir.resolve()
+    run_dir = run_dir.resolve()
+    if seed_run_dir == run_dir:
+        raise RuntimeError("继承来源目录不能与新运行目录相同")
+    partition_dir = run_dir / "partitions"
+    partition_dir.mkdir(parents=True, exist_ok=False)
+    os.chmod(partition_dir, 0o700)
+
+    for legacy_metadata in seed_partitions:
+        trade_date = str(legacy_metadata["trade_date"])
+        source_data_path = (
+            seed_run_dir / "partitions" / f"{trade_date}.csv.gz"
+        )
+        source_metadata_path = (
+            seed_run_dir / "partitions" / f"{trade_date}.json"
+        )
+        _require_mode(source_data_path, 0o600)
+        _require_mode(source_metadata_path, 0o600)
+        target_data_path = partition_dir / source_data_path.name
+        if target_data_path.exists():
+            raise RuntimeError(f"继承目标已存在: {target_data_path}")
+        shutil.copyfile(source_data_path, target_data_path)
+        os.chmod(target_data_path, 0o600)
+
+        frame = pd.read_csv(
+            target_data_path, dtype=str, keep_default_na=False
+        )
+        metadata = deepcopy(legacy_metadata)
+        metadata["source_quality_counts"] = validate_source_values(
+            frame, trade_date
+        )
+        metadata["inherited_from"] = {
+            "run_id": seed_config["run_id"],
+            "schema_version": seed_config["schema_version"],
+            "git_commit": seed_config["git_commit"],
+            "source_manifest_sha256": file_sha256(
+                seed_run_dir / "manifest.json"
+            ),
+            "source_metadata_sha256": file_sha256(source_metadata_path),
+            "source_file_sha256": legacy_metadata["file_sha256"],
+        }
+        atomic_write_json(
+            partition_dir / f"{trade_date}.json", metadata
+        )
+
+    inherited = load_partition_metadata(run_dir)
+    if len(inherited) != len(seed_partitions):
+        raise RuntimeError("继承完成后的分区数量不一致")
+    return seed_inheritance_metadata(
+        seed_run_dir,
+        seed_config=seed_config,
+        seed_manifest=seed_manifest,
+        seed_partitions=inherited,
+    )
+
+
+def seed_inheritance_metadata(
+    seed_run_dir: Path,
+    *,
+    seed_config: dict[str, Any],
+    seed_manifest: dict[str, Any],
+    seed_partitions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    seed_run_dir = seed_run_dir.resolve()
+    return {
+        "source_run_dir": str(seed_run_dir),
+        "source_run_id": seed_config["run_id"],
+        "source_schema_version": seed_config["schema_version"],
+        "source_git_commit": seed_config["git_commit"],
+        "source_manifest_sha256": file_sha256(
+            seed_run_dir / "manifest.json"
+        ),
+        "source_status": seed_manifest.get("status"),
+        "inherited_partitions": len(seed_partitions),
+        "inherited_rows": sum(
+            int(item["rows"]) for item in seed_partitions
+        ),
+        "database_rows_modified": 0,
+    }
 
 
 def dependency_sha256() -> dict[str, str]:
@@ -737,8 +980,9 @@ def create_run_config(
     script_hash: str,
     dependencies: dict[str, str],
     database: dict[str, Any],
+    inheritance: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    config = {
         "schema_version": SCHEMA_VERSION,
         "run_id": str(uuid.uuid4()),
         "mode": "limit_list_d_backfill_dry_run",
@@ -766,6 +1010,9 @@ def create_run_config(
         "source_quality_rules": SOURCE_QUALITY_RULES,
         "database": database,
     }
+    if inheritance is not None:
+        config["inheritance"] = inheritance
+    return config
 
 
 def load_and_validate_config(
@@ -845,6 +1092,13 @@ def build_manifest(
                 "first_time_after_last_time_rows": item[
                     "source_quality_counts"
                 ]["first_time_after_last_time_rows"],
+                "zero_time_sentinel_rows": item[
+                    "source_quality_counts"
+                ]["zero_time_sentinel_rows"],
+                "zero_market_placeholder_rows": item[
+                    "source_quality_counts"
+                ]["zero_market_placeholder_rows"],
+                "inherited": "inherited_from" in item,
                 "file": item["file"],
                 "file_sha256": item["file_sha256"],
             }
@@ -889,13 +1143,25 @@ def build_manifest(
         "history_quality_rule": config["history_quality_rule"],
         "source_quality_rules": config["source_quality_rules"],
         "source_quality_counts": {
-            "first_time_after_last_time_rows": sum(
-                int(item["source_quality_counts"][
-                    "first_time_after_last_time_rows"
-                ])
+            quality_key: sum(
+                int(item["source_quality_counts"][quality_key])
                 for item in ordered
-            ),
+            )
+            for quality_key in (
+                "first_time_after_last_time_rows",
+                "zero_time_sentinel_rows",
+                "zero_market_placeholder_rows",
+            )
         },
+        "inheritance": config.get("inheritance"),
+        "inherited_partition_count": sum(
+            int("inherited_from" in item) for item in ordered
+        ),
+        "inherited_rows": sum(
+            int(item["rows"])
+            for item in ordered
+            if "inherited_from" in item
+        ),
         "database": database,
         "database_rows_modified": 0,
         "partitions_directory": "partitions",
@@ -905,6 +1171,8 @@ def build_manifest(
             "历史记录的实际可得时间未知，发布时 availability_quality 必须为 unknown",
             "2019 分区早于官方文档历史范围，必须保留 pre_documented_history",
             "first_time 晚于 last_time 的源记录保持原值并显式计数，不交换字段",
+            "时间值 0 和零行情占位记录保持原值并显式计数，研究层必须排除",
+            "继承分区逐文件重验哈希、行哈希、业务键和源质量后复制，不计入本次请求",
             "request_budget 只限制本次进程，不代表账户当天全局剩余额度",
             "该工具没有 --apply 参数，不会写入数据库",
         ],
@@ -937,6 +1205,13 @@ def parse_args() -> argparse.Namespace:
     output_group.add_argument("--output-dir", type=Path)
     output_group.add_argument("--resume", type=Path)
     parser.add_argument(
+        "--seed-run",
+        type=Path,
+        help=(
+            "仅新建运行时使用：从已完整验真的 schema v3 运行继承连续前缀分区"
+        ),
+    )
+    parser.add_argument(
         "--requests-per-minute",
         type=int,
         default=DEFAULT_REQUESTS_PER_MINUTE,
@@ -968,6 +1243,8 @@ def main() -> None:
         )
     if start_date > end_date:
         raise ValueError("开始日期不能晚于结束日期")
+    if args.resume and args.seed_run:
+        raise ValueError("--resume 与 --seed-run 不能同时使用")
     validate_parameters(
         requests_per_minute=args.requests_per_minute,
         request_budget=args.request_budget,
@@ -1002,6 +1279,24 @@ def main() -> None:
             dependencies=dependencies,
         )
     else:
+        seed_context: tuple[
+            dict[str, Any], dict[str, Any], list[dict[str, Any]]
+        ] | None = None
+        inheritance: dict[str, Any] | None = None
+        if args.seed_run:
+            seed_context = validate_seed_run(
+                args.seed_run,
+                start_date=start_date,
+                end_date=end_date,
+                trade_dates=trade_dates,
+            )
+            seed_config, seed_manifest, seed_partitions = seed_context
+            inheritance = seed_inheritance_metadata(
+                args.seed_run,
+                seed_config=seed_config,
+                seed_manifest=seed_manifest,
+                seed_partitions=seed_partitions,
+            )
         run_dir = (
             args.output_dir
             or (
@@ -1022,8 +1317,20 @@ def main() -> None:
             script_hash=script_hash,
             dependencies=dependencies,
             database=db_state,
+            inheritance=inheritance,
         )
         atomic_write_json(run_dir / "run.json", config)
+        if seed_context is not None:
+            seed_config, seed_manifest, seed_partitions = seed_context
+            inherited = inherit_seed_partitions(
+                args.seed_run,
+                run_dir,
+                seed_config=seed_config,
+                seed_manifest=seed_manifest,
+                seed_partitions=seed_partitions,
+            )
+            if inherited != inheritance:
+                raise RuntimeError("继承完成后的来源清单与运行配置不一致")
 
     partitions = load_partition_metadata(run_dir)
     completed_set = {
