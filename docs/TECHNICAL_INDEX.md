@@ -52,6 +52,13 @@
 | `reports/limit_list_d_backfill_dry_run_20191128_20260728_4a9c727e6663/` | 本机忽略产物；schema v4 全量 1,615 日/161,958 行采集与哈希验真完成，但漏标 3 条 U 类型占位，禁止发布；作为 v5 继承来源 |
 | `reports/limit_list_d_backfill_dry_run_20260428_20260428_62228e673c5d/` | 本机忽略产物；schema v5 单日回归 103 行，空辅助字段占位正确标记，请求、哈希、权限和数据库只读验收通过 |
 | `reports/limit_list_d_backfill_dry_run_20191128_20260728_30be30c314e5/` | 本机忽略产物；schema v5 全量 1,615 日/161,958 行，全部哈希、来源、质量、权限和数据库只读验收通过，可作为发布来源 |
+| `scripts/limit_list_d_publication.py` | schema v5 发布共享验证器；绑定清单、继承、质量、目标状态、备份和脚本哈希 |
+| `scripts/prepare_limit_list_d_publication.py` | 已实现、未连接数据库；只读生成预计写入 163,574 行的计划 |
+| `scripts/backup_limit_list_d_target.py` | 已实现、未连接数据库；证明首发目标与控制台账为空 |
+| `scripts/publish_limit_list_d.py` | 已实现、未执行；COPY 暂存并完整验收，默认回滚，`--apply` 三重绑定后提交 |
+| `sql/validate_limit_list_d_publication.sql` | 已实现、未执行；独立只读验收行数、业务键、质量、回退、重试和运行隔离 |
+| `scripts/rollback_limit_list_d_publication.py` | 已实现、未执行；仅按已提交回执绑定的一个 `run_id` 回滚，默认撤销删除 |
+| `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` | schema v5 发布、验收、回滚命令、冻结值、失败门禁和权限边界 |
 
 ## 策略版本与验证
 
