@@ -17,7 +17,8 @@
   `aa58ff07-a6ce-49bb-9a9f-0de5d0d809b9`；manifest / run / summary SHA-256 分别为
   `e7946d18...6462362` / `2e27f3bf...1ee88b` / `8eb93846...725f3b`。
 - 独立数据库事务为只读，`raw_limit_list_d=0`、`raw_kpl_list=578056`，修改 0 行。
-- 修正 `--seed-run --help` 中残留的 schema v3 说明；下一真实权限边界为从已验真的
+- 提交 `e31cc0a` 修正 `--seed-run --help` 中残留的 schema v3 说明并固化本次验收；下一
+  真实权限边界为从已验真的
   schema v4 完整运行继承全部 1,615 个分区，不重新请求分区数据。
 
 ### `limit_list_d` schema v4 全区间完成、审计否决与 schema v5 离线修复
