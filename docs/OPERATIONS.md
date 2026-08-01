@@ -292,17 +292,22 @@ python scripts/backfill_limit_list_d_dry_run.py 20260427 20260427 \
 ```
 
 该回归取得 117 行、117 个唯一键，U/D/Z 为 65/34/18；零时间和零行情占位各 1，
-117/117 行哈希、0700/0600 权限和数据库只读验收均通过。下一步须另行授权在新目录安全
-继承已验真的 schema v3 连续前缀：
+117/117 行哈希、0700/0600 权限和数据库只读验收均通过。其后的 schema v4 全区间运行
+虽完成 1,615 日、161,958 行，但漏标 3 条辅助字段为空的 U 类型占位，已禁止发布。
+
+schema v5 修复冻结后，下一步须另行授权对 20260428 做 4 次以内、禁用重试的真实回归：
 
 ```bash
-python scripts/backfill_limit_list_d_dry_run.py 20191128 20260728 \
-  --seed-run reports/limit_list_d_backfill_dry_run_20191128_20260728_4a71dbfe6ba4 \
-  --request-budget 300
+python scripts/backfill_limit_list_d_dry_run.py 20260428 20260428 \
+  --request-budget 4 \
+  --max-attempts 1 \
+  --max-trade-dates 1
 ```
 
-`--seed-run` 与 `--resume` 互斥；它会复制前后各执行完整哈希与质量验证，并在新侧车中记录
-来源证明。旧失败目录不得原地修改、直接续跑或发布。完整证据、哈希和质量规则见
+回归应得到 schema v5 对 `limit_amount` 为空、其余占位字段为 0 或空的 U 记录计数。通过后
+才能另行授权从 schema v4 完整运行继承 1,615 个分区；`--seed-run` 与 `--resume` 互斥，
+它会复制前后各执行完整哈希与质量验证，并在新侧车中记录来源证明。旧运行目录不得原地
+修改、直接续跑或发布。完整证据、哈希和质量规则见
 `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
 
 ## 测试

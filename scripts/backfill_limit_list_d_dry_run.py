@@ -48,10 +48,16 @@ EXCHANGE_FALLBACKS = ("SH", "SZ", "BJ")
 DEFAULT_REQUESTS_PER_MINUTE = 120
 DEFAULT_REQUEST_BUDGET = 9000
 DEFAULT_MAX_ATTEMPTS = 3
-SCHEMA_VERSION = 4
-LEGACY_SEED_SCHEMA_VERSION = 3
+SCHEMA_VERSION = 5
+LEGACY_SEED_SCHEMA_VERSION = 4
 LEGACY_SOURCE_QUALITY_RULES = {
     "first_time_after_last_time": "preserve_source_and_count",
+    "zero_time_sentinel": (
+        "preserve_source_count_and_exclude_from_time_comparison"
+    ),
+    "zero_market_placeholder": (
+        "preserve_source_count_and_exclude_from_research"
+    ),
 }
 NONNEGATIVE_FIELDS = (
     "amount",
@@ -70,7 +76,7 @@ SOURCE_QUALITY_RULES = {
         "preserve_source_count_and_exclude_from_time_comparison"
     ),
     "zero_market_placeholder": (
-        "preserve_source_count_and_exclude_from_research"
+        "preserve_source_count_and_exclude_from_research_allow_blank_auxiliary"
     ),
 }
 ZERO_MARKET_FIELDS = (
@@ -164,6 +170,35 @@ def parse_source_time(value: Any) -> int | None:
     return hour * 3600 + minute * 60 + second
 
 
+def _zero_market_placeholder_rows(
+    normalized: pd.DataFrame, *, allow_blank_auxiliary: bool
+) -> int:
+    zero_market = normalized[list(ZERO_MARKET_FIELDS)].apply(
+        pd.to_numeric, errors="coerce"
+    )
+    auxiliary = zero_market.drop(columns=["close"])
+    if allow_blank_auxiliary:
+        auxiliary_fields = auxiliary.columns.tolist()
+        auxiliary_matches = (
+            auxiliary.eq(0)
+            | normalized[auxiliary_fields].eq("")
+        ).all(axis=1)
+    else:
+        auxiliary_matches = (
+            auxiliary.notna().all(axis=1)
+            & auxiliary.eq(0).all(axis=1)
+        )
+    return int(
+        (
+            zero_market["close"].eq(0)
+            & auxiliary_matches
+            & pd.to_numeric(
+                normalized["pct_chg"], errors="coerce"
+            ).eq(-100)
+        ).sum()
+    )
+
+
 def validate_source_values(
     frame: pd.DataFrame, trade_date: str
 ) -> dict[str, int]:
@@ -190,17 +225,8 @@ def validate_source_values(
     zero_time_rows = int(
         normalized[list(TIME_FIELDS)].eq("0").any(axis=1).sum()
     )
-    zero_market = normalized[list(ZERO_MARKET_FIELDS)].apply(
-        pd.to_numeric, errors="coerce"
-    )
-    zero_market_rows = int(
-        (
-            zero_market.notna().all(axis=1)
-            & zero_market.eq(0).all(axis=1)
-            & pd.to_numeric(
-                normalized["pct_chg"], errors="coerce"
-            ).eq(-100)
-        ).sum()
+    zero_market_rows = _zero_market_placeholder_rows(
+        normalized, allow_blank_auxiliary=True
     )
     parsed_times: dict[str, pd.Series] = {}
     for field in TIME_FIELDS:
@@ -225,6 +251,19 @@ def validate_source_values(
         "zero_time_sentinel_rows": zero_time_rows,
         "zero_market_placeholder_rows": zero_market_rows,
     }
+
+
+def source_quality_counts_v4(
+    frame: pd.DataFrame, trade_date: str
+) -> dict[str, int]:
+    normalized = normalize_source_frame(frame)
+    current = validate_source_values(frame, trade_date)
+    current["zero_market_placeholder_rows"] = (
+        _zero_market_placeholder_rows(
+            normalized, allow_blank_auxiliary=False
+        )
+    )
+    return current
 
 
 def fetch_limit_trade_date(
@@ -643,7 +682,7 @@ def recover_or_reject_partial_files(run_dir: Path) -> None:
 def load_partition_metadata(
     run_dir: Path,
     *,
-    allow_legacy_quality_counts: bool = False,
+    legacy_schema_version: int | None = None,
 ) -> list[dict[str, Any]]:
     recover_or_reject_partial_files(run_dir)
     partition_dir = run_dir / "partitions"
@@ -718,17 +757,12 @@ def load_partition_metadata(
             )
         actual_quality_counts = validate_source_values(frame, trade_date)
         recorded_quality_counts = metadata.get("source_quality_counts")
-        legacy_quality_counts = {
-            "first_time_after_last_time_rows": actual_quality_counts[
-                "first_time_after_last_time_rows"
-            ],
-        }
-        legacy_compatible = (
-            allow_legacy_quality_counts
-            and recorded_quality_counts == legacy_quality_counts
-            and actual_quality_counts["zero_time_sentinel_rows"] == 0
-            and actual_quality_counts["zero_market_placeholder_rows"] == 0
-        )
+        legacy_compatible = False
+        if legacy_schema_version == 4:
+            legacy_compatible = (
+                recorded_quality_counts
+                == source_quality_counts_v4(frame, trade_date)
+            )
         if (
             recorded_quality_counts != actual_quality_counts
             and not legacy_compatible
@@ -805,15 +839,19 @@ def validate_seed_run(
         raise RuntimeError("继承来源脚本哈希不一致")
     if int(manifest.get("database_rows_modified", -1)) != 0:
         raise RuntimeError("继承来源报告数据库写入，拒绝继承")
+    if manifest.get("status") != "complete":
+        raise RuntimeError("schema v5 只接受状态为 complete 的 schema v4 来源")
     if manifest.get("summary_sha256") != file_sha256(summary_path):
         raise RuntimeError("继承来源 summary.csv 哈希不一致")
 
     partitions = load_partition_metadata(
-        seed_run_dir, allow_legacy_quality_counts=True
+        seed_run_dir, legacy_schema_version=LEGACY_SEED_SCHEMA_VERSION
     )
     completed_dates = [str(item["trade_date"]) for item in partitions]
     if completed_dates != trade_dates[: len(completed_dates)]:
         raise RuntimeError("继承来源分区不是请求交易日区间的连续前缀")
+    if len(completed_dates) != len(trade_dates):
+        raise RuntimeError("schema v5 只接受覆盖全部目标交易日的 schema v4 来源")
     manifest_checks = {
         "trade_dates_completed": len(partitions),
         "rows": sum(int(item["rows"]) for item in partitions),

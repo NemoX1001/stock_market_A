@@ -32,6 +32,7 @@ from backfill_limit_list_d_dry_run import (  # noqa: E402
     normalize_source_frame,
     parse_source_time,
     source_row_hash,
+    source_quality_counts_v4,
     validate_source_values,
     validate_parameters,
     validate_seed_run,
@@ -345,6 +346,36 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         )
         self.assertEqual(frame.loc[0, "last_time"], "0")
 
+        blank_auxiliary_placeholder = placeholder.copy()
+        blank_auxiliary_placeholder.loc[0, "limit"] = "U"
+        blank_auxiliary_placeholder.loc[0, "limit_amount"] = None
+        self.assertEqual(
+            validate_source_values(
+                blank_auxiliary_placeholder, "20260428"
+            )["zero_market_placeholder_rows"],
+            1,
+        )
+        self.assertEqual(
+            source_quality_counts_v4(
+                blank_auxiliary_placeholder, "20260428"
+            )["zero_market_placeholder_rows"],
+            0,
+        )
+
+        nonzero_auxiliary = blank_auxiliary_placeholder.copy()
+        nonzero_auxiliary.loc[0, "fd_amount"] = 1
+        self.assertEqual(
+            validate_source_values(nonzero_auxiliary, "20260428")[
+                "zero_market_placeholder_rows"
+            ],
+            0,
+        )
+
+        invalid_auxiliary = blank_auxiliary_placeholder.astype(object).copy()
+        invalid_auxiliary.loc[0, "limit_amount"] = "not-a-number"
+        with self.assertRaisesRegex(RuntimeError, "存在非数值内容"):
+            validate_source_values(invalid_auxiliary, "20260428")
+
     def test_history_quality_distinguishes_pre_documented_partition(self):
         self.assertEqual(
             history_quality_for_date("20191128"),
@@ -534,7 +565,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                     dependencies=changed_dependencies,
                 )
 
-    def test_schema_v3_seed_is_reverified_and_inherited_as_v4(self):
+    def test_schema_v4_seed_is_reverified_and_inherited_as_v5(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             seed_dir = root / "seed"
@@ -559,14 +590,6 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             legacy_metadata = json.loads(
                 metadata_path.read_text(encoding="utf-8")
             )
-            legacy_metadata["source_quality_counts"] = {
-                "first_time_after_last_time_rows": 0,
-            }
-            metadata_path.write_text(
-                json.dumps(legacy_metadata, ensure_ascii=False),
-                encoding="utf-8",
-            )
-
             config = create_run_config(
                 start_date="20260728",
                 end_date="20260728",
@@ -575,9 +598,15 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 dependencies={},
                 database={"database_rows_modified": 0},
             )
-            config["schema_version"] = 3
+            config["schema_version"] = 4
             config["source_quality_rules"] = {
                 "first_time_after_last_time": "preserve_source_and_count",
+                "zero_time_sentinel": (
+                    "preserve_source_count_and_exclude_from_time_comparison"
+                ),
+                "zero_market_placeholder": (
+                    "preserve_source_count_and_exclude_from_research"
+                ),
             }
             run_path = seed_dir / "run.json"
             run_path.write_text(
@@ -603,6 +632,23 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
             )
             manifest_path.chmod(0o600)
+
+            partial_manifest = dict(manifest)
+            partial_manifest["status"] = "partial"
+            manifest_path.write_text(
+                json.dumps(partial_manifest, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "状态为 complete"):
+                validate_seed_run(
+                    seed_dir,
+                    start_date="20260728",
+                    end_date="20260728",
+                    trade_dates=["20260728"],
+                )
+            manifest_path.write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8"
+            )
 
             seed_config, seed_manifest, seed_partitions = validate_seed_run(
                 seed_dir,
@@ -633,7 +679,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 inherited[0]["file_sha256"], metadata["file_sha256"]
             )
             self.assertEqual(
-                inherited[0]["inherited_from"]["schema_version"], 3
+                inherited[0]["inherited_from"]["schema_version"], 4
             )
 
     def test_manifest_reports_next_date_and_zero_database_writes(self):
