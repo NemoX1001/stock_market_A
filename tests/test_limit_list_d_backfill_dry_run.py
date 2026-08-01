@@ -183,6 +183,18 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         )
         self.assertEqual(frame.loc[0, "first_time"], "93436")
 
+        mixed_missing_time = limit_frame("U", count=2)
+        mixed_missing_time.loc[1, "first_time"] = None
+        mixed_missing_time.loc[1, "last_time"] = None
+        frame, _ = fetch_limit_trade_date(
+            FakePro({"U": mixed_missing_time}),
+            self.reader(),
+            "20260728",
+        )
+        self.assertEqual(len(frame), 2)
+        self.assertEqual(frame.loc[1, "first_time"], "")
+        self.assertEqual(frame.loc[1, "last_time"], "")
+
     def test_history_quality_distinguishes_pre_documented_partition(self):
         self.assertEqual(
             history_quality_for_date("20191128"),

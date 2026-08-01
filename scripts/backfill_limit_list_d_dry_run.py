@@ -171,12 +171,9 @@ def validate_source_values(frame: pd.DataFrame, trade_date: str) -> None:
     first_times = parsed_times["first_time"]
     last_times = parsed_times["last_time"]
     both = first_times.notna() & last_times.notna()
-    if bool(
-        (
-            both
-            & (first_times > last_times)
-        ).any()
-    ):
+    # Filter before comparison.  With object-dtype Series, pandas evaluates
+    # int > None before a boolean mask can suppress rows with a missing time.
+    if bool((first_times[both] > last_times[both]).any()):
         raise RuntimeError(
             f"limit_list_d/{trade_date} 存在首次封板晚于最后封板"
         )

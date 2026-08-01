@@ -238,7 +238,7 @@ SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。202
 run_id `5120fe37-5036-4a86-af46-f1cd60dfeb48` 已提交并通过 11 项独立只读验收：
 `raw_kpl_list=578056`、分区 2,078、运行记录 1。生产回滚未执行且仍需单独授权。
 
-## `limit_list_d` 历史 dry-run（前两次 smoke 已按门禁失败）
+## `limit_list_d` 历史 dry-run（前三次 smoke 已按门禁失败）
 
 工具逐交易日完整请求 U/D/Z，只保存本地审计分区，不提供写库参数。提交资产后，单日
 smoke 命令为：
@@ -256,6 +256,10 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 工具会在 PostgreSQL 只读事务中确认 `raw_limit_list_d=0`，不会修改已经发布的
 `raw_kpl_list`。完整字段、质量分级、续跑和失败规则见
 `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
+
+提交 `f5dea55` 的第三次运行完整发出交易日历和 U/D/Z 共 4 次请求，但源行混合有效与空
+时间时触发 Pandas `int > None` 比较错误；分区落盘和数据库写入仍为 0。校验已改为先
+筛选两端均非空的行再比较。三个失败目录均须保留；第四次执行仍需新提交、新目录和授权。
 
 ## 测试
 
