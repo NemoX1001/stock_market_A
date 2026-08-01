@@ -106,6 +106,26 @@ class LimitEventSourceProbeTests(unittest.TestCase):
                 {"name": "observation_only", "passed": None},
             ])
 
+    def test_api_reader_request_budget_is_a_hard_retry_limit(self):
+        calls = 0
+
+        def always_fails():
+            nonlocal calls
+            calls += 1
+            raise ConnectionError("temporary")
+
+        reader = ApiReader(
+            minimum_interval=0,
+            max_attempts=3,
+            max_requests=1,
+            sleep=lambda _: None,
+            monotonic=lambda: 0,
+        )
+        with self.assertRaisesRegex(RuntimeError, "请求预算已耗尽: 1/1"):
+            reader.call("budget-test", always_fails)
+        self.assertEqual(calls, 1)
+        self.assertEqual(reader.request_count, 1)
+
     def test_call_plan_uses_source_specific_start_dates(self):
         plan = build_call_plan(
             ["20180102", "20191128", "20241014", "20250116"],

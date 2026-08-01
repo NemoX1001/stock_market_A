@@ -1,9 +1,9 @@
 # `limit_list_d` 历史回补 Dry-run 手册
 
-状态：单日真实 smoke 已通过并独立验收。固定提交 `7bed822` 的首次全区间运行完成 95 个
-交易日后，发现源端历史存在 `first_time > last_time` 的原始异常并按门禁失败；失败目录
-保留。工具已升级审计契约，后续将保留这类源值并显式计数。工具没有 `--apply`，不会写
-数据库。
+状态：20260728 单日真实 smoke 已通过并独立验收。固定提交 `7bed822` 的首次全区间运行
+完成 95 个交易日后发现源端历史时间异常并安全失败；schema v2 已保留并精确计数异常。
+首次 20200421 schema v2 回归的数据侧完成，但重试令请求超过授权上限 1 次，合规不通过；
+请求硬预算已修复，等待使用新提交、新目录重新 smoke。工具没有 `--apply`，不会写数据库。
 
 ## 1. 范围与容量
 
@@ -183,6 +183,25 @@ reports/limit_list_d_backfill_dry_run_起始日_结束日_GIT提交/
 - 数据库：独立只读核验 `transaction_read_only=on`、`raw_limit_list_d=0`、
   `raw_kpl_list=578056`，修改 0 行。
 
+schema v2 的 20200421 回归 smoke 记录：
+
+- 固定提交：`4e3a83d8c19d6d76e2eecab5af8b3df1a19377cc`；
+- 运行目录：
+  `reports/limit_list_d_backfill_dry_run_20200421_20200421_4e3a83d8c19d/`；
+- run_id：`699720e5-ee28-4c23-9ad5-a9f4fc6df752`；
+- 数据结果：148 行、148 个唯一键、重复 0；U/D/Z 为 59/4/85；
+- 源质量：`first_time_after_last_time_rows=2`，两行原始时间和 148/148 个行哈希均被
+  独立复算确认；
+- 文件结果：gzip/侧车和 summary/manifest 哈希一致；`manifest.json` SHA-256 为
+  `6b28451f9fc3220babbd39311bf5084f3585a0c46ed19c8626bbf4fe0eb6fee9`；
+- 授权合规：**不通过**。D 类型首次请求失败后自动重试，实际请求 5 次，超过明确授权的
+  4 次上限 1 次；manifest 虽为 `complete`，该目录只能作为数据与缺陷证据，不能作为正式
+  合规 smoke；
+- 数据库：独立核验只读，`raw_limit_list_d=0`、`raw_kpl_list=578056`，修改 0 行；
+- 处置：请求预算下沉到 `ApiReader` 每次真实尝试之前检查，达到上限时不再发出请求；同一
+  硬上限同步用于数据源探针、`kpl_list` 和 `limit_list_d` 回补工具。修复后使用新提交、
+  新目录重新 smoke。
+
 单日 smoke 命令如下：
 
 ```bash
@@ -213,7 +232,9 @@ python scripts/backfill_limit_list_d_dry_run.py 20191128 截止日 \
 ```
 
 默认预算足以覆盖当前约 4,845 次基础请求，但账户当天可能还有其他 API 消耗。进程预算不
-代表账户全局剩余额度。若因预算安全结束为 `partial`，使用相同提交和参数续跑：
+代表账户全局剩余额度。schema v2 后的进程预算是包含失败重试在内的硬上限；达到上限前
+无法完成当前分区时安全失败且不落盘。若在完整分区边界因预算结束为 `partial`，使用相同
+提交和参数续跑：
 
 ```bash
 python scripts/backfill_limit_list_d_dry_run.py 20191128 截止日 \

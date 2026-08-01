@@ -759,6 +759,7 @@ def main() -> None:
     reader = ApiReader(
         minimum_interval=60.0 / args.requests_per_minute,
         max_attempts=args.max_attempts,
+        max_requests=args.request_budget,
     )
     trade_dates = fetch_trade_dates(
         pro, reader, start_date, end_date

@@ -106,6 +106,7 @@ def validate_parameters(
 class ApiReader:
     minimum_interval: float
     max_attempts: int
+    max_requests: int | None = None
     sleep: Callable[[float], None] = time.sleep
     monotonic: Callable[[], float] = time.monotonic
     _last_call_at: float | None = None
@@ -113,6 +114,14 @@ class ApiReader:
 
     def call(self, label: str, function: Callable[[], pd.DataFrame]) -> pd.DataFrame:
         for attempt in range(1, self.max_attempts + 1):
+            if (
+                self.max_requests is not None
+                and self.request_count >= self.max_requests
+            ):
+                raise RuntimeError(
+                    f"{label} 请求预算已耗尽: "
+                    f"{self.request_count}/{self.max_requests}"
+                )
             if self._last_call_at is not None:
                 remaining = self.minimum_interval - (
                     self.monotonic() - self._last_call_at
@@ -601,6 +610,7 @@ def main() -> None:
     reader = ApiReader(
         minimum_interval=60.0 / args.requests_per_minute,
         max_attempts=args.max_attempts,
+        max_requests=args.daily_request_budget,
     )
     try:
         print(
