@@ -238,7 +238,7 @@ SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。202
 run_id `5120fe37-5036-4a86-af46-f1cd60dfeb48` 已提交并通过 11 项独立只读验收：
 `raw_kpl_list=578056`、分区 2,078、运行记录 1。生产回滚未执行且仍需单独授权。
 
-## `limit_list_d` 历史 dry-run（第四次单日 smoke 已通过）
+## `limit_list_d` 历史 dry-run（schema v4 待真实回归）
 
 工具逐交易日完整请求 U/D/Z，只保存本地审计分区，不提供写库参数。提交资产后，单日
 smoke 命令为：
@@ -279,6 +279,29 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 固定提交 `8ec23c1` 的合规重跑已通过：请求 4/4、148 行、148 个唯一键、2 行倒序时间
 原样计数，148/148 行哈希独立复算一致；数据库只读且 0 写入。下一步全区间重跑仍需新
 授权，并必须使用新目录。
+
+后续 schema v3 全区间运行已验真 1,552/1,615 日和 153,263 行，但在 20260427 的一条
+零行情占位记录上安全失败。提交 `22aadaa` 的 schema v4 保留并计数 `last_time="0"`，
+不将其解释为午夜；下一次真实回归须新目录、禁用重试且硬上限 4 次：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20260427 20260427 \
+  --request-budget 4 \
+  --max-attempts 1 \
+  --max-trade-dates 1
+```
+
+该回归通过后，才可另行授权在新目录安全继承已验真的 schema v3 连续前缀：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20191128 20260728 \
+  --seed-run reports/limit_list_d_backfill_dry_run_20191128_20260728_4a71dbfe6ba4 \
+  --request-budget 待授权硬上限
+```
+
+`--seed-run` 与 `--resume` 互斥；它会复制前后各执行完整哈希与质量验证，并在新侧车中记录
+来源证明。旧失败目录不得原地修改、直接续跑或发布。完整证据、哈希和质量规则见
+`docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
 
 ## 测试
 

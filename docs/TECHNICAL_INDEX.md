@@ -44,8 +44,10 @@
 | `scripts/publish_kpl_list.py` | 测试库和生产库 dry-run/正式发布均通过；提交需三重确认 |
 | `sql/validate_kpl_list_publication.sql` | 测试库和生产库均已执行；11 项独立只读验收通过 |
 | `scripts/rollback_kpl_list_publication.py` | 测试库回滚已验证；生产未回滚，执行仍需精确授权 |
-| `scripts/backfill_limit_list_d_dry_run.py` | schema v3 20250407 合规 smoke 已通过：7/7 次请求、2,836 行、分片和权限验收通过；待全区间新目录 dry-run |
-| `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md` | `limit_list_d` 范围、质量分级、请求预算、smoke 和失败门禁 |
+| `scripts/backfill_limit_list_d_dry_run.py` | schema v4 已离线验证：保留并计数零时间/零行情占位，支持完整验真的 schema v3 连续前缀继承；20260427 真实回归尚未执行 |
+| `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md` | `limit_list_d` 范围、质量分级、全区间失败证据、定向诊断、v3→v4 继承、请求预算和后续权限 |
+| `reports/limit_list_d_backfill_dry_run_20191128_20260728_4a71dbfe6ba4/` | 本机忽略产物；schema v3 已验真 1,552 日/153,263 行，20260427 安全失败，可作为 v4 `--seed-run` 来源但不得直接续跑或发布 |
+| `reports/limit_list_d_time_diagnosis_20260427_UDZ_4a71dbfe6ba4/` | 本机忽略产物；3/3 次无重试诊断，冻结 `603959.SH` 零行情占位证据 |
 
 ## 策略版本与验证
 

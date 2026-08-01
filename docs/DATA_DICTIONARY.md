@@ -106,6 +106,10 @@
 - 已实测 `amount` 与 `float_mv` 为元；
 - `pct_chg`、`turnover_ratio` 为百分数；
 - `limit_amount`、`fd_amount` 等未完成逐字段跨源量纲验收前只在原始层保留，不进入策略换算。
+- 官方文档把 `last_time` 定义为最后封板时间，但 20260427 的 `603959.SH` D 记录实测为
+  `"0"`，并伴随 `close=0`、`pct_chg=-100` 及行情/市值/换手/资金字段全零。原始层必须
+  保留文本 `"0"` 和源行哈希，不能解释为 `00:00:00`；分区质量计数使用
+  `zero_time_sentinel_rows` 与 `zero_market_placeholder_rows`，研究层排除后一类记录。
 
 ### `raw_kpl_list`
 
