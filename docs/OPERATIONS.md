@@ -282,7 +282,7 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 
 后续 schema v3 全区间运行已验真 1,552/1,615 日和 153,263 行，但在 20260427 的一条
 零行情占位记录上安全失败。提交 `22aadaa` 的 schema v4 保留并计数 `last_time="0"`，
-不将其解释为午夜；下一次真实回归须新目录、禁用重试且硬上限 4 次：
+不将其解释为午夜。提交 `cd9bb98` 已在新目录完成以下 4/4 次、无重试真实回归：
 
 ```bash
 python scripts/backfill_limit_list_d_dry_run.py 20260427 20260427 \
@@ -291,12 +291,14 @@ python scripts/backfill_limit_list_d_dry_run.py 20260427 20260427 \
   --max-trade-dates 1
 ```
 
-该回归通过后，才可另行授权在新目录安全继承已验真的 schema v3 连续前缀：
+该回归取得 117 行、117 个唯一键，U/D/Z 为 65/34/18；零时间和零行情占位各 1，
+117/117 行哈希、0700/0600 权限和数据库只读验收均通过。下一步须另行授权在新目录安全
+继承已验真的 schema v3 连续前缀：
 
 ```bash
 python scripts/backfill_limit_list_d_dry_run.py 20191128 20260728 \
   --seed-run reports/limit_list_d_backfill_dry_run_20191128_20260728_4a71dbfe6ba4 \
-  --request-budget 待授权硬上限
+  --request-budget 300
 ```
 
 `--seed-run` 与 `--resume` 互斥；它会复制前后各执行完整哈希与质量验证，并在新侧车中记录
