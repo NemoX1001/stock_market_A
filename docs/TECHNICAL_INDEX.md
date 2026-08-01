@@ -44,7 +44,7 @@
 | `scripts/publish_kpl_list.py` | 测试库和生产库 dry-run/正式发布均通过；提交需三重确认 |
 | `sql/validate_kpl_list_publication.sql` | 测试库和生产库均已执行；11 项独立只读验收通过 |
 | `scripts/rollback_kpl_list_publication.py` | 测试库回滚已验证；生产未回滚，执行仍需精确授权 |
-| `scripts/backfill_limit_list_d_dry_run.py` | 第四次单日 smoke 已通过并独立验收：130 行、130 唯一键、数据库 0 写入；待授权全区间 dry-run |
+| `scripts/backfill_limit_list_d_dry_run.py` | 首次全区间运行于 95/1,615 日发现源端时间倒序并安全失败；schema v2 显式计数，待 20200421 回归 smoke |
 | `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md` | `limit_list_d` 范围、质量分级、请求预算、smoke 和失败门禁 |
 
 ## 策略版本与验证

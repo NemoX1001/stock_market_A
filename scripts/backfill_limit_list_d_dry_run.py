@@ -45,7 +45,7 @@ MAX_ROWS_PER_TYPE = 2500
 DEFAULT_REQUESTS_PER_MINUTE = 120
 DEFAULT_REQUEST_BUDGET = 9000
 DEFAULT_MAX_ATTEMPTS = 3
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 NONNEGATIVE_FIELDS = (
     "amount",
     "limit_amount",
@@ -57,6 +57,9 @@ NONNEGATIVE_FIELDS = (
 )
 INTEGER_FIELDS = ("open_times", "limit_times")
 TIME_FIELDS = ("first_time", "last_time")
+SOURCE_QUALITY_RULES = {
+    "first_time_after_last_time": "preserve_source_and_count",
+}
 
 
 def validate_parameters(
@@ -139,7 +142,9 @@ def parse_source_time(value: Any) -> int | None:
     return hour * 3600 + minute * 60 + second
 
 
-def validate_source_values(frame: pd.DataFrame, trade_date: str) -> None:
+def validate_source_values(
+    frame: pd.DataFrame, trade_date: str
+) -> dict[str, int]:
     for field in NONNEGATIVE_FIELDS:
         raw = frame[field]
         present = raw.notna() & raw.astype(str).str.strip().ne("")
@@ -171,12 +176,16 @@ def validate_source_values(frame: pd.DataFrame, trade_date: str) -> None:
     first_times = parsed_times["first_time"]
     last_times = parsed_times["last_time"]
     both = first_times.notna() & last_times.notna()
-    # Filter before comparison.  With object-dtype Series, pandas evaluates
-    # int > None before a boolean mask can suppress rows with a missing time.
-    if bool((first_times[both] > last_times[both]).any()):
-        raise RuntimeError(
-            f"limit_list_d/{trade_date} 存在首次封板晚于最后封板"
-        )
+    # Tushare history contains observed source anomalies where first_time is
+    # later than last_time.  Preserve both source values and count the anomaly;
+    # never swap or silently normalize them.  Filtering before comparison also
+    # avoids object-dtype int > None errors on rows with a missing time.
+    reversed_time_rows = int(
+        (first_times[both] > last_times[both]).sum()
+    )
+    return {
+        "first_time_after_last_time_rows": reversed_time_rows,
+    }
 
 
 def fetch_limit_trade_date(
@@ -307,6 +316,7 @@ def write_partition(
     if not expected_hashes.equals(frame["source_row_hash"]):
         raise RuntimeError(f"{trade_date} 待写分区源行哈希不一致")
     persisted["source_row_hash"] = expected_hashes
+    source_quality_counts = validate_source_values(persisted, trade_date)
 
     partition_dir = run_dir / "partitions"
     partition_dir.mkdir(parents=True, exist_ok=True)
@@ -333,6 +343,7 @@ def write_partition(
         "fetched_at": fetched_at,
         "availability_quality": "unknown",
         "history_quality": history_quality_for_date(trade_date),
+        "source_quality_counts": source_quality_counts,
         "database_rows_modified": 0,
     }
     atomic_write_json(metadata_path, metadata)
@@ -439,7 +450,11 @@ def load_partition_metadata(run_dir: Path) -> list[dict[str, Any]]:
             raise RuntimeError(
                 f"分区文件有 {mismatch_count} 条源行哈希不一致: {data_path}"
             )
-        validate_source_values(frame, trade_date)
+        actual_quality_counts = validate_source_values(frame, trade_date)
+        if metadata.get("source_quality_counts") != actual_quality_counts:
+            raise RuntimeError(
+                f"分区源质量计数不一致: {data_path}"
+            )
         result.append(metadata)
     return result
 
@@ -523,6 +538,7 @@ def create_run_config(
             f"{SOURCE_START_DATE}–20191231": "pre_documented_history",
             f"{DOCUMENTED_START_DATE} onward": "documented_history",
         },
+        "source_quality_rules": SOURCE_QUALITY_RULES,
         "database": database,
     }
 
@@ -555,6 +571,7 @@ def load_and_validate_config(
         "source_fields": SOURCE_FIELDS,
         "business_key": BUSINESS_KEY,
         "max_rows_per_type": MAX_ROWS_PER_TYPE,
+        "source_quality_rules": SOURCE_QUALITY_RULES,
     }
     mismatches = {
         key: {"expected": value, "actual": config.get(key)}
@@ -599,6 +616,9 @@ def build_manifest(
                     for limit_type in LIMIT_TYPES
                 },
                 "history_quality": item["history_quality"],
+                "first_time_after_last_time_rows": item[
+                    "source_quality_counts"
+                ]["first_time_after_last_time_rows"],
                 "file": item["file"],
                 "file_sha256": item["file_sha256"],
             }
@@ -641,6 +661,15 @@ def build_manifest(
         "business_key": BUSINESS_KEY,
         "availability_quality": "unknown",
         "history_quality_rule": config["history_quality_rule"],
+        "source_quality_rules": config["source_quality_rules"],
+        "source_quality_counts": {
+            "first_time_after_last_time_rows": sum(
+                int(item["source_quality_counts"][
+                    "first_time_after_last_time_rows"
+                ])
+                for item in ordered
+            ),
+        },
         "database": database,
         "database_rows_modified": 0,
         "partitions_directory": "partitions",
@@ -649,6 +678,7 @@ def build_manifest(
         "warnings": [
             "历史记录的实际可得时间未知，发布时 availability_quality 必须为 unknown",
             "2019 分区早于官方文档历史范围，必须保留 pre_documented_history",
+            "first_time 晚于 last_time 的源记录保持原值并显式计数，不交换字段",
             "request_budget 只限制本次进程，不代表账户当天全局剩余额度",
             "该工具没有 --apply 参数，不会写入数据库",
         ],

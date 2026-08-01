@@ -265,6 +265,12 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 130/130 行哈希独立复算一致。数据库只读且 `raw_limit_list_d=0`，既有
 `raw_kpl_list=578056` 未变化。单日 smoke 已闭环；全历史 dry-run 仍需新的独立授权。
 
+固定提交 `7bed822` 的首次全区间运行完成 95/1,615 日和 11,614 行后，在 20200421
+因 2 行源端首次/最后封板时间倒序而失败。失败目录禁止续跑。schema v2 保留原始时间并在
+分区、summary 和 manifest 中记录 `first_time_after_last_time_rows`；重新执行必须使用新
+提交和新目录。先对 20200421 做单日回归 smoke，确认计数为 2 后再重跑全区间，两步均需
+单独授权。
+
 ## 测试
 
 ```bash

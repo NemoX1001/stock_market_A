@@ -30,6 +30,7 @@ from backfill_limit_list_d_dry_run import (  # noqa: E402
     normalize_source_frame,
     parse_source_time,
     source_row_hash,
+    validate_source_values,
     validate_parameters,
     write_deterministic_gzip_csv,
     write_partition,
@@ -134,7 +135,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 FakePro(), self.reader(), "20260728"
             )
 
-    def test_rejects_wrong_type_negative_value_and_time_order(self):
+    def test_rejects_wrong_type_and_negative_value(self):
         with self.assertRaisesRegex(RuntimeError, "返回其他类型"):
             fetch_limit_trade_date(
                 FakePro({"U": limit_frame("D")}),
@@ -147,15 +148,6 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "amount 存在负数"):
             fetch_limit_trade_date(
                 FakePro({"U": negative}), self.reader(), "20260728"
-            )
-
-        reversed_time = limit_frame("U")
-        reversed_time.loc[0, "first_time"] = "145501"
-        with self.assertRaisesRegex(RuntimeError, "首次封板晚于最后封板"):
-            fetch_limit_trade_date(
-                FakePro({"U": reversed_time}),
-                self.reader(),
-                "20260728",
             )
 
     def test_time_parser_accepts_supported_source_representations(self):
@@ -194,6 +186,21 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         self.assertEqual(len(frame), 2)
         self.assertEqual(frame.loc[1, "first_time"], "")
         self.assertEqual(frame.loc[1, "last_time"], "")
+
+        reversed_time = limit_frame("U", trade_date="20200421")
+        reversed_time.loc[0, "first_time"] = "153103"
+        reversed_time.loc[0, "last_time"] = "131709"
+        self.assertEqual(
+            validate_source_values(reversed_time, "20200421"),
+            {"first_time_after_last_time_rows": 1},
+        )
+        frame, _ = fetch_limit_trade_date(
+            FakePro({"U": reversed_time}),
+            self.reader(),
+            "20200421",
+        )
+        self.assertEqual(frame.loc[0, "first_time"], "153103")
+        self.assertEqual(frame.loc[0, "last_time"], "131709")
 
     def test_history_quality_distinguishes_pre_documented_partition(self):
         self.assertEqual(
@@ -239,6 +246,26 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 metadata["history_quality"], "documented_history"
             )
             self.assertEqual(metadata["availability_quality"], "unknown")
+            self.assertEqual(
+                metadata["source_quality_counts"],
+                {"first_time_after_last_time_rows": 0},
+            )
+
+            metadata_path = run_dir / "partitions" / "20260728.json"
+            changed_metadata = dict(metadata)
+            changed_metadata["source_quality_counts"] = {
+                "first_time_after_last_time_rows": 1,
+            }
+            metadata_path.write_text(
+                json.dumps(changed_metadata, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "源质量计数不一致"):
+                load_partition_metadata(run_dir)
+            metadata_path.write_text(
+                json.dumps(metadata, ensure_ascii=False),
+                encoding="utf-8",
+            )
 
             data_path = run_dir / "partitions" / metadata["file"]
             with data_path.open("ab") as stream:
@@ -330,6 +357,9 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             "request_count": 3,
             "type_rows": {"U": 1, "D": 0, "Z": 0},
             "history_quality": "pre_documented_history",
+            "source_quality_counts": {
+                "first_time_after_last_time_rows": 2,
+            },
             "file": "20191128.csv.gz",
             "file_sha256": "c" * 64,
         }
@@ -344,6 +374,14 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         self.assertEqual(manifest["next_trade_date"], "20200102")
         self.assertEqual(manifest["estimated_remaining_requests"], 3)
         self.assertEqual(manifest["database_rows_modified"], 0)
+        self.assertEqual(
+            manifest["source_quality_counts"],
+            {"first_time_after_last_time_rows": 2},
+        )
+        self.assertEqual(
+            int(summary.loc[0, "first_time_after_last_time_rows"]),
+            2,
+        )
         self.assertEqual(len(summary), 1)
 
     def test_parameters_and_cli_have_no_apply_path(self):
