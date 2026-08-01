@@ -6,7 +6,8 @@
 已确认该日实际至少有 2,804 条跌停记录。提交 `8521e8b` 已实现 schema v3 交易所分片
 回退。提交 `41e7daf` 的真实 smoke 数据、请求和数据库门禁通过，但 `partitions/` 实际为
 0755，与 0700 契约不符，整体合规不通过；提交 `d1e29b5` 已修复并通过离线回归。下一
-权限边界是使用新提交、新目录重跑同日 smoke。工具没有 `--apply`。
+次提交 `52c75c3` 的新目录重跑已通过全部独立验收。下一权限边界是 schema v3 全区间
+新目录 dry-run；工具没有 `--apply`。
 
 ## 1. 范围与容量
 
@@ -373,6 +374,32 @@ schema v3 首次真实 smoke：
 - 修复提交：`d1e29b51a232ff17144a65a22d2e772d85ff7154`，脚本 SHA-256
   `c307e897718b32327cfda1bcbff36b435a86f9d6a68e4968fde4a37db0bc468a`；创建分区目录后
   强制 0700，续跑时发现权限漂移立即拒绝。72 项离线回归仍为 68 通过、4 按设计跳过。
+
+schema v3 合规重跑及独立验收：
+
+- 固定提交：`52c75c3714a3f78f2834cb7f916b6395934d86b5`，工作树干净；
+- 运行目录：
+  `reports/limit_list_d_backfill_dry_run_20250407_20250407_52c75c3714a3/`；
+- run_id：`f530e7ed-4812-44b0-abce-d8d7b67eaf8c`；状态 `complete`；
+- 授权与实际请求：7/7 次，`max_attempts=1`，没有重试；交易日历 1 次、完整分区 6 次；
+- 数据：2,836 行、2,836 个唯一业务键、重复 0；U/D/Z 为 24/2,804/8；D 类型使用
+  `exchange_fallback`，SH/SZ/BJ 为 1,210/1,594/0；
+- 独立复算：2,836/2,836 个源行哈希一致，schema v3 抓取详情、日期、类型、交易所计数、
+  请求勾稽和时间质量全部通过；`first_time_after_last_time_rows=0`；
+- 权限：运行根目录和 `partitions/` 均为 0700，`run.json`、manifest、summary、gzip 和
+  分区侧车全部为 0600；
+- `manifest.json` SHA-256：
+  `e3a3185fa3ed523dd3cbe45fd7c96b4bd6b4584126c8cb7a6ec1d2e9c2d4eca4`；
+- `run.json` SHA-256：
+  `434e2fe15d2a04ec259c3ab58bf5fc39950c9977d4b24a8dd22e722e8a17e2dc`；
+- `summary.csv` SHA-256：
+  `8b973af34644421e6249ab7653c09a430fd8ed4d0142307410f539cd7feb2914`；
+- 分区 gzip/侧车 SHA-256：`2cd10866c44cbe9f4e513aad1898ceec272abc1fed1ed3e3ef0fdce935ae5924` /
+  `df0f5147df12ab17575dca07b8477637ca79fe36acfe35e9362b5ec5ff04a5c7`；
+- 数据库：独立只读核验 `transaction_read_only=on`、`raw_limit_list_d=0`、
+  `raw_kpl_list=578056`，修改 0 行；
+- 审计结论：数据质量、请求授权、数据库边界和资产权限全部通过，可以进入 schema v3
+  全区间新目录 dry-run 的权限评审。所有旧 schema 和失败 smoke 目录继续只作证据保留。
 
 ## 7. 失败门禁
 
