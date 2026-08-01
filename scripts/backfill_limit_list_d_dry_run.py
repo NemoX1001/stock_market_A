@@ -1246,7 +1246,7 @@ def parse_args() -> argparse.Namespace:
         "--seed-run",
         type=Path,
         help=(
-            "仅新建运行时使用：从已完整验真的 schema v3 运行继承连续前缀分区"
+            "仅新建运行时使用：从已完整验真的 schema v4 完整运行继承全部分区"
         ),
     )
     parser.add_argument(

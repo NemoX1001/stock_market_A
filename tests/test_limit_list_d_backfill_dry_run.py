@@ -753,6 +753,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             PROJECT_ROOT / "scripts/backfill_limit_list_d_dry_run.py"
         ).read_text(encoding="utf-8")
         self.assertNotIn('add_argument("--apply"', script)
+        self.assertIn("schema v4 完整运行继承全部分区", script)
         self.assertIn("SELECT count(*) FROM raw_limit_list_d", script)
         self.assertNotIn("INSERT INTO", script.upper())
 

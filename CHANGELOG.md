@@ -4,6 +4,22 @@
 
 ## 2026-08-01
 
+### `limit_list_d` schema v5 20260428 真实回归
+
+- 使用提交 `62228e6` 在新目录完成 20260428 schema v5 真实只读 smoke：状态 `complete`，
+  请求严格为 4/4 次，`max_attempts=1`，没有重试。
+- 取得 103 行和同数唯一业务键，U/D/Z 为 60/30/13；独立复算 103/103 行哈希一致，
+  分区文件、summary 哈希及 0700/0600 权限全部通过。
+- schema v5 精确计数 2 条零时间和 2 条零行情占位：D `600084.SH` 的辅助字段全为 0，
+  U `603272.SH` 的 `limit_amount` 为空且其余辅助字段为 0；证明 v4 的空辅助字段漏标已修复。
+- 运行目录为
+  `reports/limit_list_d_backfill_dry_run_20260428_20260428_62228e673c5d/`，run_id 为
+  `aa58ff07-a6ce-49bb-9a9f-0de5d0d809b9`；manifest / run / summary SHA-256 分别为
+  `e7946d18...6462362` / `2e27f3bf...1ee88b` / `8eb93846...725f3b`。
+- 独立数据库事务为只读，`raw_limit_list_d=0`、`raw_kpl_list=578056`，修改 0 行。
+- 修正 `--seed-run --help` 中残留的 schema v3 说明；下一真实权限边界为从已验真的
+  schema v4 完整运行继承全部 1,615 个分区，不重新请求分区数据。
+
 ### `limit_list_d` schema v4 全区间完成、审计否决与 schema v5 离线修复
 
 - 固定提交 `4a9c727` 的 `20191128–20260728` schema v4 `--seed-run` 完成：继承并复核

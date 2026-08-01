@@ -295,8 +295,7 @@ python scripts/backfill_limit_list_d_dry_run.py 20260427 20260427 \
 117/117 行哈希、0700/0600 权限和数据库只读验收均通过。其后的 schema v4 全区间运行
 虽完成 1,615 日、161,958 行，但漏标 3 条辅助字段为空的 U 类型占位，已禁止发布。
 
-schema v5 已冻结为提交 `c7b071b`。下一步须另行授权对 20260428 做 4 次以内、禁用重试的
-真实回归：
+提交 `62228e6` 已按以下命令完成 20260428 真实回归：
 
 ```bash
 python scripts/backfill_limit_list_d_dry_run.py 20260428 20260428 \
@@ -305,8 +304,9 @@ python scripts/backfill_limit_list_d_dry_run.py 20260428 20260428 \
   --max-trade-dates 1
 ```
 
-回归应得到 schema v5 对 `limit_amount` 为空、其余占位字段为 0 或空的 U 记录计数。通过后
-才能另行授权从 schema v4 完整运行继承 1,615 个分区；`--seed-run` 与 `--resume` 互斥，
+回归取得 103 行，U/D/Z 为 60/30/13；两条零时间/零行情占位均被正确计数，其中 U 类型
+`603272.SH` 的 `limit_amount` 为空。下一步须另行授权从 schema v4 完整运行继承 1,615 个
+分区；`--seed-run` 与 `--resume` 互斥，
 它会复制前后各执行完整哈希与质量验证，并在新侧车中记录来源证明。旧运行目录不得原地
 修改、直接续跑或发布。完整证据、哈希和质量规则见
 `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
