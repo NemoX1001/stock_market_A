@@ -106,7 +106,7 @@ reports/limit_list_d_backfill_dry_run_起始日_结束日_GIT提交/
 ## 5. 单日真实 smoke
 
 只有在代码、测试和文档提交后才能运行，因为工具拒绝脏工作树。前三次执行均被质量门禁
-安全拦截：
+安全拦截，第四次执行通过：
 
 - 运行目录：
   `reports/limit_list_d_backfill_dry_run_20260728_20260728_2a9087e5b154/`；
@@ -154,7 +154,29 @@ reports/limit_list_d_backfill_dry_run_起始日_结束日_GIT提交/
 - 处置：第三个失败目录保留且禁止续跑；先筛选首次和最后时间均非空的行，再执行先后比较，
   并新增混合空值回归样本。
 
-修复后的重试仍使用 20260728：
+第四次执行及独立验收记录：
+
+- 固定提交：`222e99fe0ba11e3a004b55630d30eb4d0947ed0a`，工作树干净；
+- 运行目录：
+  `reports/limit_list_d_backfill_dry_run_20260728_20260728_222e99fe0ba1/`；
+- run_id：`6e5dcb8a-c19b-499f-b52a-623d9837800d`；
+- `manifest.json` SHA-256：
+  `b57512962e4af3a53d53441645c6f724f5e97c83d79df6783498dbafa1387964`；
+- `run.json` SHA-256：
+  `1e9f426be7632ca39cc07e65d20d3e1a0073d2dd030b656e3e870691373724dd`；
+- `summary.csv` SHA-256：
+  `4b925eda9c4ccf78abd1e4cb924faaf9c39d2d70f2eb1ad0edcd208bc44f6ce7`；
+- `20260728.csv.gz` SHA-256：
+  `a06ab887535c9fee8a3c7c8950d40047fd695372c4936e3aab4af8277e02697e`；
+- 实际请求：交易日历和 U/D/Z 共 4 次，状态 `complete`；
+- 数据：130 行、130 个唯一业务键、重复 0；U/D/Z 分别为 61/49/20 行；
+- 独立复算：130/130 个源行哈希一致，gzip/侧车和 summary/manifest 哈希一致；
+- 时间形态：53 个五位首次时间、49 个空首次时间、20 个空末次时间，均通过校验且保留
+  源端文本；
+- 数据库：独立只读核验 `transaction_read_only=on`、`raw_limit_list_d=0`、
+  `raw_kpl_list=578056`，修改 0 行。
+
+单日 smoke 命令如下：
 
 ```bash
 python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
@@ -171,8 +193,8 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 5. `raw_limit_list_d` 查询事务为只读且保持 0 行；
 6. 工作树、脚本和依赖哈希与 `run.json` 一致。
 
-真实接口调用需要单独授权。三次 smoke 失败目录均作为证据保留；修复代码后必须使用新
-提交和新目录，不得用新代码续跑旧清单。
+前三次 smoke 失败目录和第四次成功目录均作为证据保留，不得用新代码续跑任何旧清单。
+单日 smoke 已闭环；全区间真实接口调用需要新的单独授权。
 
 ## 6. 全区间执行
 
