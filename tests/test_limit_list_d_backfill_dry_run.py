@@ -19,6 +19,7 @@ os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from backfill_limit_list_d_dry_run import (  # noqa: E402
     BUSINESS_KEY,
+    EXCHANGE_FALLBACKS,
     MAX_ROWS_PER_TYPE,
     SOURCE_FIELDS,
     build_manifest,
@@ -42,6 +43,7 @@ def limit_frame(
     limit_type: str,
     trade_date: str = "20260728",
     count: int = 1,
+    exchange: str = "SZ",
 ) -> pd.DataFrame:
     rows = []
     for index in range(count):
@@ -49,7 +51,7 @@ def limit_frame(
         row.update(
             {
                 "trade_date": trade_date,
-                "ts_code": f"{index + 1:06d}.SZ",
+                "ts_code": f"{index + 1:06d}.{exchange}",
                 "industry": "测试行业",
                 "name": f"测试{index}",
                 "close": 10.0 + index,
@@ -79,10 +81,31 @@ class FakePro:
 
     def limit_list_d(self, **kwargs):
         self.calls.append(kwargs)
+        exchange_key = (kwargs["limit_type"], kwargs.get("exchange"))
+        if exchange_key in self.frames:
+            return self.frames[exchange_key]
+        if kwargs.get("exchange") is not None:
+            return pd.DataFrame(columns=SOURCE_FIELDS)
         return self.frames.get(
             kwargs["limit_type"],
             pd.DataFrame(columns=SOURCE_FIELDS),
         )
+
+
+def single_fetch_details(
+    type_rows: dict[str, int],
+) -> dict[str, dict[str, object]]:
+    return {
+        limit_type: {
+            "mode": "single",
+            "request_count": 1,
+            "unpartitioned_rows": int(type_rows[limit_type]),
+            "unpartitioned_request_count": 1,
+            "exchange_rows": {},
+            "exchange_request_counts": {},
+        }
+        for limit_type in LIMIT_TYPES
+    }
 
 
 class LimitListDBackfillDryRunTests(unittest.TestCase):
@@ -100,7 +123,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             for limit_type in LIMIT_TYPES
         }
         pro = FakePro(frames)
-        frame, type_rows = fetch_limit_trade_date(
+        frame, type_rows, fetch_details = fetch_limit_trade_date(
             pro, self.reader(), "20260728"
         )
         self.assertEqual(len(pro.calls), len(LIMIT_TYPES))
@@ -109,6 +132,10 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             type_rows, {limit_type: 1 for limit_type in LIMIT_TYPES}
         )
         self.assertEqual(int(frame.duplicated(BUSINESS_KEY).sum()), 0)
+        self.assertEqual(
+            {item: detail["mode"] for item, detail in fetch_details.items()},
+            {item: "single" for item in LIMIT_TYPES},
+        )
         self.assertTrue(
             frame["source_row_hash"].str.fullmatch(r"[0-9a-f]{64}").all()
         )
@@ -122,8 +149,90 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             all(call["fields"] == ",".join(SOURCE_FIELDS) for call in pro.calls)
         )
 
+    def test_cap_discards_unpartitioned_rows_and_uses_exchange_fallback(self):
+        frames = {
+            "D": limit_frame("D", count=MAX_ROWS_PER_TYPE),
+            ("D", "SH"): limit_frame("D", count=1200, exchange="SH"),
+            ("D", "SZ"): limit_frame("D", count=1300, exchange="SZ"),
+            ("D", "BJ"): pd.DataFrame(columns=SOURCE_FIELDS),
+        }
+        pro = FakePro(frames)
+        reader = ApiReader(
+            minimum_interval=0,
+            max_attempts=1,
+            max_requests=6,
+            sleep=lambda _: None,
+            monotonic=lambda: 0,
+        )
+        frame, type_rows, fetch_details = fetch_limit_trade_date(
+            pro, reader, "20260728"
+        )
+        self.assertEqual(reader.request_count, 6)
+        self.assertEqual(len(pro.calls), 6)
+        self.assertEqual(type_rows, {"U": 0, "D": 2500, "Z": 0})
+        self.assertEqual(len(frame), 2500)
+        self.assertEqual(
+            fetch_details["D"],
+            {
+                "mode": "exchange_fallback",
+                "request_count": 4,
+                "unpartitioned_rows": MAX_ROWS_PER_TYPE,
+                "unpartitioned_request_count": 1,
+                "exchange_rows": {"SH": 1200, "SZ": 1300, "BJ": 0},
+                "exchange_request_counts": {"SH": 1, "SZ": 1, "BJ": 1},
+            },
+        )
+        self.assertEqual(
+            [call.get("exchange") for call in pro.calls[2:5]],
+            list(EXCHANGE_FALLBACKS),
+        )
+        self.assertEqual(int(frame.duplicated(BUSINESS_KEY).sum()), 0)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            metadata = write_partition(
+                Path(temp_dir),
+                trade_date="20260728",
+                frame=frame,
+                type_rows=type_rows,
+                fetch_details=fetch_details,
+                fetched_at="2026-08-01T16:00:00+08:00",
+                request_count=reader.request_count,
+            )
+            self.assertEqual(
+                load_partition_metadata(Path(temp_dir)), [metadata]
+            )
+
+    def test_exchange_fallback_keeps_cap_and_suffix_gates(self):
+        capped = {
+            "D": limit_frame("D", count=MAX_ROWS_PER_TYPE),
+            ("D", "SH"): limit_frame(
+                "D", count=MAX_ROWS_PER_TYPE, exchange="SH"
+            ),
+        }
+        with self.assertRaisesRegex(RuntimeError, "SH 命中 2500 行上限"):
+            fetch_limit_trade_date(
+                FakePro(capped), self.reader(), "20260728"
+            )
+
+        wrong_suffix = {
+            "D": limit_frame("D", count=MAX_ROWS_PER_TYPE),
+            ("D", "SH"): limit_frame("D", exchange="SZ"),
+        }
+        with self.assertRaisesRegex(RuntimeError, "SH 返回其他交易所代码"):
+            fetch_limit_trade_date(
+                FakePro(wrong_suffix), self.reader(), "20260728"
+            )
+
+        incomplete = {
+            "D": limit_frame("D", count=MAX_ROWS_PER_TYPE),
+            ("D", "SH"): limit_frame("D", count=1, exchange="SH"),
+        }
+        with self.assertRaisesRegex(RuntimeError, "少于未分片"):
+            fetch_limit_trade_date(
+                FakePro(incomplete), self.reader(), "20260728"
+            )
+
     def test_allows_empty_type_but_rejects_all_empty(self):
-        frame, type_rows = fetch_limit_trade_date(
+        frame, type_rows, _ = fetch_limit_trade_date(
             FakePro({"U": limit_frame("U")}),
             self.reader(),
             "20260728",
@@ -161,14 +270,14 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         colon_times = limit_frame("U")
         colon_times.loc[0, "first_time"] = "09:30:00"
         colon_times.loc[0, "last_time"] = "14:55:00"
-        frame, _ = fetch_limit_trade_date(
+        frame, _, _ = fetch_limit_trade_date(
             FakePro({"U": colon_times}), self.reader(), "20260728"
         )
         self.assertEqual(frame.loc[0, "first_time"], "09:30:00")
 
         compact_numeric_time = limit_frame("U")
         compact_numeric_time.loc[0, "first_time"] = 93436
-        frame, _ = fetch_limit_trade_date(
+        frame, _, _ = fetch_limit_trade_date(
             FakePro({"U": compact_numeric_time}),
             self.reader(),
             "20260728",
@@ -178,7 +287,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
         mixed_missing_time = limit_frame("U", count=2)
         mixed_missing_time.loc[1, "first_time"] = None
         mixed_missing_time.loc[1, "last_time"] = None
-        frame, _ = fetch_limit_trade_date(
+        frame, _, _ = fetch_limit_trade_date(
             FakePro({"U": mixed_missing_time}),
             self.reader(),
             "20260728",
@@ -194,7 +303,7 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             validate_source_values(reversed_time, "20200421"),
             {"first_time_after_last_time_rows": 1},
         )
-        frame, _ = fetch_limit_trade_date(
+        frame, _, _ = fetch_limit_trade_date(
             FakePro({"U": reversed_time}),
             self.reader(),
             "20200421",
@@ -236,6 +345,9 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 trade_date="20260728",
                 frame=frame,
                 type_rows={"U": 1, "D": 0, "Z": 0},
+                fetch_details=single_fetch_details(
+                    {"U": 1, "D": 0, "Z": 0}
+                ),
                 fetched_at="2026-07-31T10:00:00+08:00",
                 request_count=3,
             )
@@ -267,6 +379,21 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            changed_metadata = json.loads(json.dumps(metadata))
+            changed_metadata["fetch_details"]["U"][
+                "unpartitioned_rows"
+            ] = 2
+            metadata_path.write_text(
+                json.dumps(changed_metadata, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "抓取详情不一致"):
+                load_partition_metadata(run_dir)
+            metadata_path.write_text(
+                json.dumps(metadata, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
             data_path = run_dir / "partitions" / metadata["file"]
             with data_path.open("ab") as stream:
                 stream.write(b"tampered")
@@ -283,6 +410,9 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 trade_date="20260728",
                 frame=frame,
                 type_rows={"U": 1, "D": 0, "Z": 0},
+                fetch_details=single_fetch_details(
+                    {"U": 1, "D": 0, "Z": 0}
+                ),
                 fetched_at="2026-07-31T10:00:00+08:00",
                 request_count=3,
             )
@@ -325,6 +455,25 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 dependencies=dependencies,
                 database={"database": "stock_db"},
             )
+            (run_dir / "run.json").write_text(
+                json.dumps(config, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            legacy_config = dict(config)
+            legacy_config["schema_version"] = 2
+            (run_dir / "run.json").write_text(
+                json.dumps(legacy_config, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "续跑配置"):
+                load_and_validate_config(
+                    run_dir,
+                    start_date="20191128",
+                    end_date="20260728",
+                    commit="a" * 40,
+                    script_hash="b" * 64,
+                    dependencies=dependencies,
+                )
             (run_dir / "run.json").write_text(
                 json.dumps(config, ensure_ascii=False),
                 encoding="utf-8",

@@ -42,10 +42,11 @@ DOCUMENTED_START_DATE = "20200101"
 SOURCE_FIELDS = REQUIRED_COLUMNS[SOURCE_ENDPOINT]
 BUSINESS_KEY = KEY_COLUMNS[SOURCE_ENDPOINT]
 MAX_ROWS_PER_TYPE = 2500
+EXCHANGE_FALLBACKS = ("SH", "SZ", "BJ")
 DEFAULT_REQUESTS_PER_MINUTE = 120
 DEFAULT_REQUEST_BUDGET = 9000
 DEFAULT_MAX_ATTEMPTS = 3
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 NONNEGATIVE_FIELDS = (
     "amount",
     "limit_amount",
@@ -192,11 +193,13 @@ def fetch_limit_trade_date(
     pro,
     reader: ApiReader,
     trade_date: str,
-) -> tuple[pd.DataFrame, dict[str, int]]:
+) -> tuple[pd.DataFrame, dict[str, int], dict[str, dict[str, Any]]]:
     records: list[dict[str, Any]] = []
     type_rows: dict[str, int] = {}
+    fetch_details: dict[str, dict[str, Any]] = {}
     fields = ",".join(SOURCE_FIELDS)
     for limit_type in LIMIT_TYPES:
+        request_before = reader.request_count
         raw = reader.call(
             f"limit_list_d {trade_date} {limit_type}",
             lambda limit_type=limit_type: pro.limit_list_d(
@@ -206,17 +209,13 @@ def fetch_limit_trade_date(
                 fields=fields,
             ),
         )
+        unpartitioned_request_count = reader.request_count - request_before
         frame = validate_partition(
             raw,
             endpoint=SOURCE_ENDPOINT,
             trade_date=trade_date,
             allow_empty=True,
         )
-        if len(frame) >= MAX_ROWS_PER_TYPE:
-            raise RuntimeError(
-                f"limit_list_d/{trade_date}/{limit_type} "
-                f"命中 {MAX_ROWS_PER_TYPE} 行上限"
-            )
         if not frame.empty:
             actual_types = set(frame["limit"].astype(str))
             if actual_types != {limit_type}:
@@ -224,7 +223,106 @@ def fetch_limit_trade_date(
                     f"limit_list_d/{trade_date}/{limit_type} 返回其他类型: "
                     f"{sorted(actual_types)}"
                 )
-            validate_source_values(frame, trade_date)
+
+        if len(frame) >= MAX_ROWS_PER_TYPE:
+            exchange_frames: list[pd.DataFrame] = []
+            exchange_rows: dict[str, int] = {}
+            exchange_request_counts: dict[str, int] = {}
+            for exchange in EXCHANGE_FALLBACKS:
+                exchange_request_before = reader.request_count
+                exchange_raw = reader.call(
+                    (
+                        f"limit_list_d {trade_date} {limit_type} "
+                        f"exchange={exchange}"
+                    ),
+                    lambda exchange=exchange, limit_type=limit_type: (
+                        pro.limit_list_d(
+                            trade_date=trade_date,
+                            limit_type=limit_type,
+                            exchange=exchange,
+                            limit=MAX_ROWS_PER_TYPE,
+                            fields=fields,
+                        )
+                    ),
+                )
+                exchange_request_counts[exchange] = (
+                    reader.request_count - exchange_request_before
+                )
+                exchange_frame = validate_partition(
+                    exchange_raw,
+                    endpoint=SOURCE_ENDPOINT,
+                    trade_date=trade_date,
+                    allow_empty=True,
+                )
+                if len(exchange_frame) >= MAX_ROWS_PER_TYPE:
+                    raise RuntimeError(
+                        f"limit_list_d/{trade_date}/{limit_type}/"
+                        f"{exchange} 命中 {MAX_ROWS_PER_TYPE} 行上限"
+                    )
+                if not exchange_frame.empty:
+                    actual_types = set(exchange_frame["limit"].astype(str))
+                    if actual_types != {limit_type}:
+                        raise RuntimeError(
+                            f"limit_list_d/{trade_date}/{limit_type}/"
+                            f"{exchange} 返回其他类型: {sorted(actual_types)}"
+                        )
+                    wrong_exchange = ~exchange_frame["ts_code"].astype(
+                        str
+                    ).str.endswith(f".{exchange}")
+                    if bool(wrong_exchange.any()):
+                        raise RuntimeError(
+                            f"limit_list_d/{trade_date}/{limit_type}/"
+                            f"{exchange} 返回其他交易所代码"
+                        )
+                    validate_source_values(exchange_frame, trade_date)
+                    exchange_frames.append(exchange_frame)
+                exchange_rows[exchange] = int(len(exchange_frame))
+
+            frame = (
+                pd.concat(exchange_frames, ignore_index=True)
+                if exchange_frames
+                else pd.DataFrame(columns=SOURCE_FIELDS)
+            )
+            if frame.empty:
+                raise RuntimeError(
+                    f"limit_list_d/{trade_date}/{limit_type} "
+                    "初始响应命中上限但交易所回退全空"
+                )
+            if len(frame) < len(raw):
+                raise RuntimeError(
+                    f"limit_list_d/{trade_date}/{limit_type} 交易所回退仅返回"
+                    f" {len(frame)} 行，少于未分片的 {len(raw)} 行"
+                )
+            duplicate_count = int(frame.duplicated(BUSINESS_KEY).sum())
+            if duplicate_count:
+                raise RuntimeError(
+                    f"limit_list_d/{trade_date}/{limit_type} 交易所分片"
+                    f"存在 {duplicate_count} 条重复业务键"
+                )
+            fetch_details[limit_type] = {
+                "mode": "exchange_fallback",
+                "request_count": (
+                    unpartitioned_request_count
+                    + sum(exchange_request_counts.values())
+                ),
+                "unpartitioned_rows": int(len(raw)),
+                "unpartitioned_request_count": unpartitioned_request_count,
+                "exchange_rows": exchange_rows,
+                "exchange_request_counts": exchange_request_counts,
+            }
+        else:
+            if not frame.empty:
+                validate_source_values(frame, trade_date)
+            fetch_details[limit_type] = {
+                "mode": "single",
+                "request_count": unpartitioned_request_count,
+                "unpartitioned_rows": int(len(frame)),
+                "unpartitioned_request_count": unpartitioned_request_count,
+                "exchange_rows": {},
+                "exchange_request_counts": {},
+            }
+
+        if not frame.empty:
             records.extend(frame.to_dict(orient="records"))
         type_rows[limit_type] = int(len(frame))
 
@@ -246,7 +344,108 @@ def fetch_limit_trade_date(
     ).reset_index(drop=True)
     combined = normalize_source_frame(combined)
     combined["source_row_hash"] = combined.apply(source_row_hash, axis=1)
-    return combined, type_rows
+    return combined, type_rows, fetch_details
+
+
+def validate_fetch_details(
+    *,
+    trade_date: str,
+    frame: pd.DataFrame,
+    type_rows: dict[str, int],
+    fetch_details: dict[str, dict[str, Any]],
+    request_count: int,
+) -> None:
+    if set(fetch_details) != set(LIMIT_TYPES):
+        raise RuntimeError(f"{trade_date} 抓取详情缺少 U/D/Z")
+    detail_request_total = 0
+    for limit_type in LIMIT_TYPES:
+        detail = fetch_details[limit_type]
+        mode = detail.get("mode")
+        unpartitioned_rows = int(detail.get("unpartitioned_rows", -1))
+        unpartitioned_requests = int(
+            detail.get("unpartitioned_request_count", -1)
+        )
+        detail_requests = int(detail.get("request_count", -1))
+        exchange_rows = detail.get("exchange_rows")
+        exchange_requests = detail.get("exchange_request_counts")
+        if unpartitioned_requests < 1:
+            raise RuntimeError(f"{trade_date}/{limit_type} 初始请求计数非法")
+        if mode == "single":
+            if (
+                unpartitioned_rows != int(type_rows[limit_type])
+                or exchange_rows != {}
+                or exchange_requests != {}
+                or detail_requests != unpartitioned_requests
+            ):
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 单次抓取详情不一致"
+                )
+        elif mode == "exchange_fallback":
+            if unpartitioned_rows < MAX_ROWS_PER_TYPE:
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 未命中上限却标记交易所回退"
+                )
+            if (
+                not isinstance(exchange_rows, dict)
+                or set(exchange_rows) != set(EXCHANGE_FALLBACKS)
+                or not isinstance(exchange_requests, dict)
+                or set(exchange_requests) != set(EXCHANGE_FALLBACKS)
+            ):
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 交易所回退详情不完整"
+                )
+            expected_rows = {
+                exchange: int(
+                    frame.loc[
+                        (frame["limit"] == limit_type)
+                        & frame["ts_code"].str.endswith(f".{exchange}")
+                    ].shape[0]
+                )
+                for exchange in EXCHANGE_FALLBACKS
+            }
+            actual_exchange_rows = {
+                exchange: int(exchange_rows[exchange])
+                for exchange in EXCHANGE_FALLBACKS
+            }
+            actual_exchange_requests = {
+                exchange: int(exchange_requests[exchange])
+                for exchange in EXCHANGE_FALLBACKS
+            }
+            if actual_exchange_rows != expected_rows:
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 交易所分片行数不一致"
+                )
+            if any(
+                rows >= MAX_ROWS_PER_TYPE
+                for rows in actual_exchange_rows.values()
+            ):
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 交易所分片命中行数上限"
+                )
+            if any(
+                attempts < 1
+                for attempts in actual_exchange_requests.values()
+            ):
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 交易所分片请求计数非法"
+                )
+            if sum(actual_exchange_rows.values()) != int(type_rows[limit_type]):
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 交易所分片总行数不一致"
+                )
+            if detail_requests != (
+                unpartitioned_requests + sum(actual_exchange_requests.values())
+            ):
+                raise RuntimeError(
+                    f"{trade_date}/{limit_type} 回退请求总数不一致"
+                )
+        else:
+            raise RuntimeError(
+                f"{trade_date}/{limit_type} 未知抓取模式: {mode!r}"
+            )
+        detail_request_total += detail_requests
+    if detail_request_total != request_count:
+        raise RuntimeError(f"{trade_date} 分区请求总数与抓取详情不一致")
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -286,6 +485,8 @@ def request_parameters(trade_date: str) -> dict[str, Any]:
         "limit_types": list(LIMIT_TYPES),
         "limit": MAX_ROWS_PER_TYPE,
         "fields": SOURCE_FIELDS,
+        "on_type_cap": "discard_and_split_by_exchange",
+        "exchange_fallbacks": list(EXCHANGE_FALLBACKS),
     }
 
 
@@ -306,6 +507,7 @@ def write_partition(
     trade_date: str,
     frame: pd.DataFrame,
     type_rows: dict[str, int],
+    fetch_details: dict[str, dict[str, Any]],
     fetched_at: str,
     request_count: int,
 ) -> dict[str, Any]:
@@ -317,6 +519,13 @@ def write_partition(
         raise RuntimeError(f"{trade_date} 待写分区源行哈希不一致")
     persisted["source_row_hash"] = expected_hashes
     source_quality_counts = validate_source_values(persisted, trade_date)
+    validate_fetch_details(
+        trade_date=trade_date,
+        frame=persisted,
+        type_rows=type_rows,
+        fetch_details=fetch_details,
+        request_count=request_count,
+    )
 
     partition_dir = run_dir / "partitions"
     partition_dir.mkdir(parents=True, exist_ok=True)
@@ -339,6 +548,7 @@ def write_partition(
         "unique_keys": int(len(persisted.drop_duplicates(BUSINESS_KEY))),
         "duplicate_keys": int(persisted.duplicated(BUSINESS_KEY).sum()),
         "type_rows": {item: int(type_rows[item]) for item in LIMIT_TYPES},
+        "fetch_details": fetch_details,
         "request_count": request_count,
         "fetched_at": fetched_at,
         "availability_quality": "unknown",
@@ -438,6 +648,13 @@ def load_partition_metadata(run_dir: Path) -> list[dict[str, Any]]:
         }
         if actual_type_rows != metadata.get("type_rows"):
             raise RuntimeError(f"分区文件类型计数不一致: {data_path}")
+        validate_fetch_details(
+            trade_date=trade_date,
+            frame=frame,
+            type_rows=actual_type_rows,
+            fetch_details=metadata.get("fetch_details", {}),
+            request_count=int(metadata.get("request_count", -1)),
+        )
         if not frame["source_row_hash"].str.fullmatch(
             r"[0-9a-f]{64}"
         ).all():
@@ -527,6 +744,7 @@ def create_run_config(
         "source_fields": SOURCE_FIELDS,
         "business_key": BUSINESS_KEY,
         "max_rows_per_type": MAX_ROWS_PER_TYPE,
+        "exchange_fallbacks": list(EXCHANGE_FALLBACKS),
         "git_commit": commit,
         "git_dirty": False,
         "script": str(SCRIPT_PATH.relative_to(PROJECT_ROOT)),
@@ -571,6 +789,7 @@ def load_and_validate_config(
         "source_fields": SOURCE_FIELDS,
         "business_key": BUSINESS_KEY,
         "max_rows_per_type": MAX_ROWS_PER_TYPE,
+        "exchange_fallbacks": list(EXCHANGE_FALLBACKS),
         "source_quality_rules": SOURCE_QUALITY_RULES,
     }
     mismatches = {
@@ -854,7 +1073,7 @@ def main() -> None:
                 break
             request_before = reader.request_count
             fetched_at = datetime.now().astimezone().isoformat()
-            frame, type_rows = fetch_limit_trade_date(
+            frame, type_rows, fetch_details = fetch_limit_trade_date(
                 pro, reader, trade_date
             )
             metadata = write_partition(
@@ -862,6 +1081,7 @@ def main() -> None:
                 trade_date=trade_date,
                 frame=frame,
                 type_rows=type_rows,
+                fetch_details=fetch_details,
                 fetched_at=fetched_at,
                 request_count=reader.request_count - request_before,
             )
