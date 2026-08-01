@@ -295,7 +295,8 @@ python scripts/backfill_limit_list_d_dry_run.py 20260427 20260427 \
 117/117 行哈希、0700/0600 权限和数据库只读验收均通过。其后的 schema v4 全区间运行
 虽完成 1,615 日、161,958 行，但漏标 3 条辅助字段为空的 U 类型占位，已禁止发布。
 
-schema v5 修复冻结后，下一步须另行授权对 20260428 做 4 次以内、禁用重试的真实回归：
+schema v5 已冻结为提交 `c7b071b`。下一步须另行授权对 20260428 做 4 次以内、禁用重试的
+真实回归：
 
 ```bash
 python scripts/backfill_limit_list_d_dry_run.py 20260428 20260428 \
