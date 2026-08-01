@@ -1,7 +1,8 @@
 # `limit_list_d` schema v5 发布与回滚手册
 
-状态：发布资产已冻结为提交 `a44d244` 并完成离线测试，尚未连接任何数据库，也未生成真实发布计划、备份、
-发布回执或回滚回执。下一权限边界是隔离测试库发布/验收/回滚演练。
+状态：发布资产以干净提交 `925365e` 完成隔离测试库全流程演练。测试库已正式写入
+163,574 行、通过 17 项独立只读验收，并按发布 `run_id` 完整回滚为六表全空。生产库
+只做了前后只读基线核对，`raw_limit_list_d` 仍为 0；下一权限边界是生产发布计划和目标备份。
 
 测试基线：12 项专项离线测试通过；全套 85 项中 81 项通过，4 项 PostgreSQL 集成测试按
 设计跳过。
@@ -150,9 +151,47 @@ python scripts/rollback_limit_list_d_publication.py 已提交发布回执.json \
 
 ## 6. 当前权限结论
 
-本次仅完成文件实现、真实 dry-run 资产的本地重验和离线测试：
+隔离测试库演练已完成并闭环，不能把测试回执改名或复用于生产。生产计划、生产备份、
+生产 dry-run、生产正式发布和发布后独立验收仍是后续独立权限边界；其中只有生产正式
+发布会写入 `stock_db.raw_limit_list_d`。
 
-- 未调用 `engine_for_database()`；
-- 未读取生产或测试数据库；
-- 未生成真实发布计划或备份；
-- 数据库修改 0 行。
+## 7. 2026-08-01/02 隔离测试库执行记录
+
+演练使用发布资产提交 `925365e5815f1a362136a819c0f661d2355dea61` 和全新数据库：
+
+```text
+stock_db_limit_list_d_publish_test_20260801
+```
+
+创建前确认同名数据库不存在。随后依次完成 008 迁移 dry-run、正式迁移和空结构验收：
+6 张表、43 项有效约束和 11 个必需索引全部通过，六表初始均为 0 行。发布 `run_id` 为：
+
+```text
+76ea6884-a8a0-48da-80aa-9523c0c30256
+```
+
+关键证据位于本机 Git 忽略目录：
+
+| 证据 | SHA-256 |
+|---|---|
+| `reports/limit_list_d_publication_plan_stock_db_limit_list_d_publish_test_20260801_76ea6884-a8a0-48da-80aa-9523c0c30256.json` | `f31f5e813437d4a2b7a013cb289fd7beffb112fb870b6f8f76c206b9f77e5fd7` |
+| `backups/before_limit_list_d_publish_stock_db_limit_list_d_publish_test_20260801_20191128_20260728_20260801_235609/manifest.json` | `bef3bb066d283cb06ddfaa37d56b56b4b3420e6d2d9731447ab19bc6f23a38d4` |
+| `reports/limit_list_d_publication_stock_db_limit_list_d_publish_test_20260801_76ea6884a8a0_20260801_235735.json`（发布 dry-run） | `9169c043051311f869e0bf8935790db6534a8764c3a62bae3b6ad119323e1a04` |
+| `reports/limit_list_d_publication_stock_db_limit_list_d_publish_test_20260801_76ea6884a8a0_20260801_235854.json`（正式测试发布） | `82807fb24553bc52d3667d72b12a459fe8f19ba2256c0b915156000704d93e3a` |
+| `reports/limit_list_d_rollback_stock_db_limit_list_d_publish_test_20260801_76ea6884a8a0_20260802_000036.json`（回滚 dry-run） | `7a3bb1db63db24ad441aa853f521abbb089389737a64ce2f0013ef7786f7cd08` |
+| `reports/limit_list_d_rollback_stock_db_limit_list_d_publish_test_20260801_76ea6884a8a0_20260802_000152.json`（正式测试回滚） | `f58c8a9d2234345a6321e37d402443cd4c6dc253fdf169dbc16df0bbf41d2485` |
+
+执行结果：
+
+1. 发布 dry-run 在单事务内装载并校验原始 161,958 行、分区 1,615 行、运行 1 行，随后
+   强制回滚；独立查询确认六表仍为空。
+2. 正式测试发布提交 163,574 行。独立只读 SQL 的 17 项检查全部通过，包括 1,615 个
+   交易日、U/D/Z、业务键、来源哈希、6/9/9 质量计数、1 个交易所回退、38 次历史重试、
+   4,886 次分区请求以及外来运行隔离。
+3. 回滚 dry-run 后独立确认 `1 / 1,615 / 161,958` 行仍完整存在，证明未误提交删除。
+4. 正式回滚只删除上述 `run_id` 的 163,574 行；最终空结构验收确认六表均为 0，43 项
+   约束和 11 个必需索引保持完整。
+5. 演练前后生产库均通过只读事务核对：`raw_limit_list_d=0`、
+   `raw_kpl_list=578056`，生产库未发生写入。
+
+测试库当前保留供审计；删除数据库属于破坏性操作，不包含在本次授权内。

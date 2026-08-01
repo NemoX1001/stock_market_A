@@ -238,7 +238,7 @@ SQL 和按 `run_id` 回滚流程见 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md`。202
 run_id `5120fe37-5036-4a86-af46-f1cd60dfeb48` 已提交并通过 11 项独立只读验收：
 `raw_kpl_list=578056`、分区 2,078、运行记录 1。生产回滚未执行且仍需单独授权。
 
-## `limit_list_d` 历史 dry-run（schema v4 待真实回归）
+## `limit_list_d` 历史 dry-run 与隔离库发布演练
 
 工具逐交易日完整请求 U/D/Z，只保存本地审计分区，不提供写库参数。提交资产后，单日
 smoke 命令为：
@@ -312,9 +312,10 @@ python scripts/backfill_limit_list_d_dry_run.py 20260428 20260428 \
 
 提交 `30be30c` 的全区间继承已按上述门禁完成：1,615 日、161,958 行，实际仅使用 1 次
 交易日历请求，没有重新抓取 U/D/Z；独立哈希、来源、质量、权限和数据库只读验收全部
-通过。专用发布、备份、验收和回滚工具已经完成离线实现，尚未连接数据库；下一步是经
-单独授权执行隔离测试库完整发布/回滚演练。命令和门禁见
-`docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md`。
+通过。提交 `925365e` 随后已在专用隔离库完成结构部署、只读计划、空目标备份、发布
+dry-run、正式写入 163,574 行、17 项独立只读验收、回滚 dry-run 和正式按 `run_id`
+回滚；最终六表全空，生产 `raw_limit_list_d=0`、`raw_kpl_list=578056` 未变化。执行证据、
+哈希和下一生产权限边界见 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md`。
 
 ## 测试
 
