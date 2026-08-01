@@ -44,13 +44,14 @@
 | `scripts/publish_kpl_list.py` | 测试库和生产库 dry-run/正式发布均通过；提交需三重确认 |
 | `sql/validate_kpl_list_publication.sql` | 测试库和生产库均已执行；11 项独立只读验收通过 |
 | `scripts/rollback_kpl_list_publication.py` | 测试库回滚已验证；生产未回滚，执行仍需精确授权 |
-| `scripts/backfill_limit_list_d_dry_run.py` | 提交 `62228e6` 的 schema v5 20260428 真实回归已通过：4/4 次、103 行、零时间/零行情占位各 2；提交 `e31cc0a` 修正帮助文本并固化验收，支持完整 schema v4 全量继承 |
+| `scripts/backfill_limit_list_d_dry_run.py` | schema v5 单日与全区间继承均已通过；提交 `30be30c` 继承 1,615 日/161,958 行，仅 1 次交易日历请求，零新增分区抓取；工具无写库入口 |
 | `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md` | `limit_list_d` 范围、质量分级、全区间证据、v4 审计否决、v4→v5 继承、请求预算和后续权限 |
 | `reports/limit_list_d_backfill_dry_run_20191128_20260728_4a71dbfe6ba4/` | 本机忽略产物；schema v3 已验真 1,552 日/153,263 行，20260427 安全失败，可作为 v4 `--seed-run` 来源但不得直接续跑或发布 |
 | `reports/limit_list_d_time_diagnosis_20260427_UDZ_4a71dbfe6ba4/` | 本机忽略产物；3/3 次无重试诊断，冻结 `603959.SH` 零行情占位证据 |
 | `reports/limit_list_d_backfill_dry_run_20260427_20260427_cd9bb9875848/` | 本机忽略产物；schema v4 单日合规 smoke，117/117 行哈希及 0700/0600、数据库只读验收通过 |
 | `reports/limit_list_d_backfill_dry_run_20191128_20260728_4a9c727e6663/` | 本机忽略产物；schema v4 全量 1,615 日/161,958 行采集与哈希验真完成，但漏标 3 条 U 类型占位，禁止发布；作为 v5 继承来源 |
 | `reports/limit_list_d_backfill_dry_run_20260428_20260428_62228e673c5d/` | 本机忽略产物；schema v5 单日回归 103 行，空辅助字段占位正确标记，请求、哈希、权限和数据库只读验收通过 |
+| `reports/limit_list_d_backfill_dry_run_20191128_20260728_30be30c314e5/` | 本机忽略产物；schema v5 全量 1,615 日/161,958 行，全部哈希、来源、质量、权限和数据库只读验收通过，可作为发布来源 |
 
 ## 策略版本与验证
 
