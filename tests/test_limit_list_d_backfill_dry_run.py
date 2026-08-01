@@ -158,8 +158,9 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
                 "20260728",
             )
 
-    def test_time_parser_accepts_both_source_representations(self):
+    def test_time_parser_accepts_supported_source_representations(self):
         self.assertEqual(parse_source_time("093000"), 9 * 3600 + 30 * 60)
+        self.assertEqual(parse_source_time("93436"), 9 * 3600 + 34 * 60 + 36)
         self.assertEqual(parse_source_time("09:30:00"), 9 * 3600 + 30 * 60)
         self.assertIsNone(parse_source_time(None))
         with self.assertRaises(ValueError):
@@ -172,6 +173,15 @@ class LimitListDBackfillDryRunTests(unittest.TestCase):
             FakePro({"U": colon_times}), self.reader(), "20260728"
         )
         self.assertEqual(frame.loc[0, "first_time"], "09:30:00")
+
+        compact_numeric_time = limit_frame("U")
+        compact_numeric_time.loc[0, "first_time"] = 93436
+        frame, _ = fetch_limit_trade_date(
+            FakePro({"U": compact_numeric_time}),
+            self.reader(),
+            "20260728",
+        )
+        self.assertEqual(frame.loc[0, "first_time"], "93436")
 
     def test_history_quality_distinguishes_pre_documented_partition(self):
         self.assertEqual(

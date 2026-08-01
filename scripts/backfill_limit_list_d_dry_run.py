@@ -119,8 +119,12 @@ def parse_source_time(value: Any) -> int | None:
         return None
     if len(normalized) == 8 and normalized[2] == ":" and normalized[5] == ":":
         compact = normalized.replace(":", "")
-    elif len(normalized) == 6:
-        compact = normalized
+    elif normalized.isdigit() and len(normalized) in (5, 6):
+        # Pandas may infer a numeric source column and remove the leading zero
+        # from morning times (for example 093436 -> 93436).  Pad only the
+        # validation copy; normalize_source_frame still preserves the observed
+        # source representation for CSV output and row hashing.
+        compact = normalized.zfill(6)
     else:
         raise ValueError(f"不支持的时间文本: {normalized!r}")
     if not compact.isdigit():
