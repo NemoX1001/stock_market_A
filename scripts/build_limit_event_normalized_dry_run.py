@@ -35,6 +35,7 @@ from runtime import PROJECT_ROOT
 
 
 SCRIPT_PATH = Path(__file__).resolve()
+VERIFIER_PATH = PROJECT_ROOT / "scripts" / "verify_limit_event_normalized_dry_run.py"
 RUN_DAILY_PATH = PROJECT_ROOT / "run_daily.py"
 
 
@@ -276,6 +277,8 @@ def main() -> None:
         "script": str(SCRIPT_PATH.relative_to(PROJECT_ROOT)),
         "script_sha256": sha256(SCRIPT_PATH),
         "normalizer_sha256": sha256(PROJECT_ROOT / "scripts" / "limit_event_normalized.py"),
+        "verifier": str(VERIFIER_PATH.relative_to(PROJECT_ROOT)),
+        "verifier_sha256": sha256(VERIFIER_PATH),
         "run_daily_sha256": sha256(RUN_DAILY_PATH),
         "parameters": {"chunk_size": args.chunk_size},
         "summary": summary,

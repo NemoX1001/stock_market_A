@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import math
 import re
@@ -36,6 +37,13 @@ def load_contract(path: Path = CONTRACT_PATH) -> dict[str, Any]:
         raise RuntimeError("规范化输出字段缺失或重复")
     if columns[-1] != "normalized_row_hash":
         raise RuntimeError("规范化行哈希必须是最后一个输出字段")
+    boolean_columns = contract.get("boolean_columns")
+    if not isinstance(boolean_columns, list) or len(boolean_columns) != len(
+        set(boolean_columns)
+    ):
+        raise RuntimeError("规范化布尔字段契约缺失或重复")
+    if not set(boolean_columns) < set(columns[:-1]):
+        raise RuntimeError("规范化布尔字段必须属于非哈希输出字段")
     return contract
 
 
@@ -182,6 +190,51 @@ def _canonical_hash(payload: Mapping[str, Any]) -> str:
         default=scalar_text,
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _contract_boolean(value: Any, field: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    normalized = scalar_text(value).strip().lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    raise ValueError(f"布尔字段 {field} 只能是 true/false，实际为 {value!r}")
+
+
+def normalized_row_payload(
+    row: Mapping[str, Any], contract: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Return the canonical typed payload used by the persisted row hash."""
+    contract = contract or load_contract()
+    boolean_columns = set(contract["boolean_columns"])
+    payload: dict[str, Any] = {}
+    for field in contract["output_columns"][:-1]:
+        if field not in row:
+            raise ValueError(f"规范化行缺少字段: {field}")
+        value = row[field]
+        payload[field] = (
+            _contract_boolean(value, field)
+            if field in boolean_columns
+            else scalar_text(value)
+        )
+    return payload
+
+
+def normalized_row_hash(
+    row: Mapping[str, Any], contract: Mapping[str, Any] | None = None
+) -> str:
+    return _canonical_hash(normalized_row_payload(row, contract))
+
+
+def verify_normalized_row_hash(
+    row: Mapping[str, Any], contract: Mapping[str, Any] | None = None
+) -> bool:
+    expected = scalar_text(row.get("normalized_row_hash")).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        return False
+    return hmac.compare_digest(expected, normalized_row_hash(row, contract))
 
 
 def normalize_record(
@@ -383,7 +436,7 @@ def normalize_record(
     expected_without_hash = contract["output_columns"][:-1]
     if list(row) != expected_without_hash:
         raise RuntimeError("规范化实现与字段契约顺序不一致")
-    row["normalized_row_hash"] = _canonical_hash(row)
+    row["normalized_row_hash"] = normalized_row_hash(row, contract)
     return row
 
 

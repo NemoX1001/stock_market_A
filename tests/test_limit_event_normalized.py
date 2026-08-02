@@ -1,6 +1,8 @@
 import json
+import gzip
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,7 +23,9 @@ from limit_event_normalized import (  # noqa: E402
     load_read_only_sql,
     normalize_frame,
     normalize_record,
+    verify_normalized_row_hash,
 )
+from verify_limit_event_normalized_dry_run import verify_normalized_csv  # noqa: E402
 
 
 def source_row(**overrides):
@@ -178,6 +182,40 @@ class LimitEventNormalizedTests(unittest.TestCase):
         second = normalize_record(source_row(kpl_tags=["涨停", "竞价", "自然涨停"]))
         self.assertEqual(first["normalized_row_hash"], second["normalized_row_hash"])
 
+    def test_hash_survives_csv_text_round_trip_and_detects_tampering(self):
+        contract = load_contract()
+        original = normalize_frame(pd.DataFrame([source_row()]), contract)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "normalized.csv.gz"
+            original.to_csv(path, index=False, compression="gzip")
+            round_tripped = pd.read_csv(
+                path, dtype=str, keep_default_na=False, compression="gzip"
+            ).iloc[0].to_dict()
+        self.assertTrue(verify_normalized_row_hash(round_tripped, contract))
+        round_tripped["primary_name"] = "被篡改"
+        self.assertFalse(verify_normalized_row_hash(round_tripped, contract))
+
+    def test_independent_csv_verifier_recomputes_persisted_rows(self):
+        contract = load_contract()
+        frame = normalize_frame(pd.DataFrame([
+            source_row(ts_code="000001.SZ"),
+            source_row(
+                ts_code="000002.SZ", ll_limit=None, ll_name=None,
+                ll_availability_quality=None, ll_history_quality=None,
+                kpl_tags=["涨停"],
+            ),
+        ]), contract)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "normalized.csv.gz"
+            with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+                frame.to_csv(stream, index=False)
+            counts, daily, conflict_hashes = verify_normalized_csv(
+                path, contract, chunk_size=100
+            )
+        self.assertEqual(counts["normalized_rows"], 2)
+        self.assertEqual(daily["20260728"]["normalized_rows"], 2)
+        self.assertEqual(conflict_hashes, [frame.iloc[1]["normalized_row_hash"]])
+
     def test_frame_matches_contract_and_business_key(self):
         contract = load_contract()
         frame = normalize_frame(pd.DataFrame([
@@ -205,6 +243,12 @@ class LimitEventNormalizedTests(unittest.TestCase):
         self.assertIn('"database_rows_modified": 0', script)
         self.assertIn('"strategy_rows_modified": 0', script)
         self.assertIn('"run_daily_modified": False', script)
+        verifier = (
+            PROJECT_ROOT / "scripts" / "verify_limit_event_normalized_dry_run.py"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("--apply", verifier)
+        self.assertIn("verify_normalized_row_hash", verifier)
+        self.assertIn("check_environment", verifier)
 
 
 if __name__ == "__main__":

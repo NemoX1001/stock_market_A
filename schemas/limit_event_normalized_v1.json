@@ -28,6 +28,27 @@
     "kpl_internal_event_conflict_without_authoritative_source",
     "missing_authoritative_limit_list_d"
   ],
+  "boolean_columns": [
+    "limit_list_d_present",
+    "kpl_list_present",
+    "source_gap",
+    "kpl_has_auction",
+    "kpl_internal_event_conflict",
+    "event_type_disagreement",
+    "event_conflict",
+    "pct_chg_material_difference",
+    "amount_material_difference",
+    "attribute_conflict",
+    "name_variant",
+    "research_eligible_post_close",
+    "eligible_pre_open",
+    "eligible_intraday",
+    "eligible_post_close",
+    "pit_safe_historical_claim",
+    "ll_zero_market_placeholder",
+    "ll_zero_time_sentinel",
+    "ll_first_time_after_last_time"
+  ],
   "output_columns": [
     "trade_date",
     "ts_code",

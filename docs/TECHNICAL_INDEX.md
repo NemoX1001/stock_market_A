@@ -64,6 +64,7 @@
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
 | `scripts/limit_event_normalized.py` | 可测试的逐行规范化、冲突、占位和未来信息隔离逻辑 |
 | `scripts/build_limit_event_normalized_dry_run.py` | 独立只读入口；只生成本地哈希资产，无 `--apply` |
+| `scripts/verify_limit_event_normalized_dry_run.py` | 独立落盘验收；逐行复算 CSV 哈希并核对清单、汇总、权限和零写入门禁 |
 
 ## 策略版本与验证
 
