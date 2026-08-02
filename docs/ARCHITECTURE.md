@@ -70,9 +70,11 @@ flowchart LR
 - 原始/准原始数据：`daily_price`、`daily_basic`、`stock_moneyflow`、`top_list`、`top_list_detail`、`index_daily`、`fina_indicator`。
 - 业务派生数据：`daily_price.limit_times`、`limit_details`、`strategy_picks`。
 - 维度与映射：`stock_basic`、`tdx_concepts`。
-- 隔离研究原始层：`raw_kpl_list` 已发布历史数据；`raw_limit_list_d`、
+- 隔离研究原始层：`raw_kpl_list` 和 `raw_limit_list_d` 已发布历史数据；
   `raw_kpl_concept_cons`、`raw_stk_auction` 仍为空。运行与分区溯源分别进入
   `limit_event_ingest_runs`、`limit_event_partitions`。
+- 隔离规范化研究层：`limit_event_normalized` v1 当前仅由只读脚本生成本地哈希资产，不在
+  数据库建表，也不接入正式策略或日报。
 
 ### 展示层
 

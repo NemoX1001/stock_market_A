@@ -145,6 +145,26 @@
 最终集合竞价结果约在 9:26–9:29 可用。使用这些字段做决策时，成交模型必须从 9:30 连续
 竞价开始，不能宣称以同一次 9:25 集合竞价价格成交。
 
+### `limit_event_normalized` v1（本地研究资产）
+
+当前不是数据库表。只读 dry-run 将 `raw_limit_list_d` 和 `raw_kpl_list` 聚合为
+`(trade_date, ts_code)` 唯一粒度，并输出本地 `normalized.csv.gz`。
+
+| 字段组 | 说明 |
+|---|---|
+| `event_type/primary_source` | U/D/Z 主事实及其来源；20191128 起以 `limit_list_d` 为准 |
+| `source_presence/source_gap` | 双源、主源单边或 KPL 单边，不把缺失静默当作一致 |
+| `event_conflict/attribute_conflict` | 事件分类冲突与涨幅/成交额重大差异分开标记 |
+| `research_eligible_post_close` | 是否通过占位、主源覆盖和内部冲突门禁 |
+| `eligible_pre_open/eligible_intraday` | 当前历史数据固定为 false |
+| `pit_safe_historical_claim` | 只有真实 `observed_forward` 主源才可能为 true |
+| `ll_*` | 主源原值，不被 KPL 覆盖 |
+| `kpl_*_json` | KPL 多标签、多题材和多原值的排序去重 JSON 数组 |
+| `normalized_row_hash` | 除哈希自身外全部规范化输出字段的 SHA-256 |
+
+完整字段顺序、阈值和排除原因见 `schemas/limit_event_normalized_v1.json`；业务说明见
+`docs/LIMIT_EVENT_NORMALIZED_V1.md`。
+
 ### 审计控制表
 
 - `limit_event_ingest_runs`：每个接口、每次探针/回补/日更一行，记录 Git、脚本/清单哈希、
