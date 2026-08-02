@@ -314,8 +314,10 @@ python scripts/backfill_limit_list_d_dry_run.py 20260428 20260428 \
 交易日历请求，没有重新抓取 U/D/Z；独立哈希、来源、质量、权限和数据库只读验收全部
 通过。提交 `925365e` 随后已在专用隔离库完成结构部署、只读计划、空目标备份、发布
 dry-run、正式写入 163,574 行、17 项独立只读验收、回滚 dry-run 和正式按 `run_id`
-回滚；最终六表全空，生产 `raw_limit_list_d=0`、`raw_kpl_list=578056` 未变化。执行证据、
-哈希和下一生产权限边界见 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md`。
+回滚；最终六表全空。生产计划随后绑定提交 `20a797c`，生产 dry-run 完整回滚，正式发布
+提交 163,574 行并通过 17 项独立只读验收。当前生产 `raw_limit_list_d=161958`、分区
+1,615、运行 1，`raw_kpl_list=578056` 未变化。执行证据、哈希和生产回滚门禁见
+`docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md`。
 
 ## 测试
 
