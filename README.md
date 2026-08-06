@@ -38,6 +38,8 @@ python run_backfill.py 20260701 20260728
 - [涨停事件数据采集设计](docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md)：四源权限、历史边界、数据分层和授权阶段
 - [涨停事件迁移手册](docs/LIMIT_EVENT_SCHEMA_MIGRATION_RUNBOOK.md)：阶段 B 备份、迁移、验收和回滚
 - [`kpl_list` 回补手册](docs/KPL_LIST_BACKFILL_RUNBOOK.md)：阶段 C 只读下载、续跑和验收
+- [规范化 v1 口径决策备忘](docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md)：UNRESOLVED、ST 单边等决策点
+- [`kpl_concept_cons` 回补设计](docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md)：题材成分回补工具规格
 - [技术资产索引](docs/TECHNICAL_INDEX.md)：项目继承入口和资产状态
 - [数据库参考 DDL](sql/schema.sql)：新环境建表参考
 

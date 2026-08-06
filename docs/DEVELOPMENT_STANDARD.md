@@ -60,7 +60,7 @@
 | 编号 | 事项 | 状态 | 阻断条件 |
 |---|---|---|---|
 | T1 | `limit_event_normalized` v1 独立落盘验收与冲突归类 | dry-run 已完成，验收待执行 | 执行 `scripts/verify_limit_event_normalized_dry_run.py` 并记录结果 |
-| T2 | `kpl_concept_cons`、`stk_auction` 历史回补与发布 | 待执行 | 每源独立 dry-run/演练/授权 |
+| T2 | `kpl_concept_cons`、`stk_auction` 历史回补与发布 | `kpl_concept_cons` 设计完成（2026-08-06），回补待执行；`stk_auction` 未开始 | 每源独立 dry-run/演练/授权 |
 | T3 | 四源数据接入研究流程 | 待执行 | T1、T2 完成 |
 | T4 | "逆势首板"冻结开发集/验证集实验与前向模拟 | 待冻结实现 | 协议冻结、创业板权限确认 |
 | D1 | 历史策略口径：保留当时产出 vs 统一当前规则 | 决策中 | 决策前禁止批量覆盖原表 |

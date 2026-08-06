@@ -21,6 +21,9 @@ v1 全区间只读 dry-run 已于 2026-08-02 完成（绑定提交 `1c582f6`，2
 - 数据库：PostgreSQL 16.14 / `stock_db`
 - 数据源：Tushare Pro；涨停分钟数据可选使用 BaoStock
 - 最近日报交易日：`20260806`（auto_run 成功）；最近深度验收交易日：`20260728`
+- `strategy_picks`：122,783 行、140 个交易日（20260105–20260806）；118,108 行基线差额
+  4,675 行已逐日对账，全部为 20260727 起的新增交易日分区（07-27:987、07-28:736、
+  07-29:410、07-30:287、07-31:359、08-03:517、08-04:454、08-05:417、08-06:508）
 - 数据库备份：`backups/stock_db_before_integrity_20260728_180325.dump`
 - 阶段 B 结构备份：`backups/before_limit_event_schema_20260729_204524/`，SHA-256 与
   `pg_restore --list` 通过，仅含结构、数据库修改 0 行
@@ -186,6 +189,9 @@ v1 全区间只读 dry-run 已于 2026-08-02 完成（绑定提交 `1c582f6`，2
 - 新增 `docs/DEVELOPMENT_STANDARD.md` 开发规范草案：状态三态与速览、待办与决策登记、
   变更门禁与同步清单、数据契约、模型替换基础（模型元数据清单、A→B 替换流程与冻结门禁）。
 - 新增 `docs/TECHNICAL_INDEX.md` 和阶段 B 迁移手册，明确已编写、已验证、已执行三种状态。
+- 2026-08-06 起草 `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md`（UNRESOLVED、ST 单边、
+  事件类型分歧、属性冲突的决策点与选项）和 `docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md`
+  （`kpl_concept_cons` 回补 dry-run 工具规格，基于 2026-07-28 探针证据）。
 
 ## 当前限制
 

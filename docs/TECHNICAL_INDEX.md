@@ -61,6 +61,8 @@
 | `scripts/rollback_limit_list_d_publication.py` | 隔离测试库回滚已验证；生产未回滚，未来执行需使用提交 `20a797c` 和正式回执 |
 | `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` | schema v5 命令、冻结值、失败门禁及 2026-08-01/02 隔离库完整执行证据 |
 | `docs/LIMIT_EVENT_NORMALIZED_V1.md` | 双源规范化粒度、主源/回退、冲突、未来信息和 dry-run 契约 |
+| `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md` | v1 口径决策备忘：UNRESOLVED、ST 单边、事件类型分歧等决策点与选项 |
+| `docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md` | `kpl_concept_cons` 回补 dry-run 工具设计（字段、分页、门禁、验收） |
 | `schemas/limit_event_normalized_v1.json` | v1 机器可读字段顺序、标签映射、阈值和排除规则 |
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
 | `scripts/limit_event_normalized.py` | 可测试的逐行规范化、冲突、占位和未来信息隔离逻辑 |
