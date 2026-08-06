@@ -2,6 +2,33 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
+## 2026-08-06
+
+### 开发规范草案
+
+- 新增 `docs/DEVELOPMENT_STANDARD.md`，集中记录：状态三态与状态速览、待办与决策登记、
+  变更门禁与同步清单、数据契约、模型替换基础（模型元数据清单、A→B 替换流程与冻结验收
+  门禁）；同步更新 `README.md` 导航与 `docs/TECHNICAL_INDEX.md` 索引。
+
+### `limit_event_normalized` v1 全区间只读 dry-run
+
+- 2026-08-02 21:22–21:24 于干净提交 `1c582f6` 完成 20180102–20260728 全区间只读
+  dry-run：2,078 个交易日、248,422 个规范化股票日；事件 U/D/Z 为
+  144,183/50,701/53,305，未解决 233；收盘后研究资格 204,426，盘前/盘中资格 0；
+  事件冲突 425、属性冲突 2；`transaction_read_only=on`、`database_rows_modified=0`。
+- 独立落盘验收（`scripts/verify_limit_event_normalized_dry_run.py`）待执行；本记录仅证明
+  dry-run 完成，不构成“策略或日报已使用”。
+
+### `limit_event_normalized` v1 冲突审计与归类
+
+- 只读复算 `conflicts.csv.gz`（91,863 行）：source_gap 91,669、event_conflict 425
+  （KPL 内部标签互斥 415，其中 UNRESOLVED 233；事件类型分歧 10；金额差异 2）、
+  属性冲突 2（含既知 688336.SH 重大差异样本）。
+- 20260728 双源差异 7 只全部定位并归类为 ST/*ST；根因是 `limit_list_d` 不收录 ST 涨停
+  （重叠窗口 KPL 单边 U 中 ST 占 98.5%，limit_list_d 收录 U 中 ST 仅 0.04%）。v1 保留
+  双源原值与 `missing_authoritative_limit_list_d` 排除标记，ST 单边事件是否纳入研究
+  待显式决策。
+
 ## 2026-08-02
 
 ### `limit_event_normalized` v1 双源规范化资产

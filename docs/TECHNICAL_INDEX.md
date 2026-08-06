@@ -21,6 +21,7 @@
 | `docs/DATA_DICTIONARY.md` | 编写 SQL、换算单位或增加字段之前 |
 | `docs/OPERATIONS.md` | 手动运行、回溯、备份、迁移和恢复 |
 | `docs/RELIABILITY.md` | 修改事务、幂等、数据质量或授权门禁时 |
+| `docs/DEVELOPMENT_STANDARD.md` | 开发规范：状态记录、变更门禁、数据契约与模型替换基础 |
 | `docs/DATABASE_AUDIT_20260728.md` | 查询初始生产库问题及既有迁移执行证据 |
 
 ## 涨停事件与小资金研究

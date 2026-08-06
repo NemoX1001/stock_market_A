@@ -31,6 +31,7 @@ python run_backfill.py 20260701 20260728
 - [数据字典](docs/DATA_DICTIONARY.md)：字段、单位、主键及业务口径
 - [运行手册](docs/OPERATIONS.md)：配置、日常运行、回溯和恢复
 - [可靠性与质量门禁](docs/RELIABILITY.md)：事务、幂等、数据校验和已知边界
+- [开发规范](docs/DEVELOPMENT_STANDARD.md)：状态记录、开发流程、数据契约与模型替换基础
 - [策略可成交回测](docs/STRATEGY_EXECUTION_BACKTEST.md)：T+1、可买性、成本和小资金 Top-N 口径
 - [首轮可成交基线](docs/STRATEGY_EXECUTION_BASELINE_20260729.md)：131 日结果、淘汰项与下一轮研究方向
 - [逆势首板研究协议](docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md)：账户边界、特征契约、冻结流程和模拟盘门禁
