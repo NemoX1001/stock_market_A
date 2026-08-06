@@ -59,6 +59,10 @@
 - 修复后真实只读 smoke 通过（提交 `edf837b`，工作树干净）：20241014 单日 6,287 行 /
   4 次请求，dry-run 状态 `partial`（`--max-trade-dates 1` 限制），数据库写入 0；全区间
   dry-run 与发布流程待执行。
+- 新增 `scripts/verify_kpl_concept_cons_dry_run.py` 独立验收器（7 项单元测试）：从 raw
+  CSV 逐行复算 `source_row_hash`，复验业务键唯一与排序、`ts_code`/`con_code` 代码后缀、
+  `hot_num`、分区/侧车/清单 SHA-256、0700/0600 权限、冻结请求参数、manifest 全量勾稽与
+  零写入门禁；全量测试 123 项通过（4 跳过）。
 
 ## 2026-08-02
 

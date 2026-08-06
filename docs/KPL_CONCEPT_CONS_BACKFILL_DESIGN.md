@@ -99,7 +99,7 @@ reports/kpl_concept_cons_backfill_dry_run_20241014_YYYYMMDD_GIT提交/
 
 ## 7. 验收与后续权限边界
 
-1. 独立验收 `scripts/verify_kpl_concept_cons_dry_run.py`：逐行复算哈希、业务键唯一、
+1. 独立验收 `scripts/verify_kpl_concept_cons_dry_run.py`（已实现，2026-08-06）：逐行复算哈希、业务键唯一、
    每日/全量汇总勾稽、文件 SHA-256、0700/0600 权限、代码与契约绑定、零写入门禁。
 2. 按 `kpl_list` 先例分步推进：发布计划（只读）→ 空目标备份（只读）→ 隔离测试库
    发布/验收/回滚演练 → 生产 dry-run → 生产正式发布（单独授权）→ 按 `run_id` 回滚

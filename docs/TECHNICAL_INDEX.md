@@ -64,6 +64,7 @@
 | `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md` | v1 口径决策备忘：UNRESOLVED、ST 单边、事件类型分歧等决策点与选项 |
 | `docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md` | `kpl_concept_cons` 回补 dry-run 工具设计（字段、分页、门禁、验收） |
 | `scripts/backfill_kpl_concept_cons_dry_run.py` | 已编写并提交（`edf837b`）；无 `--apply` 只读回补 dry-run，2026-08-06 单日真实 smoke 通过（20241014：6,287 行 / 4 请求，数据库 0 写入），全区间 dry-run 与发布待执行 |
+| `scripts/verify_kpl_concept_cons_dry_run.py` | 已编写（待提交）；独立只读验收：逐行复算哈希、业务键、代码后缀、权限、清单勾稽与零写入门禁 |
 | `schemas/limit_event_normalized_v1.json` | v1 机器可读字段顺序、标签映射、阈值和排除规则 |
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
 | `scripts/limit_event_normalized.py` | 可测试的逐行规范化、冲突、占位和未来信息隔离逻辑 |
