@@ -39,10 +39,10 @@ def concept_frame(count: int, trade_date: str = "20241014", start_index: int = 0
     for index in range(start_index, start_index + count):
         row = {field: None for field in SOURCE_FIELDS}
         row.update({
-            "ts_code": f"{600000 + index:06d}.SH",
-            "name": f"概念股{index}",
-            "con_name": f"题材{index % 5}",
-            "con_code": f"C{index % 5:04d}",
+            "ts_code": f"{100 + index % 300:06d}.KP",
+            "name": f"概念{index % 5}",
+            "con_name": f"成分股{index}",
+            "con_code": f"{600000 + index:06d}.SH",
             "trade_date": trade_date,
             "desc": f"描述{index}",
             "hot_num": index % 10,
@@ -118,9 +118,18 @@ class KplConceptConsBackfillDryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "仍未结束"):
             fetch_concept_day(pro, self.reader(), "20241014", page_size=3, max_pages=3)
 
-    def test_rejects_invalid_ts_code(self):
+    def test_rejects_invalid_concept_code(self):
         frame = concept_frame(1)
-        frame.loc[0, "ts_code"] = "12345.SH"
+        frame.loc[0, "ts_code"] = "000111.SH"
+        with self.assertRaisesRegex(RuntimeError, "非法概念代码"):
+            fetch_concept_day(
+                FakePro({0: frame}), self.reader(), "20241014",
+                page_size=3, max_pages=5,
+            )
+
+    def test_rejects_invalid_con_code(self):
+        frame = concept_frame(1)
+        frame.loc[0, "con_code"] = "600000.KP"
         with self.assertRaisesRegex(RuntimeError, "非法证券代码"):
             fetch_concept_day(
                 FakePro({0: frame}), self.reader(), "20241014",
@@ -135,6 +144,16 @@ class KplConceptConsBackfillDryRunTests(unittest.TestCase):
                 FakePro({0: frame}), self.reader(), "20241014",
                 page_size=3, max_pages=5,
             )
+
+    def test_accepts_nan_and_integral_float_hot_num(self):
+        frame = concept_frame(2).astype(object)
+        frame.loc[0, "hot_num"] = float("nan")
+        frame.loc[1, "hot_num"] = 42.0
+        result, _ = fetch_concept_day(
+            FakePro({0: frame}), self.reader(), "20241014",
+            page_size=3, max_pages=5,
+        )
+        self.assertEqual(len(result), 2)
 
     def test_source_row_hash_is_stable_and_null_aware(self):
         row = concept_frame(1).iloc[0]

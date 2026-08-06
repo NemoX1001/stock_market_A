@@ -45,6 +45,18 @@
   2020–2021 `limit_list_d` 未收录 688 涨停）；事件类型分歧 10 行仅主源口径并标记；
   属性冲突 2 行主源数值 + 标记。全部维持 v1 契约现状，无需 schema 变更。
 
+### `kpl_concept_cons` 回补 dry-run 工具
+
+- 新增 `scripts/backfill_kpl_concept_cons_dry_run.py`（无 `--apply`、不写库、可续跑）与
+  15 项单元测试；复用 `probe_limit_event_sources.py` 的只读读取器，业务键
+  `(trade_date, ts_code, con_code)`，逐行 `source_row_hash`，每日 gzip 分区 + 审计侧车，
+  全量 114 测通过。
+- 2026-08-06 真实只读 smoke（`20241014`，预算 30）发现代码后缀校验与 API 口径不符：
+  `kpl_concept_cons` 的 `ts_code` 是概念代码（`000111.KP`），成分股代码在 `con_code`
+  （`600000.SH`）。已修复为 `ts_code` 校验 `\d{6}\.KP`、`con_code` 校验
+  `\d{6}\.(SH|SZ|BJ)`，并将 `hot_num` 校验加固为接受缺失与整值浮点；设计文档已同步
+  代码语义，测试相应更新为 16 项。
+
 ## 2026-08-02
 
 ### `limit_event_normalized` v1 双源规范化资产

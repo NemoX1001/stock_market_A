@@ -51,6 +51,7 @@ DEFAULT_REQUEST_BUDGET = 9000
 DEFAULT_MAX_ATTEMPTS = 3
 SCHEMA_VERSION = 1
 TS_CODE_PATTERN = re.compile(r"^\d{6}\.(SH|SZ|BJ)$")
+CONCEPT_CODE_PATTERN = re.compile(r"^\d{6}\.KP$")
 HOT_NUM_PATTERN = re.compile(r"^\d+$")
 
 
@@ -95,7 +96,15 @@ def validate_parameters(
         raise ValueError("max_trade_dates 必须大于 0")
 
 
-def validate_ts_code(series: pd.Series) -> None:
+def validate_concept_code(series: pd.Series) -> None:
+    invalid = [
+        value for value in series.astype(str) if not CONCEPT_CODE_PATTERN.match(value)
+    ]
+    if invalid:
+        raise RuntimeError(f"存在非法概念代码: {invalid[:5]}")
+
+
+def validate_con_code(series: pd.Series) -> None:
     invalid = [
         value for value in series.astype(str) if not TS_CODE_PATTERN.match(value)
     ]
@@ -104,10 +113,21 @@ def validate_ts_code(series: pd.Series) -> None:
 
 
 def validate_hot_num(series: pd.Series) -> None:
-    for value in series.astype(str):
-        if value == "":
+    for value in series:
+        if value is None or bool(pd.isna(value)):
             continue
-        if not HOT_NUM_PATTERN.fullmatch(value):
+        if isinstance(value, bool):
+            raise RuntimeError(f"hot_num 非非负整数: {value}")
+        if isinstance(value, Integral):
+            if value < 0:
+                raise RuntimeError(f"hot_num 非非负整数: {value}")
+            continue
+        if isinstance(value, Real):
+            number = float(value)
+            if not number.is_integer() or number < 0:
+                raise RuntimeError(f"hot_num 非非负整数: {value}")
+            continue
+        if not HOT_NUM_PATTERN.fullmatch(str(value)):
             raise RuntimeError(f"hot_num 非非负整数: {value}")
 
 
@@ -131,7 +151,8 @@ def fetch_concept_day(
             raw, endpoint=SOURCE_ENDPOINT, trade_date=trade_date,
             allow_empty=True,
         )
-        validate_ts_code(frame["ts_code"])
+        validate_concept_code(frame["ts_code"])
+        validate_con_code(frame["con_code"])
         validate_hot_num(frame["hot_num"])
         keys = key_set(frame, BUSINESS_KEY)
         overlap = seen & keys
