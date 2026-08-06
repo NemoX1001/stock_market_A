@@ -192,6 +192,9 @@ v1 全区间只读 dry-run 已于 2026-08-02 完成（绑定提交 `1c582f6`，2
 - 2026-08-06 起草 `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md`（UNRESOLVED、ST 单边、
   事件类型分歧、属性冲突的决策点与选项）和 `docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md`
   （`kpl_concept_cons` 回补 dry-run 工具规格，基于 2026-07-28 探针证据）。
+- 2026-08-06 对规范化 v1 口径决策 D1–D5 逐项拍板（UNRESOLVED 233、ST 单边 20,543、
+  KPL 单边非 ST 306、事件类型分歧 10、属性冲突 2）：全部维持 v1 现状（保守排除 +
+  冲突标记），详见 `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md` §7。
 
 ## 当前限制
 

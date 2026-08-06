@@ -38,6 +38,13 @@
   分区替换/新增的正常行为；无异常行，与 `limit_event_normalized` 工具无关
   （工具 `database_rows_modified=0`、无策略表读写路径）。
 
+### 规范化 v1 口径决策（D1–D5）
+
+- 2026-08-06 逐项拍板并记录：UNRESOLVED 233 行仅审计；ST 单边 20,543 行维持排除
+  （`limit_list_d` 不收录 ST 涨停）；KPL 单边非 ST 306 行维持排除（302 行为科创板，
+  2020–2021 `limit_list_d` 未收录 688 涨停）；事件类型分歧 10 行仅主源口径并标记；
+  属性冲突 2 行主源数值 + 标记。全部维持 v1 契约现状，无需 schema 变更。
+
 ## 2026-08-02
 
 ### `limit_event_normalized` v1 双源规范化资产

@@ -1,8 +1,8 @@
 # `limit_event_normalized` v1 口径决策备忘
 
-状态：待决策（2026-08-06 起草）。本文只定义决策点、证据和选项，不修改 v1 契约；任何
-决策落地都走版本化变更（schema v1 → v1.x/v2），同步契约、SQL、测试与运行清单，并先做
-影响量化 dry-run。
+状态：已拍板（2026-08-06）。决策记录见 §7；五项决策均维持 v1 契约现状，无需 schema
+变更。未来任何放宽都必须走版本化变更（schema v1 → v1.x/v2），同步契约、SQL、测试与
+运行清单，并先做影响量化 dry-run。
 
 ## 0. 决策原则
 
@@ -74,3 +74,24 @@ ST 仅 0.04%），KPL 收录。20260728 的 7 只差异股全部为 ST/*ST。
 - 决策变更必须同步：`docs/DATA_DICTIONARY.md`、`schemas/limit_event_normalized_v1.json`、
   `sql/limit_event_normalized_v1_source.sql`、对应离线测试、`PROJECT_STATUS.md`、
   `CHANGELOG.md` 与本备忘。
+
+## 7. 决策记录（2026-08-06）
+
+决策人：项目负责人。五项决策全部维持 v1 契约现状，确认"保守排除 + 冲突标记"为 v1 最终
+口径；本组决策不修改 `schemas/limit_event_normalized_v1.json`、
+`sql/limit_event_normalized_v1_source.sql` 或规范化器。
+
+| 决策点 | 结论 | 影响范围 | 验收方式 |
+|---|---|---|---|
+| D1 UNRESOLVED 233 行 | A：仅审计，不进入研究 | 事件统计与资格集合排除 UNRESOLVED | 全区间 dry-run 复算：UNRESOLVED 不出现在收盘后研究资格集 |
+| D2 ST 单边涨停 20,543 行 | A：维持排除（`missing_authoritative_limit_list_d`） | 资格集合不含 KPL 单边 ST 涨停 | 20260728 的 7 只 ST 差异股均无资格（已核）；重叠窗口 KPL 单边 U 中 ST 98.5% 排除 |
+| D3 KPL 单边非 ST 306 行 | A：维持排除 | 资格集合不含 KPL 单边科创板/CDR（302 行）、ST 题材（2 行）、创业板（1 行）、北交所（1 行） | 随机抽样 25 行全部为 688/689；2022 年起该类行接近 0 |
+| D4 事件类型分歧 10 行 | A：主源口径 + `event_conflict` 标记，不作正样本 | 研究特征/样本生成过滤 `event_type_disagreement` 行 | 回测样本排除含事件类型分歧的行 |
+| D5 属性冲突 2 行 | A：主源数值 + `attribute_conflict` 标记，差异字段不进特征 | 特征构建剔除冲突差异字段（金额/涨幅） | 特征清单校验：冲突行差异字段不参与评分 |
+
+落地说明：
+
+- 本组决策不修改 v1 契约，规范化层当前输出即为研究使用的最终口径。
+- 未来如需启动 ST 题材研究或科创板研究，按 D2-B / D3-B 另建隔离研究集合，走 v1.1
+  版本化变更并先做影响量化 dry-run。
+- 决策变更仍受 §0 原则约束：任何放宽不得突破未来信息隔离。
