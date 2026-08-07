@@ -1,7 +1,7 @@
 # `stk_auction` 历史回补 dry-run 工具设计
 
-> 状态：回补工具与 18 项离线测试已实现（2026-08-07）；全区间 dry-run、独立验收与发布
-> 流程待执行。
+> 状态：回补工具（18 项离线测试）与独立验收器（9 项离线测试）已实现（2026-08-07）；
+> 全区间 dry-run 与发布流程待执行。
 
 ## 1. 目标与边界
 
@@ -105,11 +105,13 @@ reports/stk_auction_backfill_dry_run_20250116_YYYYMMDD_GIT提交/
 
 ## 8. 验收与后续权限边界
 
-1. 离线测试：`tests/test_stk_auction_backfill_dry_run.py` 18 项通过（全量 150 项、
-   4 项 PostgreSQL 只读集成测试按设计跳过）。
-2. 后续按 `kpl_concept_cons` 先例分步推进：独立验收器
-   `scripts/verify_stk_auction_dry_run.py` → 发布计划（只读）→ 空目标备份（只读）→
-   隔离测试库发布/验收/回滚演练 → 生产 dry-run → 生产正式发布（单独授权）→ 按
-   `run_id` 回滚（破坏性操作，仅异常时单独授权）。
-3. 发布后与 `limit_event_normalized` 的衔接（竞价强度、成交额、高开过滤）在规范化
+1. 离线测试：`tests/test_stk_auction_backfill_dry_run.py` 18 项与
+   `tests/test_verify_stk_auction_dry_run.py` 9 项通过（全量 159 项、4 项 PostgreSQL
+   只读集成测试按设计跳过）。
+2. 独立验收器 `scripts/verify_stk_auction_dry_run.py` 已实现：从 raw CSV 逐行复算
+   哈希与代码后缀、复验数值口径，不信任侧车与清单声明，并绑定冻结提交。
+3. 后续按 `kpl_concept_cons` 先例分步推进：全区间 dry-run → 发布计划（只读）→
+   空目标备份（只读）→ 隔离测试库发布/验收/回滚演练 → 生产 dry-run → 生产正式发布
+   （单独授权）→ 按 `run_id` 回滚（破坏性操作，仅异常时单独授权）。
+4. 发布后与 `limit_event_normalized` 的衔接（竞价强度、成交额、高开过滤）在规范化
    研究层设计，本阶段不实现。

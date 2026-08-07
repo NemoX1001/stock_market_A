@@ -71,8 +71,12 @@
   `availability_quality='unknown'`。
 - 新增 `tests/test_stk_auction_backfill_dry_run.py` 18 项离线测试，全部通过；全量
   150 项测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
-- 全区间 dry-run（20250116–20260806，约 372 日、约 290 万行）与后续独立验收、发布
-  流程待执行。
+- 新增 `scripts/verify_stk_auction_dry_run.py` 独立验收器与
+  `tests/test_verify_stk_auction_dry_run.py`（9 项离线测试）：从 raw CSV 逐行复算
+  哈希与代码后缀、复验数值口径，不信任侧车与清单声明并绑定冻结提交；全量 159 项
+  测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
+- 2026-08-07 单日 smoke 通过（20250116 实测 6,497 行 / 2 次请求，数据库 0 写入）；
+  全区间 dry-run（20250116–20260806，约 372 日、约 290 万行）与后续发布流程待执行。
 
 ## 2026-08-06
 

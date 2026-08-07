@@ -518,6 +518,7 @@ def build_manifest(
         "git_dirty": False,
         "script": config["script"],
         "script_sha256": config["script_sha256"],
+        "requests_per_date": REQUESTS_PER_DATE,
         "source_fields": SOURCE_FIELDS,
         "business_key": BUSINESS_KEY,
         "history_quality": config["history_quality"],

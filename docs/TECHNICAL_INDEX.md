@@ -75,6 +75,8 @@
 | `docs/STK_AUCTION_BACKFILL_DESIGN.md` | `stk_auction` 回补 dry-run 工具设计（字段、数值口径、决策时点、门禁、验收） |
 | `scripts/backfill_stk_auction_dry_run.py` | 已实现；单请求/日的可续跑只读回补工具（无 `--apply`），全区间 dry-run 待执行 |
 | `tests/test_stk_auction_backfill_dry_run.py` | 已通过；18 项离线测试（代码格式、数值口径、哈希、续跑门禁、清单勾稽） |
+| `scripts/verify_stk_auction_dry_run.py` | 已实现；独立验收器：逐行复算哈希、代码后缀、数值口径、权限与冻结提交绑定，无写库入口 |
+| `tests/test_verify_stk_auction_dry_run.py` | 已通过；9 项离线测试（篡改、行哈希、口径、契约与状态门禁） |
 | `schemas/limit_event_normalized_v1.json` | v1 机器可读字段顺序、标签映射、阈值和排除规则 |
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
 | `scripts/limit_event_normalized.py` | 可测试的逐行规范化、冲突、占位和未来信息隔离逻辑 |
