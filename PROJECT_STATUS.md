@@ -271,8 +271,10 @@ SHA-256 `50d3ae19...c914a`），发布工具链已按 `kpl_list` 先例实现（
 1. 四源历史数据已全部生产发布（`kpl_list` 578,056 行、`limit_list_d` 161,958 行、
    `kpl_concept_cons` 4,100,070 行、`stk_auction` 2,908,410 行），
    `limit_event_normalized` v1 独立落盘验收已通过（提交 `991c941`）。`kpl_concept_cons`
-   研究层 v1 工具已实现（23 项离线测试通过），下一步在干净提交下执行全区间只读 dry-run
-   （`scripts/build_kpl_concept_research_dry_run.py`），验收与发布按先例进行；随后
+   研究层 v1 全区间只读 dry-run 已完成（2026-08-07，提交 `cd2c8dc`，442 日 /
+   `concept_day` 87,291、`concept_stock_day` 4,100,070、`stock_concept_day` 1,609,987
+   行，数据库写入 0），独立逐行哈希验收全部通过（manifest SHA-256
+   `7e5af18d...a3ee2c`）；下一步将验收脚本固化为仓库资产并决策研究资产发布路径；随后
    `stk_auction` 竞价字段接入（竞价强弱、成交额、高开过滤）→ “小本金主板首板打板”
    评分模型；暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。

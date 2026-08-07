@@ -4,6 +4,28 @@
 
 ## 2026-08-07
 
+### `kpl_concept_cons` 研究层 v1 全区间 dry-run 与独立验收
+
+- 于干净提交 `cd2c8dc` 完成 20241014–20260806 全区间只读 dry-run：442 个交易日
+  （`kpl_concept_cons` 空日 20251028 无题材成分，不产生研究行）；`concept_day`
+  87,291、`concept_stock_day` 4,100,070、`stock_concept_day` 1,609,987 行，业务键
+  均唯一；`transaction_read_only=on`、数据库写入 0。运行目录
+  `reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604`，
+  manifest SHA-256 `7e5af18d...a3ee2c`。
+- 独立只读验收全部通过：三份 CSV 文件 SHA-256 与 manifest 一致；行数与业务键唯一性
+  一致；5,797,348 行逐行哈希重算 0 差异；全部行决策时点字段为 `post_close_only`、
+  盘前/盘中资格 false、收盘后资格 true、历史可信声明 false。
+- 审计口径：输入表质量断言 0 违规；`theme_mapping` 全区间去重主题词 110,554 个、按日
+  与题材名匹配 2 个（`raw_kpl_list` 的 theme 标签与 `kpl_concept_cons` 题材名命名口径
+  不同，仅作审计观测，不影响研究字段）；`concepts_without_u_member` 55,765；
+  `members_without_event` 3,994,179。
+- 尾部数据覆盖差异已按设计标记：`raw_kpl_list` 截至 20260728，题材成分覆盖至 20260806，
+  故 20260729–20260806 共 7 个交易日 `kpl_events_missing=true`、`u_market_share` 为空
+  （即本次空值 dtype 修复的真实触发场景）；研究层按“收盘后/未知质量”口径禁止这些字段
+  用于盘中选股。
+- 后续按 T3：将独立验收脚本固化为仓库资产（绑定冻结提交与脚本哈希）后，再决策研究
+  资产发布路径；不接入 `run_daily.py`。
+
 ### `kpl_concept_cons` 研究层 v1 dry-run 空值 dtype 修复
 
 - 全区间 dry-run 首日即暴露缺陷：某交易日市场无涨停事件时 `market_u_count=0`，
