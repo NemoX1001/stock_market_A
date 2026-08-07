@@ -4,6 +4,24 @@
 
 ## 2026-08-07
 
+### `kpl_concept_cons` 研究层 v1 独立验收脚本固化
+
+- 新增 `scripts/verify_kpl_concept_research_dry_run.py`：只读独立验收，无写库入口；
+  从 gzip CSV 分块逐行复算行哈希、业务键与决策时点字段，不信任清单声明；环境绑定沿用
+  `kpl_concept_cons` 验收器模式（冻结提交存在，且该提交下构建脚本/计算模块哈希与清单
+  一致、当前脚本未漂移、契约哈希一致）。
+- 验收项：产物文件 SHA-256、行数与唯一业务键（全局去重）、逐行哈希 0 差异、决策时点
+  字段全行一致；`concept_day` 业务不变量（`u_market_share` 为空 ⇔
+  `market_u_count=0`，`kpl_events_missing` 同义）、`concept_stock_day` 的
+  `has_u/d/z` 布尔域；summary/audit 与 manifest 勾稽、0700/0600 权限、日期边界、
+  manifest 自引用哈希（占位空值 + `indent=2` + 尾部换行复算）。
+- 新增 `tests/test_verify_kpl_concept_research_dry_run.py` 9 项测试全部通过：合法运行
+  通过；篡改 CSV、行哈希不符、重复键、决策字段违规、业务不变量违规、manifest 自引用
+  哈希不符、audit 质量断言违规、状态/模式不符均被拒绝。离线测试累计 196 项通过（4 项
+  PostgreSQL 只读集成测试按设计跳过）。
+- 对 `reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604`
+  的正式独立验收待干净提交后执行并记录。
+
 ### `kpl_concept_cons` 研究层 v1 全区间 dry-run 与独立验收
 
 - 于干净提交 `cd2c8dc` 完成 20241014–20260806 全区间只读 dry-run：442 个交易日
