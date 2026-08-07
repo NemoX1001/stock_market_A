@@ -95,6 +95,21 @@ class VerifyKplConceptConsDryRunTests(unittest.TestCase):
             fetched_at="2026-07-29T20:00:00+08:00",
             request_count=2,
         )
+        empty_frame = pd.DataFrame(columns=SOURCE_FIELDS)
+        empty_frame["source_row_hash"] = empty_frame.apply(
+            source_row_hash, axis=1
+        )
+        empty_metadata = write_partition(
+            run_dir,
+            trade_date="20241015",
+            frame=empty_frame,
+            page_summaries=[{
+                "page": 1, "offset": 0, "rows": 0,
+                "capped": False, "complete": True,
+            }],
+            fetched_at="2026-07-29T20:00:00+08:00",
+            request_count=1,
+        )
         database = {
             "database": "stock_db",
             "database_access": "read_only_transaction",
@@ -112,12 +127,12 @@ class VerifyKplConceptConsDryRunTests(unittest.TestCase):
         atomic_write_json(run_dir / "run.json", config)
         manifest, summary = build_manifest(
             config=config,
-            trade_dates=["20241014"],
-            partitions=[metadata],
+            trade_dates=["20241014", "20241015"],
+            partitions=[metadata, empty_metadata],
             sessions=[{
                 "session_id": "s1",
-                "request_count": 2,
-                "trade_dates_completed": 1,
+                "request_count": 3,
+                "trade_dates_completed": 2,
                 "status": "complete",
             }],
             database=database,
@@ -153,10 +168,11 @@ class VerifyKplConceptConsDryRunTests(unittest.TestCase):
 
     def test_valid_run_passes(self):
         result = verify_run_dir(self.build_valid_run(), check_environment=False)
-        self.assertEqual(result["trade_dates"], 1)
+        self.assertEqual(result["trade_dates"], 2)
         self.assertEqual(result["rows"], 3003)
         self.assertEqual(result["unique_keys"], 3003)
-        self.assertEqual(result["request_count_total"], 2)
+        self.assertEqual(result["empty_partition_count"], 1)
+        self.assertEqual(result["request_count_total"], 3)
         self.assertRegex(result["manifest_sha256"], r"^[0-9a-f]{64}$")
 
     def test_rejects_tampered_partition_file(self):

@@ -123,14 +123,13 @@ def verify_partition(
         raise RuntimeError(f"分区文件行数不一致: {data_path}")
     if bool(metadata["empty"]) != (len(frame) == 0):
         raise RuntimeError(f"分区 empty 标记不一致: {data_path}")
-    if not frame["source_row_hash"].str.fullmatch(r"[0-9a-f]{64}").all():
-        raise RuntimeError(f"分区文件存在非法行哈希: {data_path}")
-    if not frame["source_row_hash"].equals(
-        frame.apply(source_row_hash, axis=1)
-    ):
-        raise RuntimeError(f"分区文件源行哈希不一致: {data_path}")
-
     if len(frame):
+        if not frame["source_row_hash"].str.fullmatch(r"[0-9a-f]{64}").all():
+            raise RuntimeError(f"分区文件存在非法行哈希: {data_path}")
+        if not frame["source_row_hash"].equals(
+            frame.apply(source_row_hash, axis=1)
+        ):
+            raise RuntimeError(f"分区文件源行哈希不一致: {data_path}")
         if set(frame["trade_date"]) != {trade_date}:
             raise RuntimeError(f"分区文件包含其他日期: {data_path}")
         if not frame["ts_code"].str.fullmatch(CONCEPT_CODE_PATTERN.pattern).all():
