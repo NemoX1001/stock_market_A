@@ -56,14 +56,22 @@ def git_state() -> tuple[str, bool]:
     return commit, dirty
 
 
+TABLE_QUALITY_PROFILE = {
+    "raw_kpl_concept_cons": "documented_history",
+    "raw_kpl_list": "availability_unknown",
+}
+
+
 def assert_availability(conn: Any, database: str) -> dict[str, int]:
+    """Assert every input row is unknown-quality history with table-expected
+    history_quality; return violation counts per table."""
     bad: dict[str, int] = {}
-    for table in ("raw_kpl_concept_cons", "raw_kpl_list"):
+    for table, expected_history in TABLE_QUALITY_PROFILE.items():
         bad[table] = int(conn.execute(text(
             f"SELECT count(*) FROM {table} "
             "WHERE availability_quality <> 'unknown' OR available_at IS NOT NULL "
-            "OR history_quality <> 'documented_history'"
-        )).scalar_one())
+            "OR history_quality <> :expected_history"
+        ), {"expected_history": expected_history}).scalar_one())
     return bad
 
 
@@ -215,7 +223,9 @@ def main() -> None:
     audit = {
         "availability_assert": {
             "required": "availability_quality=unknown AND available_at IS NULL "
-                        "AND history_quality=documented_history",
+                        "AND history_quality=table_profile "
+                        "(raw_kpl_concept_cons=documented_history, "
+                        "raw_kpl_list=availability_unknown)",
             "violations": availability,
         },
         "theme_mapping": theme_coverage(event_frame, concept_names),

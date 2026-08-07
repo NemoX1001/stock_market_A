@@ -84,7 +84,8 @@
 ## 4. 决策时点与未来信息隔离
 
 - 两输入表当前发布行全部为 `availability_quality='unknown'`、`available_at=NULL`；
-  工具断言该前提，任何非 unknown 行直接拒绝。
+  工具按表断言质量画像（`raw_kpl_concept_cons`=`documented_history`、
+  `raw_kpl_list`=`availability_unknown`），任何非 unknown 或画像不符的行直接拒绝。
 - 因此所有输出行 `decision_time_scope='post_close_only'`、
   `eligible_pre_open=false`、`eligible_intraday=false`、
   `pit_safe_historical_claim=false`。
