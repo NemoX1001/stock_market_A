@@ -111,6 +111,21 @@
 - 回滚 dry-run 未删除；正式回滚按 `run_id` 删除 2,908,787 条，空结构验收恢复 6 表 0 行。
   生产库未触碰；生产计划与备份待演练记录提交后重新生成。
 
+### `stk_auction` 生产发布完成
+
+- 演练记录固化提交 `842234e` 后重新生成生产计划与空目标备份（备份
+  `backups/before_stk_auction_publish_stock_db_20250116_20260806_20260807_174554/`，
+  目标区间全 0、数据库写入 0），随后完成生产 dry-run：完整装载 2,908,410 行后回滚，
+  回执 `..._174952.json`（SHA-256 `ef73ca1e...da2c`）。
+- 经单独授权正式发布：`--apply --confirm-target stock_db --confirm-rows 2908410`，提交
+  2,908,787 条（原始 2,908,410、分区 376、运行 1），回执
+  `reports/stk_auction_publication_stock_db_75bcd7005d84_20260807_175802.json`
+  （SHA-256 `058b15b5...8bad`），`run_id` `75bcd700-5d84-4203-a457-cb5300dc2d25`，
+  状态 `published`、`transaction_committed=true`。
+- 独立只读验收按 `docs/STK_AUCTION_PUBLICATION_RUNBOOK.md` §8 执行通过（raw 2,908,410 /
+  分区 376 / published 376 / empty 0，12/12）。`raw_stk_auction` 正式入库，四张原始源表
+  全部发布完成。
+
 ## 2026-08-06
 
 ### 开发规范草案

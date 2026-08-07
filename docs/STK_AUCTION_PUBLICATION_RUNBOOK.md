@@ -3,7 +3,9 @@
 状态：发布工具链（共享校验、发布计划、空目标备份、受控发布、独立只读验收、回滚）已
 实现并通过离线测试；全区间 dry-run 与独立验收已完成（提交 `f907774`）。隔离测试库
 发布/回滚演练已完成（2026-08-07，`run_id` `320b0c36-20ed-4613-b0df-ca85414dc6c3`，
-独立验收 12/12），生产发布待执行。发布语义沿用 `kpl_concept_cons` 先例，差异见 §2。
+独立验收 12/12），生产发布已完成（2026-08-07，`run_id`
+`75bcd700-5d84-4203-a457-cb5300dc2d25`，原始 2,908,410 行、分区 376、运行 1）。
+发布语义沿用 `kpl_concept_cons` 先例，差异见 §2。
 
 ## 1. 冻结输入与预计写入
 
@@ -178,10 +180,21 @@ venv/bin/python scripts/rollback_stk_auction_publication.py PUBLICATION_RECEIPT 
 
 ## 8. 生产发布执行记录
 
-待演练记录固化提交后填写：重新生成的生产计划/备份证据（演练和文档提交会改变 Git 提交，
-此前生成的生产计划与备份自动失效）、生产 dry-run 与正式发布回执 SHA-256、独立验收结果、
-最终 `raw_stk_auction` 行数与运行状态。生产回滚只允许使用正式发布回执并精确确认
-生产库和 `run_id`，属破坏性操作，须在出现已确认异常时再次单独授权。
+- 演练记录固化于提交 `842234e` 后重新生成生产计划（SHA-256 `56e73ed8...9a0`）与空目标
+  备份（`backups/before_stk_auction_publish_stock_db_20250116_20260806_20260807_174554/`，
+  manifest SHA-256 `e5f41f09...da79`，目标区间 0 行）。
+- 生产 dry-run 完整装载 2,908,410 行后回滚（回执 `..._174952.json`，SHA-256
+  `ef73ca1e...da2c`，状态 `dry_run_rolled_back`、未提交）。
+- 经单独授权正式发布：`--apply --confirm-target stock_db --confirm-rows 2908410`，提交
+  2,908,787 条（原始 2,908,410、分区 376、运行 1），回执
+  `reports/stk_auction_publication_stock_db_75bcd7005d84_20260807_175802.json`
+  （SHA-256 `058b15b5...8bad`），`run_id` `75bcd700-5d84-4203-a457-cb5300dc2d25`，
+  状态 `published`、`transaction_committed=true`。
+- 独立只读验收通过：`raw_stk_auction` 2,908,410 行、分区 376（published 376 / empty 0）、
+  运行 1；`expected_rows=2908410 / expected_partitions=376 / expected_published=376 /
+  expected_empty=0 / 20250116-20260806` 全部勾稽一致（12/12）。
+- 生产回滚只允许使用本正式回执并精确确认生产库和 `run_id`，属破坏性操作，须在出现
+  已确认异常时再次单独授权。
 
 ## 9. 失败与回滚规则
 

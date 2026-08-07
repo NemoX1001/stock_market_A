@@ -77,13 +77,13 @@
 | `tests/test_stk_auction_backfill_dry_run.py` | 已通过；18 项离线测试（代码格式、数值口径、哈希、续跑门禁、清单勾稽） |
 | `scripts/verify_stk_auction_dry_run.py` | 已执行并通过（提交 `f907774`）：逐行复算哈希、代码后缀、数值口径、权限、清单勾稽与零写入门禁；manifest SHA-256 `e2e26e3e...c412bc` |
 | `tests/test_verify_stk_auction_dry_run.py` | 已通过；9 项离线测试（篡改、行哈希、口径、契约与状态门禁） |
-| `scripts/stk_auction_publication.py` | 已执行；发布共享校验：重验 dry-run、目标空状态、备份与计划绑定（隔离演练通过） |
-| `scripts/prepare_stk_auction_publication.py` | 已执行；只读生成预计发布计划（测试库绑定提交与脚本哈希，演练通过） |
-| `scripts/backup_stk_auction_target.py` | 已执行；只读证明发布前目标区间为空（演练通过） |
-| `scripts/publish_stk_auction.py` | 已执行；默认整事务回滚的受控发布，`--apply` 需精确确认（演练通过） |
-| `scripts/rollback_stk_auction_publication.py` | 已执行；按 `run_id` 回滚发布，默认回滚（演练通过） |
-| `sql/validate_stk_auction_publication.sql` | 已执行；独立只读验收运行、分区、原始行与来源契约（演练 12/12 通过） |
-| `docs/STK_AUCTION_PUBLICATION_RUNBOOK.md` | `stk_auction` 发布与回滚执行手册（§7 演练记录已固化，§8 生产记录待填） |
+| `scripts/stk_auction_publication.py` | 已执行；发布共享校验：重验 dry-run、目标空状态、备份与计划绑定（演练与生产发布均通过） |
+| `scripts/prepare_stk_auction_publication.py` | 已执行；只读生成预计发布计划（测试库与生产库均执行，绑定提交与脚本哈希） |
+| `scripts/backup_stk_auction_target.py` | 已执行；只读证明发布前目标区间为空（演练与生产均通过） |
+| `scripts/publish_stk_auction.py` | 已执行；默认整事务回滚的受控发布，`--apply` 需精确确认（生产 2026-08-07 完成） |
+| `scripts/rollback_stk_auction_publication.py` | 已执行；按 `run_id` 回滚发布，默认回滚（演练通过；生产未回滚） |
+| `sql/validate_stk_auction_publication.sql` | 已执行；独立只读验收运行、分区、原始行与来源契约（演练与生产 12/12 通过） |
+| `docs/STK_AUCTION_PUBLICATION_RUNBOOK.md` | `stk_auction` 发布与回滚执行手册（§7/§8 演练与生产记录均已固化） |
 | `tests/test_stk_auction_publication.py` | 已通过；9 项发布链路离线测试（门禁、回滚默认、精确确认、篡改检测） |
 | `schemas/limit_event_normalized_v1.json` | v1 机器可读字段顺序、标签映射、阈值和排除规则 |
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
