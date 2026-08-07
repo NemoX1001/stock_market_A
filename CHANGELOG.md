@@ -14,7 +14,14 @@
   `post_close_only`，禁止把历史竞价字段当作盘中事实；升级需显式授权。
 - 提出三个待拍板决策点：D6（历史竞价行 `available_at` 是否按 9:26–9:29 回填）、
   D7（基于 `limit_event_normalized` 的 v2 事件衔接候选池）、D8（研究资产发布路径）。
-- 工具 `scripts/build_stk_auction_research_dry_run.py`、机器契约与验收器按先例待实现。
+- 新增机器契约 `schemas/stk_auction_research_v1.json` 与离线可测计算模块
+  `scripts/stk_auction_research.py`（`gap_pct`、`amount_rank`、`gap_sign`、全市场
+  聚合等，行哈希可从 CSV 复算）；新增只读 dry-run 构建器
+  `scripts/build_stk_auction_research_dry_run.py`（无 `--apply`、只读事务、按交易日
+  流式输出两个 gzip CSV + summary/audit/manifest，含数值口径与 A 股口径审计）。
+- 新增 `tests/test_stk_auction_research_dry_run.py` 17 项离线测试全部通过；全量 213
+  项离线测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。全区间 dry-run 与独立
+  验收器按先例待执行/补齐。
 
 ## 2026-08-07
 

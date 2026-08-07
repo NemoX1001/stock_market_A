@@ -84,7 +84,11 @@
 | `scripts/rollback_stk_auction_publication.py` | 已执行；按 `run_id` 回滚发布，默认回滚（演练通过；生产未回滚） |
 | `sql/validate_stk_auction_publication.sql` | 已执行；独立只读验收运行、分区、原始行与来源契约（演练与生产 12/12 通过） |
 | `docs/STK_AUCTION_PUBLICATION_RUNBOOK.md` | `stk_auction` 发布与回滚执行手册（§7/§8 演练与生产记录均已固化） |
-| `docs/STK_AUCTION_RESEARCH_V1.md` | `stk_auction` 竞价研究层 v1 设计草案：个股/全市场竞价指标、决策时点隔离、D6–D8 决策点（工具待实现） |
+| `docs/STK_AUCTION_RESEARCH_V1.md` | `stk_auction` 竞价研究层 v1 设计：个股/全市场竞价指标、决策时点隔离、D6–D8 决策点（契约与工具已实现，dry-run 待执行） |
+| `schemas/stk_auction_research_v1.json` | v1 机器可读字段顺序、粒度与决策时点策略 |
+| `scripts/stk_auction_research.py` | 离线可测计算模块：`gap_pct`/`amount_rank`/`gap_sign`、全市场聚合、行哈希 |
+| `scripts/build_stk_auction_research_dry_run.py` | 只读 dry-run 构建器；无 `--apply`、只读事务、按交易日流式输出两个 gzip CSV + summary/audit/manifest（待执行） |
+| `tests/test_stk_auction_research_dry_run.py` | 已通过；17 项离线测试（口径、排名、决策时点、CSV 哈希一致性） |
 | `docs/KPL_CONCEPT_CONS_RESEARCH_V1.md` | `kpl_concept_cons` 研究层 v1 设计：题材强度/同题材梯队/板块扩散、决策时点隔离、审计指标 |
 | `schemas/kpl_concept_research_v1.json` | v1 机器可读字段顺序、事件映射、梯队排序与解析规则 |
 | `scripts/kpl_concept_research.py` | 离线可测计算模块：事件聚合、题材指标、梯队排序、行哈希 |

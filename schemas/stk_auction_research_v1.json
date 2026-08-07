@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "dataset": "stk_auction_research",
+  "sources": ["raw_stk_auction"],
+  "date_range": ["20250116", "20260806"],
+  "decision_time_policy": {
+    "historical_default": "post_close_only",
+    "eligible_pre_open": false,
+    "eligible_intraday": false,
+    "pit_safe_historical_claim": false,
+    "observed_forward_required_for_pit_claim": true
+  },
+  "outputs": {
+    "auction_stock_day": {
+      "grain": ["trade_date", "ts_code"],
+      "boolean_columns": [],
+      "output_columns": [
+        "trade_date", "ts_code", "price", "pre_close", "gap_pct",
+        "auction_vol", "auction_amount", "turnover_rate", "volume_ratio",
+        "float_share", "amount_rank", "gap_sign", "auction_symbol_count",
+        "decision_time_scope", "eligible_pre_open", "eligible_intraday",
+        "eligible_post_close", "pit_safe_historical_claim", "row_hash"
+      ]
+    },
+    "auction_market_day": {
+      "grain": ["trade_date"],
+      "boolean_columns": [],
+      "output_columns": [
+        "trade_date", "symbol_count", "amount_total", "gap_positive_count",
+        "gap_negative_count", "gap_zero_count", "gap_positive_ratio",
+        "mean_gap_pct", "max_gap_pct", "mean_amount",
+        "decision_time_scope", "eligible_pre_open", "eligible_intraday",
+        "eligible_post_close", "pit_safe_historical_claim", "row_hash"
+      ]
+    }
+  }
+}
