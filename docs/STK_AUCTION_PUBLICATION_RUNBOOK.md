@@ -2,7 +2,8 @@
 
 状态：发布工具链（共享校验、发布计划、空目标备份、受控发布、独立只读验收、回滚）已
 实现并通过离线测试；全区间 dry-run 与独立验收已完成（提交 `f907774`）。隔离测试库
-演练与生产发布待执行。发布语义沿用 `kpl_concept_cons` 先例，差异见 §2。
+发布/回滚演练已完成（2026-08-07，`run_id` `320b0c36-20ed-4613-b0df-ca85414dc6c3`，
+独立验收 12/12），生产发布待执行。发布语义沿用 `kpl_concept_cons` 先例，差异见 §2。
 
 ## 1. 冻结输入与预计写入
 
@@ -161,8 +162,19 @@ venv/bin/python scripts/rollback_stk_auction_publication.py PUBLICATION_RECEIPT 
 
 ## 7. 隔离测试库执行记录
 
-待演练执行后填写：演练数据库、发布 `run_id`、计划/备份/发布/回滚回执 SHA-256、
-独立验收结果与最终行数。
+- 演练数据库：`stock_db_stk_auction_publish_test_20260807`（保留供审计）。
+- 008 迁移 dry-run 与正式迁移通过；空结构验收通过（43 项约束、6 表 0 行）。
+- 发布 `run_id`：`320b0c36-20ed-4613-b0df-ca85414dc6c3`（2026-08-07）。测试库计划
+  SHA-256 `c3e8f9be...758ca`。
+- 发布 dry-run：完整装载 2,908,410 行后回滚（回执 `..._171634.json`）。
+- 正式测试发布：提交 2,908,787 条（原始 2,908,410、分区 376、运行 1），回执
+  `reports/stk_auction_publication_stock_db_stk_auction_publish_test_20260807_320b0c3620ed_20260807_172233.json`
+  （SHA-256 `f8e4fe6c...9cd51`），状态 `published`、`transaction_committed=true`。
+- 独立只读验收 12/12 通过：raw 2,908,410 / 唯一键 2,908,410 / 分区 376（published 376 /
+  empty 0）/ 运行 1；manifest SHA-256 `e2e26e3e...c412bc`。
+- 回滚 dry-run 未删除（回执 `..._173038.json`，SHA-256 `1ea6f70a...6942`）；正式回滚按
+  `run_id` 删除 2,908,787 条（回执 `..._173233.json`，SHA-256 `9e723370...ca46`）。
+- 空结构验收恢复 6 表 0 行。生产库未触碰；生产计划与备份待本记录提交后重新生成。
 
 ## 8. 生产发布执行记录
 
