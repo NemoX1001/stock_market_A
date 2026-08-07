@@ -87,8 +87,11 @@
 | `docs/STK_AUCTION_RESEARCH_V1.md` | `stk_auction` 竞价研究层 v1 设计：个股/全市场竞价指标、决策时点隔离、D6–D8 决策点（契约与工具已实现，dry-run 待执行） |
 | `schemas/stk_auction_research_v1.json` | v1 机器可读字段顺序、粒度与决策时点策略 |
 | `scripts/stk_auction_research.py` | 离线可测计算模块：`gap_pct`/`amount_rank`/`gap_sign`、全市场聚合、行哈希 |
-| `scripts/build_stk_auction_research_dry_run.py` | 只读 dry-run 构建器；无 `--apply`、只读事务、按交易日流式输出两个 gzip CSV + summary/audit/manifest（待执行） |
+| `scripts/build_stk_auction_research_dry_run.py` | 已执行；只读 dry-run 构建器；无 `--apply`、只读事务、按交易日流式输出两个 gzip CSV + summary/audit/manifest（2026-08-08 提交 `06f202f` 全区间完成，376 日 / 2,908,786 行，数据库写入 0） |
+| `scripts/verify_stk_auction_research_dry_run.py` | 只读独立验收；逐行哈希/业务键/决策时点/业务不变量/跨文件 symbol_count/自引用哈希（10 项测试通过） |
+| `reports/stk_auction_research_dry_run_20250116_20260806_06f202f6c88b_20260808_010243/` | 竞价研究层 v1 全区间 dry-run 产物；manifest SHA-256 `9d44e9ea...4440f`；独立逐行哈希验收通过 |
 | `tests/test_stk_auction_research_dry_run.py` | 已通过；17 项离线测试（口径、排名、决策时点、CSV 哈希一致性） |
+| `tests/test_verify_stk_auction_research_dry_run.py` | 已通过；10 项验收器离线测试（合法通过 + 9 类篡改/违规拒绝） |
 | `docs/KPL_CONCEPT_CONS_RESEARCH_V1.md` | `kpl_concept_cons` 研究层 v1 设计：题材强度/同题材梯队/板块扩散、决策时点隔离、审计指标 |
 | `schemas/kpl_concept_research_v1.json` | v1 机器可读字段顺序、事件映射、梯队排序与解析规则 |
 | `scripts/kpl_concept_research.py` | 离线可测计算模块：事件聚合、题材指标、梯队排序、行哈希 |

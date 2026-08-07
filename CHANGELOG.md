@@ -4,6 +4,25 @@
 
 ## 2026-08-08
 
+### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
+
+- 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
+  `auction_stock_day` 2,908,410 行 / `auction_market_day` 376 行，业务键均唯一；
+  `transaction_read_only=on`、数据库写入 0。运行目录
+  `reports/stk_auction_research_dry_run_20250116_20260806_06f202f6c88b_20260808_010243`，
+  manifest SHA-256 `9d44e9ea...4440f`。
+- 审计：输入质量断言 0 违规；数值口径复验（`amount/(price×vol)` 均值/中位数 1.0、
+  `turnover_rate` 口径中位数 1.0）；全证券 2,908,410 行中 A 股近似 1,726,045；
+  `gap_pct` 不可计算 921,897 行（`price`/`pre_close` 缺失或非正，多为非 A 股
+  品种/停牌，仅审计）；空交易日 0。
+- 新增独立验收器 `scripts/verify_stk_auction_research_dry_run.py`（绑定冻结提交与
+  脚本/契约哈希）：逐行复算哈希、业务键全局唯一、决策时点字段、`gap_pct` 空值与
+  `price`/`pre_close` 有效性一致、`gap_sign` 值域、`amount_rank` 数值、
+  两文件按日 `symbol_count` 交叉一致、summary/audit/manifest 勾稽、权限与自引用哈希。
+- 新增 `tests/test_verify_stk_auction_research_dry_run.py` 10 项测试全部通过；离线
+  测试累计 223 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。正式验收待干净提交
+  后执行并记录。
+
 ### `stk_auction` 竞价研究层 v1 设计草案
 
 - 新增 `docs/STK_AUCTION_RESEARCH_V1.md`：把 9:25 盘前集合竞价原始数据加工为
