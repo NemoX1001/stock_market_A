@@ -41,6 +41,7 @@ python run_backfill.py 20260701 20260728
 - [规范化 v1 口径决策备忘](docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md)：UNRESOLVED、ST 单边等决策点
 - [`kpl_concept_cons` 回补设计](docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md)：题材成分回补工具规格
 - [`kpl_concept_cons` 发布手册](docs/KPL_CONCEPT_CONS_PUBLICATION_RUNBOOK.md)：题材成分发布、验收与回滚步骤
+- [`stk_auction` 回补设计](docs/STK_AUCTION_BACKFILL_DESIGN.md)：盘前集合竞价回补工具规格
 - [技术资产索引](docs/TECHNICAL_INDEX.md)：项目继承入口和资产状态
 - [数据库参考 DDL](sql/schema.sql)：新环境建表参考
 

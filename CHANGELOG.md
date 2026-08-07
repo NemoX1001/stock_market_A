@@ -58,6 +58,22 @@
 - 空日分区 20251028 按设计写为 `empty`；独立只读验收按
   `docs/KPL_CONCEPT_CONS_PUBLICATION_RUNBOOK.md` §8 执行。
 
+### `stk_auction` 回补 dry-run 工具
+
+- 新增 `scripts/backfill_stk_auction_dry_run.py`（无 `--apply`、不写库、可续跑）与
+  `docs/STK_AUCTION_BACKFILL_DESIGN.md` 设计文档，沿用 `kpl_concept_cons` 先例：
+  冻结提交与脚本哈希、交易日历枚举、每日单请求、确定性 gzip 分区与 JSON 侧车、
+  逐行 `source_row_hash`、续跑前重验、PostgreSQL 只读零写入门禁。
+- 契约要点：业务键 `(trade_date, ts_code)`；字段为接口原值（`vol` 股、`amount` 元、
+  `float_share` 万股等，无换算）；返回股票、ETF、可转债等全部证券，原始层不按代码
+  前缀删减；最早非空日 `20250116`（20250102–20250115 探针确认均为空）；
+  `history_quality='documented_history'`（发布前复核），历史回填发布时统一
+  `availability_quality='unknown'`。
+- 新增 `tests/test_stk_auction_backfill_dry_run.py` 18 项离线测试，全部通过；全量
+  150 项测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
+- 全区间 dry-run（20250116–20260806，约 372 日、约 290 万行）与后续独立验收、发布
+  流程待执行。
+
 ## 2026-08-06
 
 ### 开发规范草案
