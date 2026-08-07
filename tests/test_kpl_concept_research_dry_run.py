@@ -121,7 +121,7 @@ class StockEventDayTests(unittest.TestCase):
              "lu_time": None, "bid_amount": None, "status": None,
              "limit_order": None, "lu_limit_order": None},
         ]
-        frame = stock_event_day(rows)
+        frame = stock_event_day(pd.DataFrame(rows))
         self.assertEqual(len(frame), 1)
         row = frame.iloc[0].to_dict()
         self.assertTrue(row["has_u"])
@@ -137,7 +137,7 @@ class StockEventDayTests(unittest.TestCase):
              "lu_time": "10:00:00", "bid_amount": 200, "status": "首板",
              "limit_order": 4, "lu_limit_order": 5},
         ]
-        frame = stock_event_day(rows)
+        frame = stock_event_day(pd.DataFrame(rows))
         row = frame.iloc[0].to_dict()
         self.assertEqual(row["lu_time"], "10:00:00")
         self.assertEqual(row["bid_amount"], 200)
@@ -149,7 +149,7 @@ class StockEventDayTests(unittest.TestCase):
              "lu_time": None, "bid_amount": None, "status": "异常",
              "limit_order": None, "lu_limit_order": None},
         ]
-        frame = stock_event_day(rows)
+        frame = stock_event_day(pd.DataFrame(rows))
         self.assertTrue(frame.iloc[0]["board_streak_unparsed"])
         self.assertTrue(pd.isna(frame.iloc[0]["board_streak"]))
 
@@ -159,7 +159,7 @@ class StockEventDayTests(unittest.TestCase):
              "lu_time": None, "bid_amount": None, "status": None,
              "limit_order": None, "lu_limit_order": None},
         ]
-        frame = stock_event_day(rows)
+        frame = stock_event_day(pd.DataFrame(rows))
         self.assertEqual(len(frame), 1)
         row = frame.iloc[0].to_dict()
         self.assertFalse(row["has_u"])
@@ -170,9 +170,9 @@ class StockEventDayTests(unittest.TestCase):
 class ConceptDayTests(unittest.TestCase):
     def setUp(self):
         self.contract = load_contract()
-        self.stock_day = stock_event_day(EVENT_ROWS)
-        self.metrics = concept_day_metrics(CONCEPT_ROWS, self.stock_day)
-        self.frame = compute_concept_day(CONCEPT_ROWS, self.stock_day, self.contract)
+        self.stock_day = stock_event_day(pd.DataFrame(EVENT_ROWS))
+        self.metrics = concept_day_metrics(pd.DataFrame(CONCEPT_ROWS), self.stock_day)
+        self.frame = compute_concept_day(pd.DataFrame(CONCEPT_ROWS), self.stock_day, self.contract)
 
     def test_metrics_counts_and_ratios(self):
         row = self.metrics.set_index(["trade_date", "concept_code"]).loc[
@@ -221,8 +221,8 @@ class ConceptDayTests(unittest.TestCase):
 class ConceptStockDayTests(unittest.TestCase):
     def setUp(self):
         self.contract = load_contract()
-        self.stock_day = stock_event_day(EVENT_ROWS)
-        self.frame = compute_concept_stock_day(CONCEPT_ROWS, self.stock_day, self.contract)
+        self.stock_day = stock_event_day(pd.DataFrame(EVENT_ROWS))
+        self.frame = compute_concept_stock_day(pd.DataFrame(CONCEPT_ROWS), self.stock_day, self.contract)
 
     def test_membership_rows(self):
         self.assertEqual(len(self.frame), 7)
@@ -261,9 +261,9 @@ class ConceptStockDayTests(unittest.TestCase):
 class StockConceptDayTests(unittest.TestCase):
     def setUp(self):
         self.contract = load_contract()
-        self.stock_day = stock_event_day(EVENT_ROWS)
-        self.metrics = concept_day_metrics(CONCEPT_ROWS, self.stock_day)
-        self.csd = compute_concept_stock_day(CONCEPT_ROWS, self.stock_day, self.contract)
+        self.stock_day = stock_event_day(pd.DataFrame(EVENT_ROWS))
+        self.metrics = concept_day_metrics(pd.DataFrame(CONCEPT_ROWS), self.stock_day)
+        self.csd = compute_concept_stock_day(pd.DataFrame(CONCEPT_ROWS), self.stock_day, self.contract)
         self.frame = compute_stock_concept_day(self.csd, self.metrics, self.contract)
 
     def test_breadth_metrics(self):
@@ -288,13 +288,13 @@ class StockConceptDayTests(unittest.TestCase):
 class HashConsistencyTests(unittest.TestCase):
     def test_csv_round_trip_hash_consistency(self):
         contract = load_contract()
-        stock_day = stock_event_day(EVENT_ROWS)
-        metrics = concept_day_metrics(CONCEPT_ROWS, stock_day)
+        stock_day = stock_event_day(pd.DataFrame(EVENT_ROWS))
+        metrics = concept_day_metrics(pd.DataFrame(CONCEPT_ROWS), stock_day)
         frames = {
-            "concept_day": compute_concept_day(CONCEPT_ROWS, stock_day, contract),
-            "concept_stock_day": compute_concept_stock_day(CONCEPT_ROWS, stock_day, contract),
+            "concept_day": compute_concept_day(pd.DataFrame(CONCEPT_ROWS), stock_day, contract),
+            "concept_stock_day": compute_concept_stock_day(pd.DataFrame(CONCEPT_ROWS), stock_day, contract),
             "stock_concept_day": compute_stock_concept_day(
-                compute_concept_stock_day(CONCEPT_ROWS, stock_day, contract),
+                compute_concept_stock_day(pd.DataFrame(CONCEPT_ROWS), stock_day, contract),
                 metrics, contract,
             ),
         }
@@ -308,6 +308,27 @@ class HashConsistencyTests(unittest.TestCase):
                     self.assertEqual(
                         row_hash(payload, list(frame.columns)), row["row_hash"]
                     )
+
+    def test_vectorized_hash_equals_json_based_hash(self):
+        from kpl_concept_research import canonical_text
+        tricky = [
+            "算力概念", '含"引号"', "反斜杠\\x", "换行\n行", "tab\t值",
+            "回车\r", "控\u0001制", "\b退格", "\f换页", "中文\u4e2d文",
+        ]
+        frame = pd.DataFrame({
+            "trade_date": ["20241014"] * len(tricky),
+            "concept_code": [f"{i:06d}.KP" for i in range(len(tricky))],
+            "concept_name": tricky,
+            "flag": ["true"] * len(tricky),
+        })
+        columns = list(frame.columns) + ["row_hash"]
+        expected = frame.apply(
+            lambda row: row_hash(row.to_dict(), columns), axis=1
+        )
+        actual = canonical_text(frame, columns).map(
+            lambda text: __import__("hashlib").sha256(text.encode("utf-8")).hexdigest()
+        )
+        self.assertEqual(actual.tolist(), expected.tolist())
 
     def test_fmt_normalization(self):
         self.assertEqual(_fmt(None), "")

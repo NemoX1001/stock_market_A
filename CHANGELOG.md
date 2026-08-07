@@ -149,9 +149,13 @@
   所有输出 `post_close_only`、盘前/盘中资格均为 false；`lu_time`/封单字段只作事后路径
   标签。`board_streak` 按文档化规则解析 `status`（`首板`→1、`N连板`→N），不可解析置空
   并标记。
-- 新增 `tests/test_kpl_concept_research_dry_run.py` 21 项离线测试全部通过；全量 185 项
+- 新增 `tests/test_kpl_concept_research_dry_run.py` 22 项离线测试全部通过；全量 186 项
   离线测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。全区间 dry-run 待执行（需
   数据库只读访问）。
+- 修复两处：质量断言按表校验（`raw_kpl_concept_cons`=`documented_history`、
+  `raw_kpl_list`=`availability_unknown`，均要求 `availability_quality='unknown'`）；
+  构建器改为按交易日流式计算与写入（DataFrame 原生、原生 groupby 聚合、向量化行哈希），
+  峰值内存约 650MB，避免全量内存驻留。
 
 ## 2026-08-06
 

@@ -114,8 +114,43 @@ def format_frame(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     for field in columns:
         if field == "row_hash":
             continue
-        out[field] = out[field].map(_fmt)
+        column = out[field]
+        if column.dtype == object and not column.isna().any():
+            continue  # already canonical text
+        out[field] = column.map(_fmt)
     return out
+
+
+_JSON_SPECIAL = re.compile(r'[\\"\x00-\x1f]')
+
+
+def _escape_one(match: re.Match[str]) -> str:
+    char = match.group(0)
+    if char == "\\":
+        return "\\\\"
+    if char == '"':
+        return '\\"'
+    return {
+        "\n": "\\n", "\r": "\\r", "\t": "\\t",
+        "\b": "\\b", "\f": "\\f",
+    }.get(char, "\\u%04x" % ord(char))
+
+
+def _json_escape_series(series: pd.Series) -> pd.Series:
+    if not series.str.contains(_JSON_SPECIAL, regex=True, na=False).any():
+        return series
+    return series.str.replace(_JSON_SPECIAL, _escape_one, regex=True)
+
+
+def canonical_text(frame: pd.DataFrame, columns: list[str]) -> pd.Series:
+    """Vectorized canonical JSON-text rows, byte-identical to json.dumps
+    (ensure_ascii=False, sort_keys=True, separators=(",", ":"))."""
+    fields = sorted(field for field in columns if field != "row_hash")
+    out = frame[fields].astype(str).apply(_json_escape_series)
+    canon = '"' + fields[0] + '":"' + out[fields[0]] + '"'
+    for field in fields[1:]:
+        canon = canon + "," + '"' + field + '":"' + out[field] + '"'
+    return "{" + canon + "}"
 
 
 def load_contract(path: Path = CONTRACT_PATH) -> dict[str, Any]:
@@ -147,49 +182,58 @@ def apply_decision_fields(
     return frame
 
 
-def stock_event_day(
-    event_rows: Iterable[Mapping[str, Any]],
-) -> pd.DataFrame:
+STOCK_DAY_COLUMNS = [
+    "trade_date", "ts_code", "has_u", "has_d", "has_z",
+    "board_streak", "board_streak_unparsed", "lu_time",
+    "bid_amount", "lu_limit_order", "limit_order",
+]
+
+
+def stock_event_day(events: pd.DataFrame) -> pd.DataFrame:
     """Aggregate raw_kpl_list rows to (trade_date, stock_code) event facts."""
-    records: list[dict[str, Any]] = []
-    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for row in event_rows:
-        key = (str(row["trade_date"]), str(row["ts_code"]))
-        grouped.setdefault(key, []).append(row)
-    for (trade_date, ts_code), rows in grouped.items():
-        types = event_types_for_tags(str(r["tag"]) for r in rows)
-        u_rows = [r for r in rows if EVENT_TAG_MAPPING.get(str(r["tag"]).strip()) == "U"]
-        u_rows.sort(key=lambda r: U_TAG_PRIORITY.index(str(r["tag"]).strip())
-                    if str(r["tag"]).strip() in U_TAG_PRIORITY else len(U_TAG_PRIORITY))
-        u_row = u_rows[0] if u_rows else None
-        streak, unparsed = (None, False)
-        if u_row is not None:
-            streak, unparsed = parse_board_streak(u_row.get("status"))
-        records.append({
-            "trade_date": trade_date,
-            "ts_code": ts_code,
-            "has_u": "U" in types,
-            "has_d": "D" in types,
-            "has_z": "Z" in types,
-            "board_streak": streak,
-            "board_streak_unparsed": unparsed,
-            "lu_time": (u_row or {}).get("lu_time") if u_row else None,
-            "bid_amount": (u_row or {}).get("bid_amount") if u_row else None,
-            "lu_limit_order": (u_row or {}).get("lu_limit_order") if u_row else None,
-            "limit_order": (u_row or {}).get("limit_order") if u_row else None,
-        })
-    return pd.DataFrame.from_records(
-        records,
-        columns=[
-            "trade_date", "ts_code", "has_u", "has_d", "has_z",
-            "board_streak", "board_streak_unparsed", "lu_time",
-            "bid_amount", "lu_limit_order", "limit_order",
-        ],
-    )
+    if events.empty:
+        return pd.DataFrame(columns=STOCK_DAY_COLUMNS)
+    frame = events[
+        ["trade_date", "ts_code", "tag", "lu_time", "bid_amount",
+         "status", "limit_order", "lu_limit_order"]
+    ].copy()
+    frame["event_type"] = frame["tag"].astype(str).str.strip().map(EVENT_TAG_MAPPING)
+    frame["has_u"] = frame["event_type"].eq("U")
+    frame["has_d"] = frame["event_type"].eq("D")
+    frame["has_z"] = frame["event_type"].eq("Z")
+    out = frame.groupby(["trade_date", "ts_code"], sort=True).agg(
+        has_u=("has_u", "any"),
+        has_d=("has_d", "any"),
+        has_z=("has_z", "any"),
+    ).reset_index()
+    u_frame = frame[frame["has_u"]].copy()
+    if not u_frame.empty:
+        priority = {tag: index for index, tag in enumerate(U_TAG_PRIORITY)}
+        u_frame["tag_priority"] = (
+            u_frame["tag"].astype(str).str.strip().map(priority)
+        ).fillna(len(U_TAG_PRIORITY))
+        u_frame = u_frame.sort_values(
+            ["trade_date", "ts_code", "tag_priority"], kind="stable"
+        )
+        u_first = u_frame.drop_duplicates(
+            subset=["trade_date", "ts_code"], keep="first"
+        )[
+            ["trade_date", "ts_code", "lu_time", "bid_amount",
+             "status", "limit_order", "lu_limit_order"]
+        ]
+        out = out.merge(u_first, on=["trade_date", "ts_code"], how="left")
+    else:
+        for field in ("lu_time", "bid_amount", "status", "limit_order", "lu_limit_order"):
+            out[field] = None
+    parsed = out["status"].map(parse_board_streak)
+    out["board_streak"] = parsed.map(lambda pair: pair[0])
+    out["board_streak_unparsed"] = parsed.map(lambda pair: pair[1])
+    out = out[STOCK_DAY_COLUMNS]
+    return out
 
 
 def concept_day_metrics(
-    concept_rows: Iterable[Mapping[str, Any]],
+    concept_frame: pd.DataFrame,
     stock_day: pd.DataFrame,
 ) -> pd.DataFrame:
     """Numeric (trade_date, concept_code) metrics; shared by outputs."""
@@ -202,14 +246,13 @@ def concept_day_metrics(
         )
     else:
         market_u_by_day = pd.Series(dtype="int64", name="market_u_count")
-    members = pd.DataFrame.from_records(
-        concept_rows,
-        columns=["trade_date", "ts_code", "name", "con_code", "hot_num"],
-    )
+    members = concept_frame[
+        ["trade_date", "ts_code", "name", "con_code", "hot_num"]
+    ].copy()
     members["concept_code"] = members["ts_code"].astype(str)
     members["stock_code"] = members["con_code"].astype(str)
     joined = members.merge(
-        events,
+        events[["trade_date", "ts_code", "has_u", "has_d", "has_z"]],
         left_on=["trade_date", "stock_code"],
         right_on=["trade_date", "ts_code"],
         how="left",
@@ -259,11 +302,11 @@ def concept_day_metrics(
 
 
 def compute_concept_day(
-    concept_rows: Iterable[Mapping[str, Any]],
+    concept_frame: pd.DataFrame,
     stock_day: pd.DataFrame,
     contract: Mapping[str, Any],
 ) -> pd.DataFrame:
-    metrics = concept_day_metrics(concept_rows, stock_day)
+    metrics = concept_day_metrics(concept_frame, stock_day)
     columns = contract["outputs"]["concept_day"]["output_columns"]
     frame = apply_decision_fields(metrics.copy(), contract)
     frame = frame[columns[:-1]]
@@ -272,14 +315,13 @@ def compute_concept_day(
 
 
 def compute_concept_stock_day(
-    concept_rows: Iterable[Mapping[str, Any]],
+    concept_frame: pd.DataFrame,
     stock_day: pd.DataFrame,
     contract: Mapping[str, Any],
 ) -> pd.DataFrame:
-    members = pd.DataFrame.from_records(
-        concept_rows,
-        columns=["trade_date", "ts_code", "name", "con_code", "hot_num"],
-    )
+    members = concept_frame[
+        ["trade_date", "ts_code", "name", "con_code", "hot_num"]
+    ].copy()
     members["concept_code"] = members["ts_code"].astype(str)
     members["stock_code"] = members["con_code"].astype(str)
     frame = members.merge(
@@ -330,16 +372,19 @@ def compute_stock_concept_day(
         how="left",
         lsuffix="_base",
     )
+    metrics["_u_ge1"] = metrics["u_member_count"].fillna(0).ge(1).astype(int)
+    metrics["_u_ge3"] = metrics["u_member_count"].fillna(0).ge(3).astype(int)
     grouped = metrics.groupby(["trade_date", "stock_code"], sort=True)
     out = grouped.agg(
         concept_count=("concept_code", "nunique"),
-        u_concept_count=("u_member_count", lambda s: int((s.fillna(0) >= 1).sum())),
-        broad_u_concept_count=("u_member_count", lambda s: int((s.fillna(0) >= 3).sum())),
+        u_concept_count=("_u_ge1", "sum"),
+        broad_u_concept_count=("_u_ge3", "sum"),
         max_hot_num=("hot_num", "max"),
         mean_hot_num=("hot_num", "mean"),
         max_u_member_count=("u_member_count", "max"),
         mean_u_member_ratio=("u_member_ratio", "mean"),
     ).reset_index()
+    out = out.drop(columns=["_u_ge1", "_u_ge3"], errors="ignore")
     out["mean_hot_num"] = out["mean_hot_num"].round(6)
     out["mean_u_member_ratio"] = out["mean_u_member_ratio"].round(6)
     out = out.sort_values(["trade_date", "stock_code"], kind="stable").reset_index(drop=True)
@@ -351,8 +396,8 @@ def compute_stock_concept_day(
 
 def _append_row_hash(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     frame = format_frame(frame, columns)
-    frame["row_hash"] = frame.apply(
-        lambda row: row_hash(row.to_dict(), columns), axis=1
+    frame["row_hash"] = canonical_text(frame, columns).map(
+        lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()
     )
     frame = frame[columns]
     return frame

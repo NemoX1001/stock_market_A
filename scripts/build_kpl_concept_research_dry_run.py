@@ -108,12 +108,6 @@ def file_record(path: Path, rows: int, unique_keys: int) -> dict[str, Any]:
     return {"file": path.name, "rows": rows, "unique_business_keys": unique_keys, "sha256": sha256(path)}
 
 
-def write_csv(path: Path, frame: pd.DataFrame) -> None:
-    with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
-        frame.to_csv(stream, index=False, header=True)
-    os.chmod(path, 0o600)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="只读生成 kpl_concept_research v1 本地研究资产；没有写库入口"
@@ -197,23 +191,54 @@ def main() -> None:
     ))
     os.chmod(temporary, 0o700)
 
-    concept_rows = concept_frame.to_dict("records")
-    event_rows = event_frame.to_dict("records")
-    stock_day = stock_event_day(event_rows)
-    metrics = concept_day_metrics(concept_rows, stock_day)
-    concept_day = compute_concept_day(concept_rows, stock_day, contract)
-    concept_stock_day = compute_concept_stock_day(concept_rows, stock_day, contract)
-    stock_concept_day = compute_stock_concept_day(concept_stock_day, metrics, contract)
-
     concept_day_path = temporary / "concept_day.csv.gz"
     concept_stock_path = temporary / "concept_stock_day.csv.gz"
     stock_concept_path = temporary / "stock_concept_day.csv.gz"
     summary_path = temporary / "summary.csv"
     audit_path = temporary / "audit.json"
     manifest_path = temporary / "manifest.json"
-    write_csv(concept_day_path, concept_day)
-    write_csv(concept_stock_path, concept_stock_day)
-    write_csv(stock_concept_path, stock_concept_day)
+
+    trade_dates = sorted(concept_frame["trade_date"].unique())
+    concept_day_total = concept_stock_total = stock_concept_total = 0
+    concept_day_unique = concept_stock_unique = stock_concept_unique = 0
+    concepts_without_u = 0
+    members_without_event = 0
+    with gzip.open(concept_day_path, "wt", encoding="utf-8", newline="") as day_stream, \
+         gzip.open(concept_stock_path, "wt", encoding="utf-8", newline="") as stock_stream, \
+         gzip.open(stock_concept_path, "wt", encoding="utf-8", newline="") as sc_stream:
+        for index, trade_date in enumerate(trade_dates):
+            day_members = concept_frame[concept_frame["trade_date"] == trade_date]
+            day_events = event_frame[event_frame["trade_date"] == trade_date]
+            stock_day = stock_event_day(day_events)
+            metrics = concept_day_metrics(day_members, stock_day)
+            concept_day = compute_concept_day(day_members, stock_day, contract)
+            concept_stock_day = compute_concept_stock_day(day_members, stock_day, contract)
+            stock_concept_day = compute_stock_concept_day(concept_stock_day, metrics, contract)
+            concept_day.to_csv(day_stream, index=False, header=(index == 0))
+            concept_stock_day.to_csv(stock_stream, index=False, header=(index == 0))
+            stock_concept_day.to_csv(sc_stream, index=False, header=(index == 0))
+            concept_day_total += len(concept_day)
+            concept_stock_total += len(concept_stock_day)
+            stock_concept_total += len(stock_concept_day)
+            concept_day_unique += int(
+                concept_day[["trade_date", "concept_code"]].drop_duplicates().shape[0]
+            )
+            concept_stock_unique += int(
+                concept_stock_day[
+                    ["trade_date", "stock_code", "concept_code"]
+                ].drop_duplicates().shape[0]
+            )
+            stock_concept_unique += int(
+                stock_concept_day[["trade_date", "stock_code"]].drop_duplicates().shape[0]
+            )
+            concepts_without_u += int((metrics["u_member_count"] == 0).sum())
+            members_without_event += int(
+                (~concept_stock_day["has_u"].eq("true")
+                 & ~concept_stock_day["has_d"].eq("true")
+                 & ~concept_stock_day["has_z"].eq("true")).sum()
+            )
+    for path in (concept_day_path, concept_stock_path, stock_concept_path):
+        os.chmod(path, 0o600)
 
     concept_names: dict[str, set[str]] = {}
     for trade_date, group in concept_frame.groupby("trade_date", sort=False):
@@ -229,29 +254,15 @@ def main() -> None:
             "violations": availability,
         },
         "theme_mapping": theme_coverage(event_frame, concept_names),
-        "concepts_without_u_member": int(
-            (metrics["u_member_count"] == 0).sum()
-        ),
-        "members_without_event": int(
-            (~concept_stock_day["has_u"].eq("true")
-             & ~concept_stock_day["has_d"].eq("true")
-             & ~concept_stock_day["has_z"].eq("true")).sum()
-        ),
+        "concepts_without_u_member": concepts_without_u,
+        "members_without_event": members_without_event,
     }
     atomic_write_json(audit_path, audit)
 
     files = [
-        file_record(concept_day_path, len(concept_day), int(
-            concept_day[["trade_date", "concept_code"]].drop_duplicates().shape[0]
-        )),
-        file_record(concept_stock_path, len(concept_stock_day), int(
-            concept_stock_day[
-                ["trade_date", "stock_code", "concept_code"]
-            ].drop_duplicates().shape[0]
-        )),
-        file_record(stock_concept_path, len(stock_concept_day), int(
-            stock_concept_day[["trade_date", "stock_code"]].drop_duplicates().shape[0]
-        )),
+        file_record(concept_day_path, concept_day_total, concept_day_unique),
+        file_record(concept_stock_path, concept_stock_total, concept_stock_unique),
+        file_record(stock_concept_path, stock_concept_total, stock_concept_unique),
     ]
     summary = pd.DataFrame([
         {
@@ -296,8 +307,8 @@ def main() -> None:
     os.chmod(output_dir, 0o700)
     print(f"kpl_concept_research v1 dry-run 完成：{output_dir}")
     print(
-        f"  concept_day={len(concept_day)} / concept_stock_day={len(concept_stock_day)} / "
-        f"stock_concept_day={len(stock_concept_day)}"
+        f"  concept_day={concept_day_total} / concept_stock_day={concept_stock_total} / "
+        f"stock_concept_day={stock_concept_total} / trade_dates={len(trade_dates)}"
     )
     print(f"  数据库写入：0 行 / transaction_read_only={read_only}")
     print(f"  manifest_sha256={manifest['manifest_sha256']}")
