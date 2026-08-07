@@ -280,13 +280,13 @@ def concept_day_metrics(
     metrics["market_u_count"] = metrics["trade_date"].map(
         market_u_by_day
     ).fillna(0).astype(int)
-    metrics["u_market_share"] = [
-        (float(u) / float(m)) if m > 0 else None
-        for u, m in zip(metrics["u_member_count"], metrics["market_u_count"])
-    ]
-    metrics["u_market_share"] = (
-        pd.Series(metrics["u_market_share"], index=metrics.index).round(6)
-    )
+    metrics["u_market_share"] = pd.Series(
+        [
+            (float(u) / float(m)) if m > 0 else None
+            for u, m in zip(metrics["u_member_count"], metrics["market_u_count"])
+        ],
+        index=metrics.index, dtype="Float64",
+    ).round(6)
     metrics["hot_num"] = metrics["hot_num"].fillna(0)
     metrics["hot_rank"] = (
         metrics.groupby("trade_date")["hot_num"]

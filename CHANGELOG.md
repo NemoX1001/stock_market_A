@@ -4,6 +4,19 @@
 
 ## 2026-08-07
 
+### `kpl_concept_cons` 研究层 v1 dry-run 空值 dtype 修复
+
+- 全区间 dry-run 首日即暴露缺陷：某交易日市场无涨停事件时 `market_u_count=0`，
+  `u_market_share` 整列全为 `None`，`pd.Series(...)` 推断为 `object` dtype，
+  `.round(6)` 抛 `TypeError: Expected numeric dtype, got object instead`。
+- 修复 `scripts/kpl_concept_research.py`：`u_market_share` 显式构造为可空 `Float64`
+  序列后再四舍五入；缺失值经 `format_frame`/`_fmt` 规范化为空串，与 CSV 输出和行哈希
+  口径一致（`pd.NA` → 空串）。
+- 新增回归测试 `test_u_market_share_missing_when_day_has_no_market_u`：单日无市场涨停
+  事件场景，旧实现下精确复现 `TypeError`；研究层测试 23 项、离线测试 187 项全部通过
+  （4 项 PostgreSQL 只读集成测试按设计跳过）。
+- 全区间 dry-run 重跑与独立验收按 T3 顺序执行。
+
 ### `kpl_concept_cons` 全区间只读 dry-run 与独立验收
 
 - 2026-08-06 晚于干净提交 `f3f87ca` 完成 20241014–20260806 全区间只读 dry-run：

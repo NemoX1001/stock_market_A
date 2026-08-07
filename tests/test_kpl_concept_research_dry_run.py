@@ -205,6 +205,22 @@ class ConceptDayTests(unittest.TestCase):
         ]
         self.assertFalse(present)
 
+    def test_u_market_share_missing_when_day_has_no_market_u(self):
+        # 单日无市场涨停事件时，u_market_share 全为缺失值；
+        # 旧实现整列 None -> object dtype，.round() 会抛 TypeError。
+        day_members = pd.DataFrame([
+            {"trade_date": "20241015", "ts_code": "000001.KP", "name": "算力",
+             "con_code": "600001.SH", "hot_num": 90},
+        ])
+        metrics = concept_day_metrics(day_members, self.stock_day)
+        row = metrics.iloc[0]
+        self.assertEqual(row["market_u_count"], 0)
+        self.assertTrue(pd.isna(row["u_market_share"]))
+        self.assertTrue(row["kpl_events_missing"])
+        frame = compute_concept_day(day_members, self.stock_day, self.contract)
+        self.assertEqual(frame.iloc[0]["u_market_share"], "")
+        self.assertEqual(len(frame["row_hash"].iloc[0]), 64)
+
     def test_decision_fields_post_close_only(self):
         row = self.frame.iloc[0].to_dict()
         self.assertEqual(row["decision_time_scope"], "post_close_only")

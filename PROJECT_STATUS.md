@@ -79,7 +79,7 @@ SHA-256 `50d3ae19...c914a`），发布工具链已按 `kpl_list` 先例实现（
 - `limit_event_normalized` v1 独立落盘验收：通过（2026-08-07，提交 `991c941`，绑定
   冻结提交 `1c582f6`）：248,422 规范化行 / 91,863 冲突 / 2,078 交易日，manifest
   SHA-256 `f960288d...dce19`，数据库写入 0、策略写入 0
-- 自动化测试：186 项离线测试通过（其中 `kpl_concept_cons` 回补工具 17 项、独立验收器 7 项、`stk_auction` 回补工具 18 项、独立验收器 9 项、`stk_auction` 发布链路 9 项、`kpl_concept_cons` 研究层 22 项）；另有 4 项
+- 自动化测试：187 项离线测试通过（其中 `kpl_concept_cons` 回补工具 17 项、独立验收器 7 项、`stk_auction` 回补工具 18 项、独立验收器 9 项、`stk_auction` 发布链路 9 项、`kpl_concept_cons` 研究层 23 项）；另有 4 项
   PostgreSQL 只读集成测试按设计跳过，既有
   PostgreSQL 集成测试曾单独全部通过
 - Excel 验收：13 个工作表均可渲染，公式错误扫描为 0
@@ -271,7 +271,7 @@ SHA-256 `50d3ae19...c914a`），发布工具链已按 `kpl_list` 先例实现（
 1. 四源历史数据已全部生产发布（`kpl_list` 578,056 行、`limit_list_d` 161,958 行、
    `kpl_concept_cons` 4,100,070 行、`stk_auction` 2,908,410 行），
    `limit_event_normalized` v1 独立落盘验收已通过（提交 `991c941`）。`kpl_concept_cons`
-   研究层 v1 工具已实现（22 项离线测试通过），下一步在干净提交下执行全区间只读 dry-run
+   研究层 v1 工具已实现（23 项离线测试通过），下一步在干净提交下执行全区间只读 dry-run
    （`scripts/build_kpl_concept_research_dry_run.py`），验收与发布按先例进行；随后
    `stk_auction` 竞价字段接入（竞价强弱、成交额、高开过滤）→ “小本金主板首板打板”
    评分模型；暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
