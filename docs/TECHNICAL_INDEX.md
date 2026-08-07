@@ -89,7 +89,7 @@
 | `scripts/kpl_concept_research.py` | 离线可测计算模块：事件聚合、题材指标、梯队排序、行哈希 |
 | `scripts/build_kpl_concept_research_dry_run.py` | 已执行；只读 dry-run 构建器；无 `--apply`、只读事务、按交易日流式输出三份 gzip CSV + summary/audit/manifest（2026-08-07 提交 `cd2c8dc` 全区间完成，442 日 / 5,797,348 行，数据库写入 0） |
 | `scripts/verify_kpl_concept_research_dry_run.py` | 只读独立验收；逐行哈希/业务键/决策时点/业务不变量/manifest 自引用哈希（9 项测试通过） |
-| `reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604/` | 研究层 v1 全区间 dry-run 产物；manifest SHA-256 `7e5af18d...a3ee2c`；独立逐行哈希验收通过 |
+| `reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604/` | 研究层 v1 全区间 dry-run 产物；manifest SHA-256 `7e5af18d...a3ee2c`；验收器正式验收通过（2026-08-08 提交 `e7c720b`） |
 | `tests/test_kpl_concept_research_dry_run.py` | 已通过；23 项离线测试（口径、梯队、决策时点、CSV 哈希一致性、向量化哈希等价性、空市场日回归） |
 | `tests/test_verify_kpl_concept_research_dry_run.py` | 已通过；9 项验收器离线测试（合法通过 + 8 类篡改/违规拒绝） |
 | `tests/test_stk_auction_publication.py` | 已通过；9 项发布链路离线测试（门禁、回滚默认、精确确认、篡改检测） |

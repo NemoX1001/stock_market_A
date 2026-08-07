@@ -19,8 +19,12 @@
   通过；篡改 CSV、行哈希不符、重复键、决策字段违规、业务不变量违规、manifest 自引用
   哈希不符、audit 质量断言违规、状态/模式不符均被拒绝。离线测试累计 196 项通过（4 项
   PostgreSQL 只读集成测试按设计跳过）。
-- 对 `reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604`
-  的正式独立验收待干净提交后执行并记录。
+- 于干净提交 `e7c720b` 对
+  `reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604`
+  执行正式独立验收通过：冻结提交 `cd2c8dc`，442 日 / 5,797,348 行 / 同数唯一业务键，
+  `concept_day` 87,291、`concept_stock_day` 4,100,070、`stock_concept_day` 1,609,987；
+  manifest 自引用哈希复算一致（`7e5af18d...a3ee2c`）；CSV 逐行哈希、决策时点、业务
+  不变量全部通过；数据库写入 0。
 
 ### `kpl_concept_cons` 研究层 v1 全区间 dry-run 与独立验收
 
