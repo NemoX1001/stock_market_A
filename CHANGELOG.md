@@ -45,6 +45,19 @@
 - 回滚 dry-run 未删除；正式回滚按 `run_id` 删除 4,100,514 条，空结构验收恢复 6 表 0 行。
   生产库未触碰；生产计划与备份待演练记录提交后重新生成。
 
+### `kpl_concept_cons` 生产发布完成
+
+- 2026-08-07 于干净提交 `da5ad71` 重新生成生产计划与空目标备份（`run_id`
+  `afc29a7e-88a0-4266-9aed-4225e99f9b55`，目标区间全 0、数据库写入 0），随后完成生产
+  dry-run：完整装载 4,100,070 行后回滚，回执 `..._150516.json`（SHA-256
+  `9464f69b...445e`）。
+- 经单独授权正式发布：`--apply --confirm-target stock_db --confirm-rows 4100070`，提交
+  4,100,514 条（原始 4,100,070、分区 443、运行 1），回执
+  `reports/kpl_concept_cons_publication_stock_db_afc29a7e88a0_20260807_151907.json`
+  （SHA-256 `20a5044c...0d95`）状态 `published`、`transaction_committed=true`。
+- 空日分区 20251028 按设计写为 `empty`；独立只读验收按
+  `docs/KPL_CONCEPT_CONS_PUBLICATION_RUNBOOK.md` §8 执行。
+
 ## 2026-08-06
 
 ### 开发规范草案

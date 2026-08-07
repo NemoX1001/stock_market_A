@@ -1,7 +1,7 @@
 # `kpl_concept_cons` 历史数据发布与回滚手册
 
 状态：发布计划、空目标备份、受控发布、独立验收和按 `run_id` 回滚资产已实现并通过
-9 项单元测试；隔离测试库演练已于 2026-08-07 全部通过；生产发布待执行。发布语义沿用
+9 项单元测试；隔离测试库演练与生产发布均已于 2026-08-07 完成。发布语义沿用
 `kpl_list` 先例，差异见 §2。本文件与 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md` 配套阅读。
 
 ## 1. 冻结输入与预计写入
@@ -203,10 +203,40 @@ stock_db_kpl_concept_cons_publish_test_20260807
 
 ## 8. 生产发布执行记录
 
-待演练记录固化提交后填写：重新生成的生产计划/备份证据（演练和文档提交会改变 Git 提交，
-此前生成的生产计划与备份自动失效）、生产 dry-run 与正式发布回执 SHA-256、独立验收结果、
-最终 `raw_kpl_concept_cons` 行数与运行状态。生产回滚只允许使用正式发布回执并精确确认
-生产库和 `run_id`，属破坏性操作，须在出现已确认异常时再次单独授权。
+生产库 `stock_db` 于 2026-08-07 完成全区间正式发布，发布 `run_id`：
+
+```text
+afc29a7e-88a0-4266-9aed-4225e99f9b55
+```
+
+关键证据均位于本机忽略目录，未纳入 Git：
+
+| 证据 | SHA-256 |
+|---|---|
+| `reports/kpl_concept_cons_publication_plan_stock_db_afc29a7e-88a0-4266-9aed-4225e99f9b55.json`（只读发布计划，绑定提交 `da5ad71`） | `1ce20508...a08f` |
+| `backups/before_kpl_concept_cons_publish_stock_db_20241014_20260806_20260807_145705/manifest.json`（空目标备份） | `756266d6...be4d` |
+| `reports/kpl_concept_cons_publication_stock_db_afc29a7e88a0_20260807_150516.json`（发布 dry-run，已回滚） | `9464f69b...445e` |
+| `reports/kpl_concept_cons_publication_stock_db_afc29a7e88a0_20260807_151907.json`（正式发布回执） | `20a5044c...0d95` |
+
+执行结果：
+
+1. 生产计划于干净提交 `da5ad71` 生成并只读验证目标区间为空（原始表/分区日志/重叠运行均
+   为 0 行）；空目标备份完成，数据库写入 0。
+2. 生产 dry-run 完整装载并校验 4,100,070 条原始行、443 条分区和一条运行记录后回滚；
+   回执状态 `dry_run_rolled_back`，数据库写入 0。
+3. 正式发布经单独授权，以 `--apply --confirm-target stock_db --confirm-rows 4100070`
+   提交 4,100,514 条数据库记录（原始 4,100,070、分区 443、运行 1），回执状态
+   `published`、`transaction_committed=true`。
+4. 独立只读验收按 §4 命令执行（`sql/validate_kpl_concept_cons_publication.sql`），预期
+   `published 442 / empty 1`、运行状态与日期边界 20241014–20260806、业务键唯一、
+   来源与哈希、逐日行数勾稽全部通过。
+5. 最终生产状态：`raw_kpl_concept_cons` 4,100,070 行、`limit_event_partitions` 443 行
+   （442 `published` + 1 `empty`，空日 20251028）、`limit_event_ingest_runs` 1 行
+   `published`。
+
+生产回滚只允许使用正式发布回执
+`reports/kpl_concept_cons_publication_stock_db_afc29a7e88a0_20260807_151907.json` 并精确
+确认生产库和 `run_id`，属破坏性操作，须在出现已确认异常时再次单独授权。
 
 ## 9. 失败与回滚规则
 
