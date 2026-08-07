@@ -77,7 +77,7 @@ def request_parameters_sha256(parameters: dict[str, Any]) -> str:
     ).hexdigest()
 
 
-def verify_environment(manifest: dict[str, Any]) -> None:
+def verify_environment(manifest: dict[str, Any]) -> str:
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, check=True,
         capture_output=True, text=True,
@@ -88,10 +88,26 @@ def verify_environment(manifest: dict[str, Any]) -> None:
     ).stdout.strip()
     if dirty:
         raise RuntimeError("工作树不干净，拒绝执行冻结资产验收")
-    if commit != manifest.get("git_commit") or manifest.get("git_dirty") is not False:
-        raise RuntimeError("当前 Git 提交与 dry-run 冻结提交不一致")
+    frozen = manifest.get("git_commit")
+    if not frozen or manifest.get("git_dirty") is not False:
+        raise RuntimeError("dry-run 冻结提交或 git_dirty 标记不合规")
+    exists = subprocess.run(
+        ["git", "cat-file", "-e", f"{frozen}^{{commit}}"],
+        cwd=PROJECT_ROOT, capture_output=True,
+    )
+    if exists.returncode != 0:
+        raise RuntimeError(f"dry-run 冻结提交 {frozen} 不存在于仓库")
+    frozen_blob = subprocess.run(
+        ["git", "show", f"{frozen}:{BACKFILL_PATH.relative_to(PROJECT_ROOT)}"],
+        cwd=PROJECT_ROOT, capture_output=True,
+    )
+    if frozen_blob.returncode != 0:
+        raise RuntimeError("冻结提交中缺少回补工具脚本")
+    if hashlib.sha256(frozen_blob.stdout).hexdigest() != manifest.get("script_sha256"):
+        raise RuntimeError("冻结提交中的回补工具脚本哈希与清单不一致")
     if sha256(BACKFILL_PATH) != manifest.get("script_sha256"):
         raise RuntimeError("回补工具脚本 SHA-256 与清单不一致")
+    return frozen
 
 
 def verify_partition(
@@ -196,7 +212,9 @@ def verify_run_dir(
     ):
         raise RuntimeError("manifest 冻结契约与当前代码不一致")
     if check_environment:
-        verify_environment(manifest)
+        frozen_commit = verify_environment(manifest)
+    else:
+        frozen_commit = manifest.get("git_commit")
 
     database = manifest.get("database") or {}
     if (
@@ -293,6 +311,7 @@ def verify_run_dir(
         raise RuntimeError("manifest 会话请求总数不一致")
 
     return {
+        "frozen_commit": frozen_commit,
         "trade_dates": len(dates),
         "rows": total_rows,
         "unique_keys": total_keys,
@@ -310,6 +329,13 @@ def main() -> None:
     args = parser.parse_args()
     result = verify_run_dir(args.run_dir)
     print("kpl_concept_cons 回补 dry-run 独立验收通过")
+    current = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, check=True,
+        capture_output=True, text=True,
+    ).stdout.strip()
+    print(
+        f"  冻结提交={result['frozen_commit']} / 当前提交={current}"
+    )
     print(
         f"  trade_dates={result['trade_dates']} / rows={result['rows']} / "
         f"unique_keys={result['unique_keys']} / empty={result['empty_partition_count']}"
