@@ -2,6 +2,38 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
+## 2026-08-07
+
+### `kpl_concept_cons` 全区间只读 dry-run 与独立验收
+
+- 2026-08-06 晚于干净提交 `f3f87ca` 完成 20241014–20260806 全区间只读 dry-run：
+  443 个交易日、4,100,070 行、同数唯一业务键；空日 1 个（20251028，邻近日均有数据，
+  发布前需人工复核，疑似 Tushare 该日无题材成分数据）；累计 1,633 次请求，远低于预算
+  9,000；`transaction_read_only=on`、`raw_kpl_concept_cons` 保持 0 行、数据库写入 0。
+- 独立验收 `scripts/verify_kpl_concept_cons_dry_run.py` 于干净提交 `92ab201` 通过：
+  CSV 逐行哈希 4,100,070/4,100,070、业务键唯一与排序、`ts_code`/`con_code` 代码后缀、
+  `hot_num`、分区/侧车/清单 SHA-256、0700/0600 权限、冻结请求参数与 manifest 全量勾稽
+  全部通过；manifest SHA-256 为 `50d3ae1962...c914a`；数据库写入 0。
+- 验收期间修复验证器两处：空分区（仅表头）不再被空 Series dtype 差异误判；环境绑定由
+  “HEAD 必须等于冻结提交”放宽为“冻结提交存在于仓库且该提交下的回补工具脚本哈希与清单
+  一致、当前脚本未漂移”，验证器自身修复不影响已冻结数据资产。
+
+### `kpl_concept_cons` 发布工具链
+
+- 按 `kpl_list` 先例新增六项发布资产：共享校验模块
+  `scripts/kpl_concept_cons_publication.py`、只读发布计划
+  `scripts/prepare_kpl_concept_cons_publication.py`、空目标备份
+  `scripts/backup_kpl_concept_cons_target.py`、受控发布
+  `scripts/publish_kpl_concept_cons.py`、按 `run_id` 回滚
+  `scripts/rollback_kpl_concept_cons_publication.py` 和独立只读验收
+  `sql/validate_kpl_concept_cons_publication.sql`。
+- 发布语义与 `kpl_list` 一致：空区间追加、advisory 事务锁、默认完整装载后回滚、
+  `--apply` 需精确目标库与行数确认；差异点：业务键 `(trade_date, ts_code, con_code)`、
+  分区键 `all_concepts`、`history_quality='documented_history'`（20241014 起，发布前以
+  Tushare 官方文档承诺范围复核）、`desc` 保留字列在 COPY/INSERT 中显式加引号、空日
+  （20251028）分区标记为 `empty` 且运行台账 `empty_partition_count=1`。
+- 9 项发布链路单元测试通过；全量 132 项通过（4 跳过）。隔离测试库演练与生产发布待执行。
+
 ## 2026-08-06
 
 ### 开发规范草案

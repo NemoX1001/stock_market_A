@@ -45,7 +45,7 @@
 | 生产流水线 | `run_daily.py` 为正式入口，交易日收盘后手动运行；日报已运行至 20260806（auto_run 成功）；自动定时调度不在当前生产范围 |
 | 数据库 | PostgreSQL 16.14 / `stock_db`；7 个核心唯一索引；6 张涨停事件表、43 项约束、11 个索引 |
 | 数据源 | Tushare Pro 为主；涨停分钟数据可选 BaoStock 降级；四源权限已只读验证 |
-| 原始层 | `raw_kpl_list` 578,056 行（20180102–20260728）已发布；`raw_limit_list_d` 161,958 行（20191128–20260728）已发布；`raw_kpl_concept_cons`、`raw_stk_auction` 仍为空。`kpl_concept_cons` 回补 dry-run 工具已实现（提交 `edf837b`），单日真实只读 smoke 通过（20241014：6,287 行 / 4 请求，数据库 0 写入） |
+| 原始层 | `raw_kpl_list` 578,056 行（20180102–20260728）已发布；`raw_limit_list_d` 161,958 行（20191128–20260728）已发布；`raw_kpl_concept_cons`、`raw_stk_auction` 仍为空。`kpl_concept_cons` 全区间 dry-run 与独立验收已完成（提交 `f3f87ca`/`92ab201`，443 日 / 4,100,070 行，数据库 0 写入），发布流程待执行 |
 | 规范化研究层 | `limit_event_normalized` v1 已实现；全区间只读 dry-run 已完成（2026-08-02，提交 `1c582f6`，2,078 日 / 248,422 行，数据库 0 写入）；冲突归类与 D1–D5 口径已拍板（2026-08-06）；独立落盘验收与接入研究流程待办；未接入 `run_daily.py` |
 | 正式策略 | 原 `strategy_picks` 118,108 行（代表当时实际产出）；版本表 `strategy_picks_versioned` 118,085 行 / 131 日（当前规则统一版本） |
 | 策略研究 | 可成交回测第一轮基线完成（诊断用途）；"逆势首板"协议已定义、实现待冻结；前向模拟盘未开始 |
@@ -60,7 +60,7 @@
 | 编号 | 事项 | 状态 | 阻断条件 |
 |---|---|---|---|
 | T1 | `limit_event_normalized` v1 独立落盘验收与接入决策 | 冲突归类已完成（2026-08-06），独立落盘验收待执行 | 干净提交 `1c582f6` 下执行 `scripts/verify_limit_event_normalized_dry_run.py` 并记录结果 |
-| T2 | `kpl_concept_cons`、`stk_auction` 历史回补与发布 | `kpl_concept_cons` 工具已实现且单日 smoke 通过（提交 `edf837b`），独立验收器已就绪，全区间 dry-run 与发布待执行；`stk_auction` 未开始 | 每源独立 dry-run/演练/授权 |
+| T2 | `kpl_concept_cons`、`stk_auction` 历史回补与发布 | `kpl_concept_cons` 全区间 dry-run 与独立验收已完成（提交 `92ab201`），发布工具链已就绪，隔离库演练待执行；`stk_auction` 未开始 | 每源独立 dry-run/演练/授权 |
 | T3 | 四源数据接入研究流程 | 待执行 | T1、T2 完成 |
 | T4 | 小本金"逆势首板"打板评分模型：冻结开发集/验证集实验与前向模拟（候选 ≤1–2 只/日、严格样本外验证） | 待冻结实现 | 协议冻结、创业板权限确认 |
 | D1 | 历史策略口径：保留当时产出 vs 统一当前规则 | 决策中 | 决策前禁止批量覆盖原表 |
