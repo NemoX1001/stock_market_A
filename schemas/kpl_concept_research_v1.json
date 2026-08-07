@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "dataset": "kpl_concept_research",
+  "sources": ["raw_kpl_concept_cons", "raw_kpl_list"],
+  "date_range": ["20241014", "20260806"],
+  "kpl_tag_mapping": {
+    "涨停": "U",
+    "自然涨停": "U",
+    "跌停": "D",
+    "炸板": "Z"
+  },
+  "non_event_tags": ["竞价"],
+  "board_streak_parse_rules": {
+    "首板": "1",
+    "regex": "^(\\d+)连板$"
+  },
+  "decision_time_policy": {
+    "historical_default": "post_close_only",
+    "eligible_pre_open": false,
+    "eligible_intraday": false,
+    "pit_safe_historical_claim": false,
+    "observed_forward_required_for_pit_claim": true
+  },
+  "tiering_order": ["board_streak desc", "lu_time asc", "bid_amount desc", "stock_code asc"],
+  "broad_u_concept_threshold": 3,
+  "top_n_u_member": 3,
+  "outputs": {
+    "concept_day": {
+      "grain": ["trade_date", "concept_code"],
+      "boolean_columns": ["kpl_events_missing"],
+      "output_columns": [
+        "trade_date", "concept_code", "concept_name", "hot_num",
+        "member_count", "u_member_count", "d_member_count", "z_member_count",
+        "u_member_ratio", "market_u_count", "u_market_share", "hot_rank",
+        "kpl_events_missing", "decision_time_scope", "eligible_pre_open",
+        "eligible_intraday", "eligible_post_close", "pit_safe_historical_claim",
+        "row_hash"
+      ]
+    },
+    "concept_stock_day": {
+      "grain": ["trade_date", "stock_code", "concept_code"],
+      "boolean_columns": ["has_u", "has_d", "has_z", "board_streak_unparsed", "is_top3_u_member"],
+      "output_columns": [
+        "trade_date", "stock_code", "concept_code", "concept_name",
+        "has_u", "has_d", "has_z", "board_streak", "board_streak_unparsed",
+        "lu_time", "bid_amount", "lu_limit_order", "limit_order",
+        "concept_u_rank", "is_top3_u_member",
+        "decision_time_scope", "eligible_pre_open", "eligible_intraday",
+        "eligible_post_close", "pit_safe_historical_claim", "row_hash"
+      ]
+    },
+    "stock_concept_day": {
+      "grain": ["trade_date", "stock_code"],
+      "output_columns": [
+        "trade_date", "stock_code", "concept_count", "u_concept_count",
+        "broad_u_concept_count", "max_hot_num", "mean_hot_num",
+        "max_u_member_count", "mean_u_member_ratio",
+        "decision_time_scope", "eligible_pre_open", "eligible_intraday",
+        "eligible_post_close", "pit_safe_historical_claim", "row_hash"
+      ]
+    }
+  }
+}

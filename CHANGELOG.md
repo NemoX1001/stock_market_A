@@ -136,6 +136,23 @@
   交易日 2,078、manifest SHA-256 `f960288d...dce19`、数据库写入 0、策略写入 0。
 - 结论：v1 落盘资产独立验收完成；是否接入研究流程按既定顺序（T3）另行决策。
 
+### `kpl_concept_cons` 研究层 v1 工具
+
+- 新增研究层设计 `docs/KPL_CONCEPT_CONS_RESEARCH_V1.md` 与机器契约
+  `schemas/kpl_concept_research_v1.json`：三个输出粒度 `concept_day`（题材强度）、
+  `concept_stock_day`（同题材梯队）、`stock_concept_day`（板块扩散）；事件映射沿用
+  v1（`涨停`/`自然涨停`→U、`跌停`→D、`炸板`→Z），`竞价` 不构成事件。
+- 新增离线可测计算模块 `scripts/kpl_concept_research.py` 与只读 dry-run 构建器
+  `scripts/build_kpl_concept_research_dry_run.py`（无 `--apply`、不写库、只读事务、
+  输出三份 gzip CSV + summary + audit + manifest，行哈希可从 CSV 文本复算）。
+- 决策时点隔离：两输入表当前全部为 `availability_quality='unknown'`，工具断言该前提，
+  所有输出 `post_close_only`、盘前/盘中资格均为 false；`lu_time`/封单字段只作事后路径
+  标签。`board_streak` 按文档化规则解析 `status`（`首板`→1、`N连板`→N），不可解析置空
+  并标记。
+- 新增 `tests/test_kpl_concept_research_dry_run.py` 21 项离线测试全部通过；全量 185 项
+  离线测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。全区间 dry-run 待执行（需
+  数据库只读访问）。
+
 ## 2026-08-06
 
 ### 开发规范草案

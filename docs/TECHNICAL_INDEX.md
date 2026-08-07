@@ -84,6 +84,11 @@
 | `scripts/rollback_stk_auction_publication.py` | 已执行；按 `run_id` 回滚发布，默认回滚（演练通过；生产未回滚） |
 | `sql/validate_stk_auction_publication.sql` | 已执行；独立只读验收运行、分区、原始行与来源契约（演练与生产 12/12 通过） |
 | `docs/STK_AUCTION_PUBLICATION_RUNBOOK.md` | `stk_auction` 发布与回滚执行手册（§7/§8 演练与生产记录均已固化） |
+| `docs/KPL_CONCEPT_CONS_RESEARCH_V1.md` | `kpl_concept_cons` 研究层 v1 设计：题材强度/同题材梯队/板块扩散、决策时点隔离、审计指标 |
+| `schemas/kpl_concept_research_v1.json` | v1 机器可读字段顺序、事件映射、梯队排序与解析规则 |
+| `scripts/kpl_concept_research.py` | 离线可测计算模块：事件聚合、题材指标、梯队排序、行哈希 |
+| `scripts/build_kpl_concept_research_dry_run.py` | 只读 dry-run 构建器；无 `--apply`、只读事务、输出三份 gzip CSV + summary/audit/manifest（待执行） |
+| `tests/test_kpl_concept_research_dry_run.py` | 已通过；21 项离线测试（口径、梯队、决策时点、CSV 哈希一致性） |
 | `tests/test_stk_auction_publication.py` | 已通过；9 项发布链路离线测试（门禁、回滚默认、精确确认、篡改检测） |
 | `schemas/limit_event_normalized_v1.json` | v1 机器可读字段顺序、标签映射、阈值和排除规则 |
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
