@@ -84,6 +84,23 @@
   `e2e26e3e...c412bc`。
 - 发布流程（发布计划 → 空目标备份 → 隔离库演练 → 生产 dry-run → 正式发布）待执行。
 
+### `stk_auction` 发布工具链
+
+- 按 `kpl_concept_cons` 先例新增六项发布资产：共享校验模块
+  `scripts/stk_auction_publication.py`、只读发布计划
+  `scripts/prepare_stk_auction_publication.py`、空目标备份
+  `scripts/backup_stk_auction_target.py`、受控发布 `scripts/publish_stk_auction.py`、
+  按 `run_id` 回滚 `scripts/rollback_stk_auction_publication.py` 和独立只读验收
+  `sql/validate_stk_auction_publication.sql`，并编写执行手册
+  `docs/STK_AUCTION_PUBLICATION_RUNBOOK.md`。
+- 发布语义与 `kpl_concept_cons` 一致：空区间追加、advisory 事务锁、默认完整装载后回滚、
+  `--apply` 需精确目标库与行数确认；差异点：业务键 `(trade_date, ts_code)`、分区键
+  `all_instruments`、本区间空日 0（`empty_partition_count=0`）、源列无保留字、字段为
+  接口原值无换算、返回全部证券不按代码前缀删减。
+- 新增 `tests/test_stk_auction_publication.py` 9 项发布链路离线测试，全部通过；全量
+  164 项离线测试通过（4 项 PostgreSQL 只读集成测试按设计跳过）。发布流程（发布计划 →
+  空目标备份 → 隔离库演练 → 生产 dry-run → 正式发布）待执行。
+
 ## 2026-08-06
 
 ### 开发规范草案
