@@ -2,6 +2,20 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
+## 2026-08-08
+
+### `stk_auction` 竞价研究层 v1 设计草案
+
+- 新增 `docs/STK_AUCTION_RESEARCH_V1.md`：把 9:25 盘前集合竞价原始数据加工为
+  `auction_stock_day`（个股竞价指标：`gap_pct`、`auction_amount`、`volume_ratio`、
+  `turnover_rate`、`amount_rank`）与 `auction_market_day`（全市场竞价概况）两个本地
+  研究资产，为「小本金主板首板打板」评分模型提供竞价强弱、成交额与高开过滤字段。
+- 决策时点与概念研究层一致：历史回填行 `availability_quality='unknown'`，输出默认
+  `post_close_only`，禁止把历史竞价字段当作盘中事实；升级需显式授权。
+- 提出三个待拍板决策点：D6（历史竞价行 `available_at` 是否按 9:26–9:29 回填）、
+  D7（基于 `limit_event_normalized` 的 v2 事件衔接候选池）、D8（研究资产发布路径）。
+- 工具 `scripts/build_stk_auction_research_dry_run.py`、机器契约与验收器按先例待实现。
+
 ## 2026-08-07
 
 ### `kpl_concept_cons` 研究层 v1 独立验收脚本固化
