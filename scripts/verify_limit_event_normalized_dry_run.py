@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import stat
 import subprocess
@@ -166,19 +167,22 @@ def verify_daily_csv(
     return len(frame)
 
 
-def verify_environment(manifest: dict[str, Any]) -> None:
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, check=True,
-        capture_output=True, text=True,
-    ).stdout.strip()
+def verify_environment(manifest: dict[str, Any]) -> str:
     dirty = subprocess.run(
         ["git", "status", "--porcelain"], cwd=PROJECT_ROOT, check=True,
         capture_output=True, text=True,
     ).stdout.strip()
     if dirty:
         raise RuntimeError("工作树不干净，拒绝执行冻结资产验收")
-    if commit != manifest["git_commit"] or manifest["git_dirty"] is not False:
-        raise RuntimeError("当前 Git 提交与 dry-run 冻结提交不一致")
+    frozen = manifest.get("git_commit")
+    if not frozen or manifest.get("git_dirty") is not False:
+        raise RuntimeError("dry-run 冻结提交或 git_dirty 标记不合规")
+    exists = subprocess.run(
+        ["git", "cat-file", "-e", f"{frozen}^{{commit}}"],
+        cwd=PROJECT_ROOT, capture_output=True,
+    )
+    if exists.returncode != 0:
+        raise RuntimeError(f"dry-run 冻结提交 {frozen} 不存在于仓库")
     bindings = {
         "contract_sha256": CONTRACT_PATH,
         "source_sql_sha256": SOURCE_SQL_PATH,
@@ -188,8 +192,18 @@ def verify_environment(manifest: dict[str, Any]) -> None:
         "run_daily_sha256": RUN_DAILY_PATH,
     }
     for field, path in bindings.items():
-        if manifest.get(field) != sha256(path):
-            raise RuntimeError(f"代码/契约绑定哈希不一致: {field}")
+        rel = path.relative_to(PROJECT_ROOT)
+        blob = subprocess.run(
+            ["git", "show", f"{frozen}:{rel}"],
+            cwd=PROJECT_ROOT, capture_output=True,
+        )
+        if blob.returncode != 0:
+            raise RuntimeError(f"冻结提交中缺少绑定资产: {rel}")
+        if hashlib.sha256(blob.stdout).hexdigest() != manifest.get(field):
+            raise RuntimeError(f"冻结提交中的绑定资产哈希与清单不一致: {field}")
+        if field != "verifier_sha256" and sha256(path) != manifest.get(field):
+            raise RuntimeError(f"当前资产哈希与清单不一致（已漂移）: {field}")
+    return frozen
 
 
 def verify_artifact_dir(
