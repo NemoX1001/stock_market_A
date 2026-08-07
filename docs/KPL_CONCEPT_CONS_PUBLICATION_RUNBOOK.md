@@ -1,8 +1,8 @@
 # `kpl_concept_cons` 历史数据发布与回滚手册
 
 状态：发布计划、空目标备份、受控发布、独立验收和按 `run_id` 回滚资产已实现并通过
-9 项单元测试；隔离测试库演练与生产发布待执行。发布语义沿用 `kpl_list` 先例，差异见
-§2。本文件与 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md` 配套阅读。
+9 项单元测试；隔离测试库演练已于 2026-08-07 全部通过；生产发布待执行。发布语义沿用
+`kpl_list` 先例，差异见 §2。本文件与 `docs/KPL_LIST_PUBLICATION_RUNBOOK.md` 配套阅读。
 
 ## 1. 冻结输入与预计写入
 
@@ -160,14 +160,53 @@ venv/bin/python scripts/rollback_kpl_concept_cons_publication.py PUBLICATION_REC
 
 ## 7. 隔离测试库执行记录
 
-待演练后填写：演练库名、008 迁移证据、发布/回滚 `run_id`、计划/备份/回执 SHA-256、
-11+ 项独立验收结果与生产库未触碰的独立查询证据。
+演练数据库：
+
+```text
+stock_db_kpl_concept_cons_publish_test_20260807
+```
+
+演练前确认同名数据库不存在；随后创建空测试库并正式执行 008 迁移（43 项约束、6 张表
+0 行，`sql/validate_limit_event_schema.sql -v expect_empty=1` 通过）。过程偏差：008 的
+`-v dry_run=1` 演练因两次密码输入错误未执行，正式迁移与空结构验收均通过后继续；该偏差
+不影响发布资产验证（发布前另有独立 dry-run 与验收）。演练使用发布 `run_id`：
+
+```text
+7a668a4a-65a9-4ffb-8d8c-d8cf8569416d
+```
+
+关键证据均位于本机忽略目录，未纳入 Git：
+
+| 证据 | SHA-256 |
+|---|---|
+| `reports/kpl_concept_cons_publication_plan_stock_db_kpl_concept_cons_publish_test_20260807.json` | `35ccad18...bb863` |
+| `backups/before_kpl_concept_cons_publish_stock_db_kpl_concept_cons_publish_test_20260807_.../manifest.json` | `99103f53...954ff` |
+| `reports/kpl_concept_cons_publication_stock_db_kpl_concept_cons_publish_test_20260807_..._104317.json`（发布 dry-run） | `d75bed2e...d43d1` |
+| `reports/kpl_concept_cons_publication_stock_db_kpl_concept_cons_publish_test_20260807_..._105708.json`（正式测试发布） | `27d48794...25ad3` |
+| `reports/kpl_concept_cons_rollback_stock_db_kpl_concept_cons_publish_test_20260807_..._120449.json`（回滚 dry-run） | `799032b9...38b8` |
+| `reports/kpl_concept_cons_rollback_stock_db_kpl_concept_cons_publish_test_20260807_..._121036.json`（正式测试回滚） | `4bd51399...20e73` |
+
+执行结果：
+
+1. 测试库发布 dry-run 完整装载并校验 4,100,070 条原始行、443 条分区和一条运行记录后
+   回滚；回执状态 `dry_run_rolled_back`。
+2. 正式测试发布提交 4,100,514 条数据库记录（原始 4,100,070、分区 443、运行 1）。
+   `sql/validate_kpl_concept_cons_publication.sql` 独立只读验收通过：运行状态、日期边界、
+   业务键唯一、来源与哈希、`published 442 / empty 1` 分区状态和逐日行数勾稽全部通过。
+3. 回滚 dry-run 后再次执行发布验收仍通过，证明未实际删除。
+4. 正式回滚只删除该 `run_id` 的 4,100,514 条记录；空结构验收确认 6 张表全部恢复为 0，
+   43 项约束继续有效。
+5. 演练前生产计划与备份已只读生成并证明生产目标区间为空；演练未触碰生产库。
+
+测试库当前保留供审计，不自动删除。上述计划绑定发布资产提交 `92ab201` 之后的工具链提交，
+只可证明测试演练，不得改名或复用于生产发布。
 
 ## 8. 生产发布执行记录
 
-待演练记录固化后填写：重新生成的生产计划/备份证据、生产 dry-run 与正式发布回执
-SHA-256、独立验收结果、最终 `raw_kpl_concept_cons` 行数与运行状态。生产回滚只允许使用
-正式发布回执并精确确认生产库和 `run_id`，属破坏性操作，须在出现已确认异常时再次单独授权。
+待演练记录固化提交后填写：重新生成的生产计划/备份证据（演练和文档提交会改变 Git 提交，
+此前生成的生产计划与备份自动失效）、生产 dry-run 与正式发布回执 SHA-256、独立验收结果、
+最终 `raw_kpl_concept_cons` 行数与运行状态。生产回滚只允许使用正式发布回执并精确确认
+生产库和 `run_id`，属破坏性操作，须在出现已确认异常时再次单独授权。
 
 ## 9. 失败与回滚规则
 

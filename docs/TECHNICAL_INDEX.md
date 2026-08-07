@@ -63,15 +63,15 @@
 | `docs/LIMIT_EVENT_NORMALIZED_V1.md` | 双源规范化粒度、主源/回退、冲突、未来信息和 dry-run 契约 |
 | `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md` | v1 口径决策备忘：UNRESOLVED、ST 单边、事件类型分歧等决策点与选项 |
 | `docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md` | `kpl_concept_cons` 回补 dry-run 工具设计（字段、分页、门禁、验收） |
-| `scripts/backfill_kpl_concept_cons_dry_run.py` | 已执行并验收：20241014–20260806 全区间 dry-run（提交 `f3f87ca`，443 日 / 4,100,070 行 / 1,633 请求 / 数据库 0 写入），发布流程待执行 |
+| `scripts/backfill_kpl_concept_cons_dry_run.py` | 已执行并验收：20241014–20260806 全区间 dry-run（提交 `f3f87ca`，443 日 / 4,100,070 行 / 1,633 请求 / 数据库 0 写入），生产发布待执行 |
 | `scripts/verify_kpl_concept_cons_dry_run.py` | 已执行并通过（提交 `92ab201`）：逐行复算哈希、业务键、代码后缀、权限、清单勾稽与零写入门禁；manifest SHA-256 `50d3ae19...c914a` |
-| `scripts/kpl_concept_cons_publication.py` | 已编写；发布共享校验：重验 dry-run、目标空状态、备份与计划绑定 |
-| `scripts/prepare_kpl_concept_cons_publication.py` | 已编写；只读生成预计发布计划（绑定提交与脚本哈希） |
-| `scripts/backup_kpl_concept_cons_target.py` | 已编写；只读证明发布前目标区间为空 |
-| `scripts/publish_kpl_concept_cons.py` | 已编写；默认整事务回滚的受控发布，`--apply` 需精确确认 |
-| `scripts/rollback_kpl_concept_cons_publication.py` | 已编写；按 `run_id` 回滚发布，默认回滚 |
-| `sql/validate_kpl_concept_cons_publication.sql` | 已编写；独立只读验收运行、分区、原始行与来源契约 |
-| `docs/KPL_CONCEPT_CONS_PUBLICATION_RUNBOOK.md` | `kpl_concept_cons` 发布与回滚执行手册（隔离演练与生产步骤） |
+| `scripts/kpl_concept_cons_publication.py` | 已执行；发布共享校验：重验 dry-run、目标空状态、备份与计划绑定（隔离演练通过） |
+| `scripts/prepare_kpl_concept_cons_publication.py` | 已执行；只读生成预计发布计划（绑定提交与脚本哈希） |
+| `scripts/backup_kpl_concept_cons_target.py` | 已执行；只读证明发布前目标区间为空 |
+| `scripts/publish_kpl_concept_cons.py` | 已执行；默认整事务回滚的受控发布，`--apply` 需精确确认 |
+| `scripts/rollback_kpl_concept_cons_publication.py` | 已执行；按 `run_id` 回滚发布，默认回滚 |
+| `sql/validate_kpl_concept_cons_publication.sql` | 已执行；独立只读验收运行、分区、原始行与来源契约（演练通过） |
+| `docs/KPL_CONCEPT_CONS_PUBLICATION_RUNBOOK.md` | `kpl_concept_cons` 发布与回滚执行手册（隔离演练完成，生产步骤） |
 | `schemas/limit_event_normalized_v1.json` | v1 机器可读字段顺序、标签映射、阈值和排除规则 |
 | `sql/limit_event_normalized_v1_source.sql` | 纯 SELECT 双源聚合；不创建临时对象、不写数据库 |
 | `scripts/limit_event_normalized.py` | 可测试的逐行规范化、冲突、占位和未来信息隔离逻辑 |
