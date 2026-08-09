@@ -15,6 +15,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test")
 os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
+from run_walk_forward_dry_run import build_pool_survey  # noqa: E402
 from walk_forward import (  # noqa: E402
     CONTRACT_PATH,
     calmar_ratio,
@@ -354,6 +355,47 @@ class MotherAndWindowTests(unittest.TestCase):
         self.assertGreaterEqual(windows[0]["n_eligible"], 1)
         self.assertAlmostEqual(windows[0]["mother_mean_net"], 0.098, places=6)
         self.assertIsNotNone(windows[0]["discrimination_gap"])
+
+
+class PoolSurveyTests(unittest.TestCase):
+    def test_pool_survey_columns_match_contract(self):
+        data = contract()
+        columns = data["outputs"]["pool_survey"]["output_columns"]
+        cands = pd.DataFrame([{
+            "trade_date": "20250101", "ts_code": "600001.SH",
+            "name": "测试股份", "primary_source": "limit_list_d",
+            "event_conflict": False, "source_gap": False,
+            "ll_first_time": 100000.0, "ll_open_times": 1.0,
+            "limit_amount_ratio": 0.5, "amount_yi": 8.0,
+            "vol_ratio": 1.5, "circ_mv_yi": 50.0, "turnover_rate": 10.0,
+            "prev_first_board_count": 5.0, "broken_rate": 0.2,
+            "max_board_height": 3.0, "promotion_rate": 0.3,
+            "sh_index_pct": 0.5, "market_amount_yi": 8000.0,
+            "concept_count": 3.0, "broad_u_concept_count": 2.0,
+            "max_u_market_share": 0.1, "max_is_top3_u_member": True,
+            "d1_gap_pct": 2.0, "d1_auction_amount": 50000000.0,
+            "score_event": 0.5, "score_theme": 0.5, "score_fund": 0.5,
+            "score_market": 0.5, "total_score": 0.5,
+            "missing_reason": "", "excluded": False, "exclude_reasons": "",
+            "rank_in_day": 1.0, "is_top2": True,
+        }])
+        day_map = {
+            ("20250102", "600001.SH"): {
+                "open": 10.0, "high": 10.3, "low": 9.9, "close": 10.2,
+                "pre_close": 9.8, "up_limit": 11.0, "down_limit": 9.0,
+                "adj_factor": 1.0,
+            },
+        }
+        survey = build_pool_survey(
+            cands, day_map, ["20250101", "20250102", "20250103"],
+            {}, contract(),
+        )
+        missing = set(columns) - {"row_hash"} - set(survey.columns)
+        self.assertEqual(missing, set())
+        self.assertEqual(len(survey), 1)
+        self.assertTrue(survey.loc[0, "has_d1_price"])
+        self.assertFalse(survey.loc[0, "d1_one_word_up"])
+        self.assertIsNone(survey.loc[0, "mother_net_return"])
 
 
 class GroupAndGateTests(unittest.TestCase):

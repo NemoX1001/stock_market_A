@@ -220,12 +220,82 @@ def sh_cum20_map(index_frame: pd.DataFrame,
 def write_csv_gz(path: Path, frame: pd.DataFrame,
                  spec: dict[str, Any]) -> tuple[int, int]:
     columns = spec["output_columns"]
-    out = frame[columns].copy()
     hash_columns = [column for column in columns if column != "row_hash"]
+    missing = [column for column in hash_columns
+               if column not in frame.columns]
+    if missing:
+        raise RuntimeError(f"输出缺少契约列: {missing}")
+    out = frame[hash_columns].copy()
     out["row_hash"] = hash_series(out, hash_columns)
+    out = out[columns]
     out.to_csv(path, index=False, compression="gzip")
     unique = int(len(out.drop_duplicates(spec["grain"])))
     return int(len(out)), unique
+
+
+def build_pool_survey(
+    cands: pd.DataFrame,
+    day_map: dict[tuple[str, str], dict[str, Any]],
+    calendar: list[str],
+    mother: dict[tuple[str, str], dict[str, Any]],
+    contract: dict[str, Any],
+) -> pd.DataFrame:
+    """全事件走查：候选列 + D+1 可撮合判定 + 母样本净收益（母样本只对合格行有值）。"""
+    tolerance = float(contract["execution"]["one_word_tolerance"])
+    continuity = float(contract["execution"]
+                       ["corporate_action_continuity_tolerance"])
+    rows: list[dict[str, Any]] = []
+    for row in cands.itertuples(index=False):
+        d1_date, d2_date = _d1_d2(row.trade_date, calendar)
+        d1 = day_map.get((d1_date, row.ts_code)) if d1_date else None
+        d2 = day_map.get((d2_date, row.ts_code)) if d2_date else None
+        mother_record = mother.get((row.trade_date, row.ts_code), {})
+        rows.append({
+            "trade_date": row.trade_date,
+            "ts_code": row.ts_code,
+            "name": row.name,
+            "primary_source": row.primary_source,
+            "event_conflict": row.event_conflict,
+            "source_gap": row.source_gap,
+            "ll_first_time": row.ll_first_time,
+            "ll_open_times": row.ll_open_times,
+            "limit_amount_ratio": row.limit_amount_ratio,
+            "amount_yi": row.amount_yi,
+            "vol_ratio": row.vol_ratio,
+            "circ_mv_yi": row.circ_mv_yi,
+            "turnover_rate": row.turnover_rate,
+            "prev_first_board_count": row.prev_first_board_count,
+            "broken_rate": row.broken_rate,
+            "max_board_height": row.max_board_height,
+            "promotion_rate": row.promotion_rate,
+            "sh_index_pct": row.sh_index_pct,
+            "market_amount_yi": row.market_amount_yi,
+            "concept_count": row.concept_count,
+            "broad_u_concept_count": row.broad_u_concept_count,
+            "max_u_market_share": row.max_u_market_share,
+            "max_is_top3_u_member": row.max_is_top3_u_member,
+            "d1_gap_pct": row.d1_gap_pct,
+            "d1_auction_amount": row.d1_auction_amount,
+            "score_event": row.score_event,
+            "score_theme": row.score_theme,
+            "score_fund": row.score_fund,
+            "score_market": row.score_market,
+            "total_score": row.total_score,
+            "missing_reason": row.missing_reason,
+            "excluded": row.excluded,
+            "exclude_reasons": row.exclude_reasons,
+            "rank_in_day": row.rank_in_day,
+            "is_top2": row.is_top2,
+            "has_d1_price": bool(d1 is not None and has_prices(d1)),
+            "d1_one_word_up": bool(
+                d1 and one_word_limit_up(d1, tolerance)),
+            "d1_one_word_down": bool(
+                d1 and one_word_limit_down(d1, tolerance)),
+            "corporate_action_unresolved": bool(
+                d1 and d2 and unresolved_corporate_action(d1, d2, continuity)),
+            "mother_net_return": mother_record.get("mother_net_return"),
+        })
+    return pd.DataFrame(rows)
 
 
 def main() -> None:
@@ -280,6 +350,13 @@ def main() -> None:
         calendar_full = load_calendar(conn, start_date, str(bounds.max))
         if not calendar_full:
             raise RuntimeError("区间内无交易日")
+        if end_date not in calendar_full:
+            prior = [day for day in calendar_full if day <= end_date]
+            if not prior:
+                raise RuntimeError(
+                    f"end-date {end_date} 早于区间内第一个交易日"
+                )
+            end_date = prior[-1]
         end_index = calendar_full.index(end_date)
         d2_end = calendar_full[min(end_index + 2, len(calendar_full) - 1)]
         d2_end_index = calendar_full.index(d2_end)
@@ -318,60 +395,7 @@ def main() -> None:
     executable_trades = [t for t in trades if t["executable"]]
 
     # ---- 走查与聚合 ----
-    tolerance = float(contract["execution"]["one_word_tolerance"])
-    continuity = float(contract["execution"]
-                       ["corporate_action_continuity_tolerance"])
-    survey_rows: list[dict[str, Any]] = []
-    for row in cands.itertuples(index=False):
-        d1_date, d2_date = _d1_d2(row.trade_date, sim_calendar)
-        d1 = day_map.get((d1_date, row.ts_code)) if d1_date else None
-        d2 = day_map.get((d2_date, row.ts_code)) if d2_date else None
-        mother_record = mother.get((row.trade_date, row.ts_code), {})
-        survey_rows.append({
-            "trade_date": row.trade_date,
-            "ts_code": row.ts_code,
-            "name": row.name,
-            "primary_source": row.primary_source,
-            "event_conflict": row.event_conflict,
-            "source_gap": row.source_gap,
-            "ll_first_time": row.ll_first_time,
-            "ll_open_times": row.ll_open_times,
-            "limit_amount_ratio": row.limit_amount_ratio,
-            "amount_yi": row.amount_yi,
-            "vol_ratio": row.vol_ratio,
-            "circ_mv_yi": row.circ_mv_yi,
-            "turnover_rate": row.turnover_rate,
-            "prev_first_board_count": row.prev_first_board_count,
-            "broken_rate": row.broken_rate,
-            "max_board_height": row.max_board_height,
-            "promotion_rate": row.promotion_rate,
-            "sh_index_pct": row.sh_index_pct,
-            "market_amount_yi": row.market_amount_yi,
-            "concept_count": row.concept_count,
-            "broad_u_concept_count": row.broad_u_concept_count,
-            "max_u_market_share": row.max_u_market_share,
-            "d1_gap_pct": row.d1_gap_pct,
-            "d1_auction_amount": row.d1_auction_amount,
-            "score_event": row.score_event,
-            "score_theme": row.score_theme,
-            "score_fund": row.score_fund,
-            "score_market": row.score_market,
-            "total_score": row.total_score,
-            "missing_reason": row.missing_reason,
-            "excluded": row.excluded,
-            "exclude_reasons": row.exclude_reasons,
-            "rank_in_day": row.rank_in_day,
-            "is_top2": row.is_top2,
-            "has_d1_price": bool(d1 is not None and has_prices(d1)),
-            "d1_one_word_up": bool(
-                d1 and one_word_limit_up(d1, tolerance)),
-            "d1_one_word_down": bool(
-                d1 and one_word_limit_down(d1, tolerance)),
-            "corporate_action_unresolved": bool(
-                d1 and d2 and unresolved_corporate_action(d1, d2, continuity)),
-            "mother_net_return": mother_record.get("mother_net_return"),
-        })
-    survey = pd.DataFrame(survey_rows)
+    survey = build_pool_survey(cands, day_map, sim_calendar, mother, contract)
 
     # ---- 滚动窗口 / 分组 / 门禁 ----
     window_rows = rolling_windows(
