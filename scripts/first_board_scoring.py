@@ -328,7 +328,7 @@ def rank_and_cut(frame: pd.DataFrame, contract: Mapping[str, Any]) -> pd.DataFra
     if eligible.any():
         ranked = out.loc[eligible].copy()
         ranked["rank_in_day"] = ranked["total_score"].rank(
-            method="min", ascending=False
+            method="first", ascending=False
         ).astype("Int64")
         ranked["is_top2"] = (
             (ranked["total_score"] >= scoring["min_total_score"])

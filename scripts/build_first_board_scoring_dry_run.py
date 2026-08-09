@@ -453,8 +453,14 @@ def main() -> None:
         scd_group = pd.DataFrame()
 
     # ---- 竞价特征（D+1 盘前，仅诊断） ----
+    auction_keys = {
+        (d1_date, ts_code)
+        for date, ts_code in candidate_keys
+        for d1_date in [next_day_map.get(date)]
+        if d1_date
+    }
     auction_stock = stream_filter_csv(
-        auction_dir / "auction_stock_day.csv.gz", candidate_keys, "ts_code",
+        auction_dir / "auction_stock_day.csv.gz", auction_keys, "ts_code",
     )
     auction_market = pd.read_csv(
         auction_dir / "auction_market_day.csv.gz", dtype={"trade_date": str},
