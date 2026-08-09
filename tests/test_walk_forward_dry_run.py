@@ -15,7 +15,10 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test")
 os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
-from run_walk_forward_dry_run import build_pool_survey  # noqa: E402
+from run_walk_forward_dry_run import (  # noqa: E402
+    build_pool_survey,
+    write_csv_gz,
+)
 from walk_forward import (  # noqa: E402
     CONTRACT_PATH,
     calmar_ratio,
@@ -355,6 +358,33 @@ class MotherAndWindowTests(unittest.TestCase):
         self.assertGreaterEqual(windows[0]["n_eligible"], 1)
         self.assertAlmostEqual(windows[0]["mother_mean_net"], 0.098, places=6)
         self.assertIsNotNone(windows[0]["discrimination_gap"])
+
+
+class OutputWriteTests(unittest.TestCase):
+    def test_write_csv_gz_empty_frame_uses_contract_columns(self):
+        import gzip
+        import tempfile
+        data = contract()
+        spec = data["outputs"]["rolling_windows"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rolling_windows.csv.gz"
+            rows, unique = write_csv_gz(path, pd.DataFrame(), spec)
+            self.assertEqual(rows, 0)
+            self.assertEqual(unique, 0)
+            with gzip.open(path, "rt", encoding="utf-8") as stream:
+                header = stream.readline().strip()
+            expected = [c for c in spec["output_columns"]]
+            self.assertEqual(header.split(","), expected)
+
+    def test_write_csv_gz_missing_contract_column_rejected(self):
+        import tempfile
+        data = contract()
+        spec = data["outputs"]["pool_survey"]
+        frame = pd.DataFrame({"trade_date": ["20250101"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pool_survey.csv.gz"
+            with self.assertRaises(RuntimeError):
+                write_csv_gz(path, frame, spec)
 
 
 class PoolSurveyTests(unittest.TestCase):

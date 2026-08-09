@@ -221,11 +221,14 @@ def write_csv_gz(path: Path, frame: pd.DataFrame,
                  spec: dict[str, Any]) -> tuple[int, int]:
     columns = spec["output_columns"]
     hash_columns = [column for column in columns if column != "row_hash"]
-    missing = [column for column in hash_columns
-               if column not in frame.columns]
-    if missing:
-        raise RuntimeError(f"输出缺少契约列: {missing}")
-    out = frame[hash_columns].copy()
+    if frame.empty:
+        out = pd.DataFrame(columns=hash_columns)
+    else:
+        missing = [column for column in hash_columns
+                   if column not in frame.columns]
+        if missing:
+            raise RuntimeError(f"输出缺少契约列: {missing}")
+        out = frame[hash_columns].copy()
     out["row_hash"] = hash_series(out, hash_columns)
     out = out[columns]
     out.to_csv(path, index=False, compression="gzip")
@@ -541,6 +544,7 @@ def main() -> None:
             "lockout_skipped": int(sum(
                 t["circuit_breaker_skip"] for t in trades)),
             "mother_executable": mother_stats["n"],
+            "rolling_windows": len(window_rows),
         },
         "data_quality": {
             "d1_price_missing": int((~survey["has_d1_price"]).sum()),
@@ -602,7 +606,7 @@ def main() -> None:
     print(f"  trade_dates={audit['window']['n_trading_days']} "
           f"/ mother_executable={audit['counts']['mother_executable']}")
     print(f"  数据库写入：0 行 / transaction_read_only={read_only}")
-    print(f"  manifest_sha256={sha256(manifest_path)}")
+    print(f"  manifest_sha256={sha256(output_dir / 'manifest.json')}")
 
 
 def _d1_d2(trade_date: str, calendar: list[str]) -> tuple[str | None, str | None]:
