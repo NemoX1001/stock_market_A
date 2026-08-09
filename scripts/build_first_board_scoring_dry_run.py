@@ -254,6 +254,12 @@ def main() -> None:
     next_day_map: dict[str, str] = {
         date: event_dates[index + 1] for index, date in enumerate(event_dates[:-1])
     }
+    events_by_date = {
+        date: group for date, group in events.groupby("trade_date")
+    }
+    day_frame_by_date = {
+        date: group for date, group in day_frame.groupby("trade_date")
+    }
 
     events["_is_first_board"] = (
         (events["event_type"] == "U") & (events["ll_limit_times"] == 1)
@@ -267,12 +273,12 @@ def main() -> None:
     candidate_keys: set[tuple[str, str]] = set()
 
     for date in event_dates:
-        day_events = events[events["trade_date"] == date]
+        day_events = events_by_date.get(date, pd.DataFrame())
         prev_date = next_day_map.get(date)
         prev_date_codes = first_board_by_date.get(prev_date, set()) \
             if prev_date else set()
         prev_codes = first_board_by_date.get(date, set())
-        day_dp = day_frame[day_frame["trade_date"] == date]
+        day_dp = day_frame_by_date.get(date, pd.DataFrame())
         promotion_count = 0
         if prev_codes and not day_dp.empty:
             d_limits = day_dp[day_dp["ts_code"].isin(prev_codes)]
@@ -472,6 +478,13 @@ def main() -> None:
         auction_dir / "auction_market_day.csv.gz", dtype={"trade_date": str},
         compression="gzip",
     ).set_index("trade_date")
+    cands_by_date = {
+        date: group for date, group in candidates.groupby("trade_date")
+    }
+    auction_by_date = {
+        date: group for date, group in auction_stock.groupby("trade_date")
+    } if not auction_stock.empty else {}
+    day_frame_indexed = day_frame.set_index(["trade_date", "ts_code"])
 
     # ---- 组装特征与评分 ----
     cols = contract["outputs"]["candidates"]["output_columns"]
@@ -482,15 +495,17 @@ def main() -> None:
     top2_total = 0
 
     for date in event_dates:
-        day_cands = candidates[candidates["trade_date"] == date]
-        if day_cands.empty:
+        day_cands = cands_by_date.get(date)
+        if day_cands is None or day_cands.empty:
             continue
         day_rows: list[dict[str, Any]] = []
         day_cand = day_cands.set_index("ts_code")
         d1_date = next_day_map.get(date)
-        auction_day = auction_stock[
-            auction_stock["trade_date"] == d1_date
-        ].set_index("ts_code") if d1_date else pd.DataFrame()
+        auction_day = auction_by_date.get(d1_date)
+        if auction_day is not None:
+            auction_day = auction_day.set_index("ts_code")
+        else:
+            auction_day = pd.DataFrame()
         for ts_code, row in day_cand.iterrows():
             rec: dict[str, Any] = {column: None for column in cols}
             rec["trade_date"] = date
@@ -555,12 +570,9 @@ def main() -> None:
                 rec["d1_gap_positive_ratio"] = mrow["gap_positive_ratio"]
                 rec["d1_symbol_count"] = mrow["symbol_count"]
             if d1_date:
-                d1_dp = day_frame[
-                    (day_frame["trade_date"] == d1_date)
-                    & (day_frame["ts_code"] == ts_code)
-                ]
-                if not d1_dp.empty:
-                    d1 = d1_dp.iloc[0]
+                d1_key = (d1_date, ts_code)
+                if d1_key in day_frame_indexed.index:
+                    d1 = day_frame_indexed.loc[d1_key]
                     d1_pre = to_float(d1["pre_close"])
                     d1_high = to_float(d1["high"])
                     d1_low = to_float(d1["low"])
@@ -632,12 +644,12 @@ def main() -> None:
 
         if day_rows:
             ranked = rank_and_cut(pd.DataFrame(day_rows), contract)
+            rec_by_code = {rec["ts_code"]: rec for rec in day_rows}
             for _, r in ranked.iterrows():
-                for rec in day_rows:
-                    if rec["trade_date"] == r["trade_date"] \
-                            and rec["ts_code"] == r["ts_code"]:
-                        rec["rank_in_day"] = r["rank_in_day"]
-                        rec["is_top2"] = bool(r["is_top2"])
+                rec = rec_by_code.get(r["ts_code"])
+                if rec is not None:
+                    rec["rank_in_day"] = r["rank_in_day"]
+                    rec["is_top2"] = bool(r["is_top2"])
             top2_total += int(ranked["is_top2"].sum())
         out_rows.extend(day_rows)
 
@@ -651,12 +663,13 @@ def main() -> None:
     final["row_hash"] = hash_series(final, [c for c in cols if c != "row_hash"])
 
     summary_rows: list[dict[str, Any]] = []
+    count_by_date = final["trade_date"].value_counts().to_dict()
     for m_row in market_rows:
         srow = {column: None for column in
                 contract["outputs"]["market_summary"]["output_columns"]}
         srow.update(m_row)
         srow["candidate_count"] = int(
-            (final["trade_date"] == m_row["trade_date"]).sum()
+            count_by_date.get(m_row["trade_date"], 0)
         )
         srow["decision_time_scope"] = "post_close"
         summary_rows.append(srow)
