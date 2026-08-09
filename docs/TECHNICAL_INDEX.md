@@ -34,8 +34,11 @@
 | `docs/FIRST_BOARD_LEGACY_REVIEW.md` | 旧策略与旧 AI Prompt 定向核对（2026-08-09）：逆势首板母集口径对照、prompt 硬规则决策时点归类、-9.593% 基准复现路径；并入 T4 冻结件 |
 | `schemas/first_board_scoring_v1.json` | 首板评分 v1 契约：候选池硬条件、固定断点评分（权重 0.25×4、min_score 0.5、每日 ≤2 只）、输出列与决策时点策略 |
 | `scripts/first_board_scoring.py` | 首板评分 v1 离线可测计算模块：候选池判定、市场情绪、分项评分、排名截断、行哈希 |
-| `scripts/build_first_board_scoring_dry_run.py` | 首板评分 v1 只读 dry-run 构建器：三个研究层冻结 CSV + 五表只读 SQL，按日流式输出候选/市场摘要/审计/清单（“非一字板”用事件层 `ll_first_time`；15 项测试通过；短区间 dry-run 已跑通） |
-| `tests/test_first_board_scoring_dry_run.py` | 已通过；14 项离线测试（契约、候选池、市场情绪、评分断点、排名截断、哈希） |
+| `scripts/build_first_board_scoring_dry_run.py` | 首板评分 v1 只读 dry-run 构建器：三个研究层冻结 CSV + 五表只读 SQL，按日流式输出候选/市场摘要/审计/清单（“非一字板”用事件层 `ll_first_time`；15 项测试通过；2026-08-09 提交 `449f626` 全区间完成：19,619 事件 / 6,139 合格 / 614 top2 / 369 交易日，数据库写入 0） |
+| `tests/test_first_board_scoring_dry_run.py` | 已通过；15 项离线测试（契约、候选池、市场情绪、评分断点、排名截断、哈希） |
+| `scripts/verify_first_board_scoring_dry_run.py` | 只读独立验收；逐行复算行哈希（复刻 `hash_series` 内存格式化：`%.10g`/bool→`1/0`/`max_is_top3_u_member` 原文/排除行 `rank_in_day`→`<NA>`）、业务键唯一、排除原因一致性、评分分量/总分重算、missing↔空特征映射、单日 top2≤2、决策时点、audit/manifest/输入三 manifest 哈希勾稽、数据库写入 0（8 项测试通过） |
+| `tests/test_verify_first_board_scoring_dry_run.py` | 已通过；8 项验收器离线测试（合法通过 + 7 类篡改/违规拒绝） |
+| `reports/first_board_scoring_dry_run_20250116_20260728_449f6263e354_20260809_185219/` | 首板评分 v1 全区间 dry-run 产物；manifest SHA-256 `108c205c...dce1f`；独立验收预跑全部通过，正式验收待干净提交 |
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
 | `reports/limit_event_source_probe_20260728.json` | 本机忽略产物；阶段 A 真实 dry-run 审计清单 |

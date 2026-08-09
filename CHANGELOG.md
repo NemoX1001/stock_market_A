@@ -61,6 +61,30 @@
     改事件层）与设计文档 §3.4；`limit_details` 回填后 v1.1 再切换；
   - 修复 dry-run 输出前 rename 后 manifest 哈希路径失效 bug；测试 15 项通过。
 
+### 首板评分 v1 全区间 dry-run 与独立验收器（2026-08-09）
+
+- 于干净提交 `449f626` 完成 20250116–20260728 全区间只读 dry-run：19,619 条 U 首板
+  事件 / 6,139 合格 / 614 条 top2 / 369 交易日 / 366 个首板日，数据库写入 0、
+  `transaction_read_only=on`。运行目录
+  `reports/first_board_scoring_dry_run_20250116_20260728_449f6263e354_20260809_185219`，
+  manifest SHA-256 `108c205c...dce1f`。
+- 修复并列排名与竞价 D+1 匹配（提交 `449f626`）：`rank(method="first")` 使单日
+  top2 ≤2（原 `min` 法 61 天超限、单日最多 5 只）；竞价键集改按 D+1 日构建（原用
+  D 日键导致 `d1_*` 全部为空，修复后非空率 84.5%–85.3%）。
+- 新增独立验收器 `scripts/verify_first_board_scoring_dry_run.py` 与 8 项离线测试：
+  逐行复算行哈希（复刻 `hash_series` 内存格式化：数值 `%.10g`、bool 列 `1/0`、
+  `max_is_top3_u_member` 原文、排除行 `rank_in_day`→`<NA>`）、业务键唯一、排除原因
+  一致性、评分分量/总分重算、missing 标签↔空特征映射、单日 top2≤2 与排名排列、
+  决策时点、audit/manifest/输入三 manifest 哈希勾稽、数据库写入 0。
+- 独立验收（`check_environment=False` 预跑）：candidates 19,619 行与
+  market_summary 369 行逐行哈希全部通过、评分与排名全部通过、audit 全部勾稽；
+  复算 manifest SHA-256 与构建器打印一致。
+- 竞价层数据质量登记：`stk_auction` 研究层在 20250909–20260203 连续 97 个交易日
+  SZ/BJ 为 0、SH 每日常见约 8,000 个代码（窗口外约 3,400），疑似回补期口径异常；
+  首板 `d1_*` 竞价字段在该窗口对沪深候选缺失（总缺失率约 14.7%，另含 BJ 系统性
+  缺失与 20260728 窗口尾日无 D+1）；竞价权重 w5=0、决策时点仅事后，当前不污染
+  评分，已作为 v1 已知限制登记。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
