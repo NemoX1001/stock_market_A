@@ -597,10 +597,12 @@ def main() -> None:
                 exclude_counter[reason] = exclude_counter.get(reason, 0) + 1
 
             open_times_value = row["open_times_detail"]
-            if open_times_value is not None \
-                    and not (isinstance(open_times_value, float)
-                             and pd.isna(open_times_value)):
-                open_times_value = int(open_times_value)
+            if open_times_value is not None:
+                try:
+                    open_times_value = None if bool(pd.isna(open_times_value)) \
+                        else int(open_times_value)
+                except (TypeError, ValueError):
+                    open_times_value = None
             features = {
                 "primary_source": rec["primary_source"],
                 "ll_open_times": open_times_value,

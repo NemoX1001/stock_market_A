@@ -1,4 +1,5 @@
 import json
+import numpy as np
 import os
 import sys
 import unittest
@@ -179,6 +180,26 @@ class TestScoring(unittest.TestCase):
         components, missing = score_components(features, contract())
         self.assertEqual(total_score(components, contract()), 0.0)
         self.assertEqual(len(missing), 17)
+
+    def test_numpy_scalar_types(self):
+        features = self.full_features()
+        features["ll_open_times"] = np.float64(1.0)
+        components, _ = score_components(features, contract())
+        self.assertEqual(components["score_event"], 1.0)
+        features["ll_open_times"] = np.int64(2)
+        components, _ = score_components(features, contract())
+        self.assertAlmostEqual(components["score_event"],
+                               (1.0 + 0.5 + 1.0 + 1.0) / 4)
+        features["ll_open_times"] = 0
+        components, _ = score_components(features, contract())
+        self.assertAlmostEqual(components["score_event"],
+                               (1.0 + 0.0 + 1.0 + 1.0) / 4)
+        features["ll_open_times"] = pd.NA
+        components, missing = score_components(features, contract())
+        self.assertIn("missing_open_times", missing)
+        features["ll_open_times"] = np.float64(np.nan)
+        components, missing = score_components(features, contract())
+        self.assertIn("missing_open_times", missing)
 
     def test_mid_breaks(self):
         features = self.full_features()

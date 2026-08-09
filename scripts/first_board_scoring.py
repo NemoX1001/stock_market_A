@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import numbers
 import re
 from pathlib import Path
 from typing import Any, Mapping
@@ -192,30 +193,37 @@ def market_metrics_day(
 
 
 def _break_score(value: Any, spec: Mapping[str, Any]) -> float:
-    if value is None or (isinstance(value, float) and pd.isna(value)):
+    if value is None:
         return None
+    try:
+        if bool(pd.isna(value)):
+            return None
+    except (TypeError, ValueError):
+        pass
     if isinstance(value, bool) or "yes" in spec or "no" in spec:
         return spec["yes"] if value else spec["no"]
-    if isinstance(value, str) and value in spec:
-        return spec[value]
-    if isinstance(value, int) and str(value) in spec:
-        return spec[str(value)]
+    enum_key: Any = value
+    if isinstance(value, str):
+        enum_key = value
+    elif isinstance(value, numbers.Real):
+        enum_key = str(int(value)) if float(value).is_integer() else str(value)
+    if isinstance(enum_key, str) and enum_key in spec:
+        return spec[enum_key]
     if "in_band" in spec:
         low, high = spec["band_min"], spec["band_max"]
         if low <= value <= high:
             return spec["in_band"]
-        return spec["default"]
     if "low" in spec:
         if value <= spec["low_threshold"]:
             return spec["low_score"]
         if "mid" in spec and value <= spec["mid_threshold"]:
             return spec["mid"]
-        return spec["default"]
     if "high" in spec:
         if value >= spec["high_threshold"]:
             return spec["high"]
         if "mid" in spec and value >= spec["mid_threshold"]:
             return spec["mid"]
+    if "default" in spec:
         return spec["default"]
     raise RuntimeError(f"无法识别的断点规格: {spec}")
 
