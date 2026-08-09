@@ -254,19 +254,18 @@ def main() -> None:
     next_day_map: dict[str, str] = {
         date: event_dates[index + 1] for index, date in enumerate(event_dates[:-1])
     }
-    events_by_date = {
-        date: group for date, group in events.groupby("trade_date")
-    }
-    day_frame_by_date = {
-        date: group for date, group in day_frame.groupby("trade_date")
-    }
-
     events["_is_first_board"] = (
         (events["event_type"] == "U") & (events["ll_limit_times"] == 1)
     )
     first_board_by_date = events.groupby("trade_date")["ts_code"].apply(
         lambda codes: set(codes)
     ).to_dict()
+    events_by_date = {
+        date: group for date, group in events.groupby("trade_date")
+    }
+    day_frame_by_date = {
+        date: group for date, group in day_frame.groupby("trade_date")
+    }
 
     market_rows: list[dict[str, Any]] = []
     candidate_rows: list[dict[str, Any]] = []
