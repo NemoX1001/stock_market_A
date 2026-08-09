@@ -44,7 +44,9 @@ SHA-256 `108c205c...dce1f`）；独立验收器 `scripts/verify_first_board_scor
 与 8 项离线测试已固化，正式独立验收已于干净提交 `6b7618b` 通过（候选 19,619 +
 市场摘要 369 行逐行哈希、决策时点、评分与排名、audit 勾稽全部复算一致，数据库
 写入 0）；walk-forward 报告设计草案已落盘（`docs/WALK_FORWARD_V1_REPORT_DESIGN.md`，
-待拍板 WF1–WF5 后进入工具实现）。
+WF1–WF5 按文档 v1 建议值执行）；walk-forward 报告工具已实现并通过 18 项离线测试
+（`schemas/walk_forward_v1.json` + `scripts/walk_forward.py` +
+`scripts/run_walk_forward_dry_run.py`，短区间/全区间 dry-run 待运行）。
 
 ## 生产基线
 

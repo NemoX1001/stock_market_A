@@ -85,6 +85,27 @@
   缺失与 20260728 窗口尾日无 D+1）；竞价权重 w5=0、决策时点仅事后，当前不污染
   评分，已作为 v1 已知限制登记。
 
+### walk-forward 报告工具实现（2026-08-09）
+
+- 新增 `schemas/walk_forward_v1.json` 冻结参数契约：滚动窗口 W=60/H=20、执行参数
+  （双资金槽、成本 20bp、止损 X=3%、滑点 0.5%、D+1 open 近似买入与止损锚、熔断
+  连续 3 笔止损/近 20 日回撤 -12%、一字板容差、公司行动连续性容差）、基准配置
+  （上证/深成/创业板指、旧口径锚点 `69b45c26...`、-9.593% 锚、门禁阈值）与输出列契约。
+- 新增 `scripts/walk_forward.py` 离线可测计算模块：D+1 前向模拟回放（买入/止损保守
+  成交价/一字涨停不可买/一字跌停不可卖顺延/熔断/空仓/双槽权益 MTM）、母样本等权
+  收益、滚动窗口稳定性（区分度与分项相关性）、分组绩效（月/市场状态/市值三分位）、
+  父协议 §6 六项门禁判定、指数机会成本与 Calmar。
+- 新增 `scripts/run_walk_forward_dry_run.py` 只读构建器：绑定候选构建器冻结提交
+  `449f626` 与 manifest SHA-256（`108c205c...dce1f`）、要求干净工作树；输入
+  `candidates.csv.gz` + `daily_price`/`index_daily`/`strategy_picks_versioned`
+  只读 SQL；输出 `pool_survey/survey_summary/rolling_windows/group_performance/
+  trades/equity/gates` + audit/manifest（0700/0600、逐行 `row_hash`）；旧口径锚点
+  尽力而为并披露不可用原因；无 `--apply`、不写数据库。
+- 新增 `tests/test_walk_forward_dry_run.py` 18 项离线测试全部通过（哈希格式化、
+  一字板判定、公司行动、盈利/止损/不可买/不可卖/无行情、连续止损熔断 5 日、
+  回撤熔断至月末、双槽轮换、母样本、滚动窗口、分组、门禁、指数基准、Calmar）；
+  离线测试累计 268 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
+
 ### 首板评分 v1 独立验收器正式验收与 walk-forward 报告设计草案（2026-08-09）
 
 - 于干净提交 `6b7618b` 执行首板评分 v1 独立验收正式通过：冻结提交 `449f626`，

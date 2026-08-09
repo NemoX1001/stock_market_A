@@ -38,7 +38,11 @@
 | `tests/test_first_board_scoring_dry_run.py` | 已通过；15 项离线测试（契约、候选池、市场情绪、评分断点、排名截断、哈希） |
 | `scripts/verify_first_board_scoring_dry_run.py` | 只读独立验收；逐行复算行哈希（复刻 `hash_series` 内存格式化：`%.10g`/bool→`1/0`/`max_is_top3_u_member` 原文/排除行 `rank_in_day`→`<NA>`）、业务键唯一、排除原因一致性、评分分量/总分重算、missing↔空特征映射、单日 top2≤2、决策时点、audit/manifest/输入三 manifest 哈希勾稽、数据库写入 0（8 项测试通过） |
 | `tests/test_verify_first_board_scoring_dry_run.py` | 已通过；8 项验收器离线测试（合法通过 + 7 类篡改/违规拒绝） |
-| `docs/WALK_FORWARD_V1_REPORT_DESIGN.md` | 首板评分 v1 walk-forward 报告设计草案（2026-08-09）：母样本/候选漏斗走查、时间顺序滚动窗口（W=60/H=20 建议、权重冻结仅报告）、D+1 回放契约（买入近似/止损/熔断/空仓/一字板）、三层基准、输出清单与独立验收约定；待拍板 WF1–WF5（工具待实现） |
+| `docs/WALK_FORWARD_V1_REPORT_DESIGN.md` | 首板评分 v1 walk-forward 报告设计草案（2026-08-09）：母样本/候选漏斗走查、时间顺序滚动窗口（W=60/H=20、权重冻结仅报告）、D+1 回放契约（买入近似/止损/熔断/空仓/一字板）、三层基准、输出清单与独立验收约定；WF1–WF5 按 v1 建议值执行 |
+| `schemas/walk_forward_v1.json` | walk-forward v1 冻结参数契约：滚动窗口、执行参数（双槽/成本 20bp/止损 3%/滑点 0.5%/熔断）、基准与门禁阈值、输出列 |
+| `scripts/walk_forward.py` | walk-forward 离线可测计算模块：D+1 回放（止损/熔断/空仓/一字板/双槽权益）、母样本收益、滚动窗口、分组绩效、门禁判定、指数基准与 Calmar |
+| `scripts/run_walk_forward_dry_run.py` | walk-forward 只读构建器：绑定候选冻结件 `449f626`，输入候选 CSV + 三表只读 SQL，输出 pool_survey/rolling_windows/trades/equity/gates + audit/manifest；18 项测试通过，短区间/全区间 dry-run 待运行 |
+| `tests/test_walk_forward_dry_run.py` | 已通过；18 项离线测试（哈希/一字板/公司行动/止损/熔断/空仓/双槽/母样本/滚动窗口/分组/门禁/基准） |
 | `reports/first_board_scoring_dry_run_20250116_20260728_449f6263e354_20260809_185219/` | 首板评分 v1 全区间 dry-run 产物；manifest SHA-256 `108c205c...dce1f`；正式独立验收已于 2026-08-09 提交 `6b7618b` 通过（候选 19,619 + 市场摘要 369 行逐行哈希一致，数据库写入 0） |
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
