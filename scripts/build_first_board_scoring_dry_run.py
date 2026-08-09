@@ -320,7 +320,9 @@ def main() -> None:
         first_boards = day_events[day_events["_is_first_board"]]
         if first_boards.empty:
             continue
-        day_dp_lookup = day_dp.set_index("ts_code")
+        day_dp_lookup = day_dp.set_index("ts_code") \
+            if not day_dp.empty and "ts_code" in day_dp.columns \
+            else pd.DataFrame()
         for _, event in first_boards.iterrows():
             ts_code = str(event["ts_code"])
             if ts_code not in day_dp_lookup.index:
