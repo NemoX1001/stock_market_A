@@ -85,6 +85,23 @@
   缺失与 20260728 窗口尾日无 D+1）；竞价权重 w5=0、决策时点仅事后，当前不污染
   评分，已作为 v1 已知限制登记。
 
+### 首板评分 v1 独立验收器正式验收与 walk-forward 报告设计草案（2026-08-09）
+
+- 于干净提交 `6b7618b` 执行首板评分 v1 独立验收正式通过：冻结提交 `449f626`，
+  candidates 19,619 行 + market_summary 369 行逐行哈希全部复算一致、业务键唯一、
+  决策时点/评分与排名/audit 勾稽全部通过；manifest SHA-256 复算一致
+  （`108c205c...dce1f`）；数据库写入 0。新增验收器
+  `scripts/verify_first_board_scoring_dry_run.py` 与 8 项离线测试、对应测试文件
+  `tests/test_verify_first_board_scoring_dry_run.py`；离线测试累计 250 项通过
+  （4 项 PostgreSQL 只读集成测试按设计跳过）。
+- 新增 `docs/WALK_FORWARD_V1_REPORT_DESIGN.md` 设计草案（2026-08-09）：定义 T4 第 4
+  步“已见样本 walk-forward 报告”——母样本/候选漏斗走查（19,619→6,139→614）、
+  时间顺序滚动窗口（W=60/H=20 建议，权重冻结仅报告稳定性）、D+1 前向模拟回放契约
+  （D+1 open 近似买入与止损锚、一字涨停不可买、一字跌停不可卖顺延、滑点保守取法、
+  熔断/空仓）、三层基准（母样本等权双轨、指数机会成本、Calmar）、输出清单
+  （pool_survey/rolling_windows/trades/equity/gates）与独立验收器约定；登记待拍板项
+  WF1–WF5（滚动窗口参数、止损滑点、买入近似、沪深300/全A 指数可用性、Top2 变体）。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
