@@ -32,6 +32,10 @@
 | `docs/FIRST_BOARD_SCORING_V1_DESIGN.md` | 小本金主板首板打板评分模型 v1 设计草案：候选池、特征-决策时点矩阵、评分骨架、交易纪律（竞价价锚止损/熔断/三层基准）、D6–D12 决策点、§10 版本迭代与反馈通道（工具待实现） |
 | `docs/FIRST_BOARD_DECISION_CHECKLIST.md` | D6–D12 逐项拍板清单：选项、v1 推荐、影响与状态留白（D11/D12 已拍板，D6–D10 待拍板） |
 | `docs/FIRST_BOARD_LEGACY_REVIEW.md` | 旧策略与旧 AI Prompt 定向核对（2026-08-09）：逆势首板母集口径对照、prompt 硬规则决策时点归类、-9.593% 基准复现路径；并入 T4 冻结件 |
+| `schemas/first_board_scoring_v1.json` | 首板评分 v1 契约：候选池硬条件、固定断点评分（权重 0.25×4、min_score 0.5、每日 ≤2 只）、输出列与决策时点策略 |
+| `scripts/first_board_scoring.py` | 首板评分 v1 离线可测计算模块：候选池判定、市场情绪、分项评分、排名截断、行哈希 |
+| `scripts/build_first_board_scoring_dry_run.py` | 首板评分 v1 只读 dry-run 构建器：三个研究层冻结 CSV + 六表只读 SQL，按日流式输出候选/市场摘要/审计/清单（14 项测试通过，待用户全区间执行） |
+| `tests/test_first_board_scoring_dry_run.py` | 已通过；14 项离线测试（契约、候选池、市场情绪、评分断点、排名截断、哈希） |
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
 | `reports/limit_event_source_probe_20260728.json` | 本机忽略产物；阶段 A 真实 dry-run 审计清单 |

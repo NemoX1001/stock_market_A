@@ -36,6 +36,21 @@
   连续超 50bp/数据源缺口为必须触发；能力解锁、特征失效、规则变化为允许触发；短期
   亏损与情绪性判断禁止触发）、新版本全套冻结件 + 同门禁 + 可回滚、前向模拟人工记录
   为唯一实际执行反馈源。
+- 拍板 D6–D10（2026-08-09，全部按 v1 推荐 A）：竞价历史保持 unknown 仅事后诊断
+  （w5=0）、直接使用 `limit_event_normalized` v1、读冻结 CSV 不建研究库、排除 ST、
+  创业板不启用维持 `main_board_only`；同步 `docs/FIRST_BOARD_DECISION_CHECKLIST.md`、
+  设计文档 §8 与决策登记表。
+- 实现首板评分 v1 候选构建器（2026-08-09）：
+  - 新增 `schemas/first_board_scoring_v1.json` 契约：候选池硬条件（U 首板 + 事件质量
+    门禁 + 主板 + 非 ST + 上市≥60 日 + 成交额>5 亿 + 非一字板）、固定断点评分
+    （权重 0.25/0.25/0.25/0.25/0.0，min_score 0.5，每日 ≤2 只）、输出列契约；
+  - 新增 `scripts/first_board_scoring.py` 离线可测计算模块：候选池判定、市场情绪、
+    分项评分（缺失显式标记）、排名截断、行哈希；
+  - 新增 `scripts/build_first_board_scoring_dry_run.py` 只读构建器：输入三个研究层
+    冻结产物 + 六张表只读 SQL，按日流式输出 `candidates.csv.gz` +
+    `market_summary.csv.gz` + audit/summary/manifest；无 `--apply`、只读事务；
+  - 新增 `tests/test_first_board_scoring_dry_run.py` 14 项离线测试全部通过；
+    离线测试累计 241 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
 
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 

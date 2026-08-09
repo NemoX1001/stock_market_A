@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "dataset": "first_board_scoring",
+  "sources": [
+    "limit_event_normalized_v1",
+    "kpl_concept_research_v1",
+    "stk_auction_research_v1",
+    "daily_price",
+    "limit_details",
+    "stock_basic",
+    "index_daily",
+    "daily_basic",
+    "top_list"
+  ],
+  "decision_time_policy": {
+    "historical_default": "post_close_only",
+    "eligible_pre_open": false,
+    "eligible_intraday": false,
+    "auction_weight": 0.0,
+    "auction_scope": "post_close_only"
+  },
+  "candidate_pool": {
+    "event_type": "U",
+    "limit_times": 1,
+    "require_research_eligible_post_close": true,
+    "require_event_conflict_false": true,
+    "require_source_gap_false": true,
+    "main_board_only": true,
+    "allowed_markets": ["600", "601", "603", "605", "000", "001", "002"],
+    "exclude_st": true,
+    "min_listed_days": 60,
+    "min_amount_yi": 5.0,
+    "amount_strict_greater": true,
+    "non_one_word_board": true,
+    "first_limit_time_source": "BS真实",
+    "first_limit_time_min": "09:30:00"
+  },
+  "scoring": {
+    "weights": {"event": 0.25, "theme": 0.25, "fund": 0.25, "market": 0.25, "auction": 0.0},
+    "min_total_score": 0.5,
+    "max_candidates_per_day": 2,
+    "component_breaks": {
+      "event_primary_source": {"limit_list_d": 1.0, "kpl_list_fallback": 0.5, "kpl_list_unconfirmed": 0.5, "unresolved": 0.0},
+      "event_open_times": {"1": 1.0, "2": 0.5, "default": 0.0},
+      "event_first_time": {"low": true, "low_threshold": "09:45:00", "mid_threshold": "10:30:00", "low_score": 1.0, "mid": 0.5, "default": 0.0},
+      "event_limit_amount_ratio": {"high": 1.0, "high_threshold": 1.0, "mid": 0.5, "mid_threshold": 0.3, "default": 0.0},
+      "theme_u_market_share": {"high": 1.0, "high_threshold": 0.15, "mid": 0.5, "mid_threshold": 0.05, "default": 0.0},
+      "theme_hot_num": {"high": 1.0, "high_threshold": 50.0, "mid": 0.5, "mid_threshold": 20.0, "default": 0.0},
+      "theme_broad_u_concept_count": {"high": 1.0, "high_threshold": 3, "mid": 0.5, "mid_threshold": 2, "default": 0.0},
+      "theme_is_top3": {"yes": 1.0, "no": 0.0},
+      "fund_amount_yi": {"high": 1.0, "high_threshold": 20.0, "mid": 0.5, "mid_threshold": 10.0, "default": 0.0},
+      "fund_circ_mv_yi": {"in_band": 1.0, "band_min": 30.0, "band_max": 300.0, "default": 0.5},
+      "fund_vol_ratio": {"high": 1.0, "high_threshold": 2.0, "mid": 0.5, "mid_threshold": 1.2, "default": 0.0},
+      "fund_turnover_rate": {"in_band": 1.0, "band_min": 5.0, "band_max": 20.0, "default": 0.5},
+      "fund_top_list": {"listed": 1.0, "not_listed": 0.5},
+      "market_promotion_rate": {"high": 1.0, "high_threshold": 0.3, "mid": 0.5, "mid_threshold": 0.15, "default": 0.0},
+      "market_broken_rate": {"low": true, "low_threshold": 0.25, "mid_threshold": 0.4, "low_score": 1.0, "mid": 0.5, "default": 0.0},
+      "market_amount_yi": {"high": 1.0, "high_threshold": 15000.0, "mid": 0.5, "mid_threshold": 10000.0, "default": 0.0},
+      "market_index_pct": {"high": 1.0, "high_threshold": 0.5, "mid": 0.5, "mid_threshold": 0.0, "default": 0.0}
+    }
+  },
+  "outputs": {
+    "candidates": {
+      "grain": ["trade_date", "ts_code"],
+      "output_columns": [
+        "trade_date", "ts_code", "name",
+        "primary_source", "event_conflict", "source_gap",
+        "ll_first_time", "ll_open_times", "ll_amount", "ll_limit_amount",
+        "ll_float_mv", "ll_total_mv", "ll_turnover_ratio", "ll_fd_amount",
+        "limit_amount_ratio",
+        "prev_first_board_count", "broken_count", "broken_rate",
+        "max_board_height", "promotion_rate", "sh_index_pct",
+        "market_amount_yi", "market_amount_ratio_5d",
+        "amount_yi", "vol_ratio", "circ_mv_yi", "turnover_rate",
+        "open_position", "amplitude", "prev5_pct_chg", "top_list_event_count",
+        "concept_count", "u_concept_count", "broad_u_concept_count",
+        "max_hot_num", "mean_hot_num", "max_u_member_count",
+        "mean_u_member_ratio", "max_u_market_share", "max_is_top3_u_member",
+        "d1_gap_pct", "d1_auction_amount", "d1_amount_rank",
+        "d1_volume_ratio", "d1_turnover_rate",
+        "d1_market_amount_total", "d1_gap_positive_ratio", "d1_symbol_count",
+        "d1_open_pct", "d1_amplitude", "d1_pct_chg",
+        "score_event", "score_theme", "score_fund", "score_market",
+        "score_auction", "total_score", "missing_reason",
+        "excluded", "exclude_reasons", "rank_in_day", "is_top2",
+        "decision_time_scope", "auction_scope", "row_hash"
+      ]
+    },
+    "market_summary": {
+      "grain": ["trade_date"],
+      "output_columns": [
+        "trade_date", "prev_first_board_count", "broken_count",
+        "broken_rate", "max_board_height", "promotion_rate",
+        "market_amount_yi", "market_amount_ratio_5d",
+        "sh_index_pct", "sz_index_pct", "candidate_count",
+        "decision_time_scope", "row_hash"
+      ]
+    }
+  }
+}
