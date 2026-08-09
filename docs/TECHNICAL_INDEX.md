@@ -29,6 +29,9 @@
 | 资产 | 状态与用途 |
 |---|---|
 | `docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md` | 已冻结的逆势首板研究与前向模拟契约 |
+| `docs/FIRST_BOARD_SCORING_V1_DESIGN.md` | 小本金主板首板打板评分模型 v1 设计草案：候选池、特征-决策时点矩阵、评分骨架、交易纪律（竞价价锚止损/熔断/三层基准）、D6–D12 决策点、§10 版本迭代与反馈通道（工具待实现） |
+| `docs/FIRST_BOARD_DECISION_CHECKLIST.md` | D6–D12 逐项拍板清单：选项、v1 推荐、影响与状态留白（D11/D12 已拍板，D6–D10 待拍板） |
+| `docs/FIRST_BOARD_LEGACY_REVIEW.md` | 旧策略与旧 AI Prompt 定向核对（2026-08-09）：逆势首板母集口径对照、prompt 硬规则决策时点归类、-9.593% 基准复现路径；并入 T4 冻结件 |
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |
 | `reports/limit_event_source_probe_20260728.json` | 本机忽略产物；阶段 A 真实 dry-run 审计清单 |
@@ -89,7 +92,7 @@
 | `scripts/stk_auction_research.py` | 离线可测计算模块：`gap_pct`/`amount_rank`/`gap_sign`、全市场聚合、行哈希 |
 | `scripts/build_stk_auction_research_dry_run.py` | 已执行；只读 dry-run 构建器；无 `--apply`、只读事务、按交易日流式输出两个 gzip CSV + summary/audit/manifest（2026-08-08 提交 `06f202f` 全区间完成，376 日 / 2,908,786 行，数据库写入 0） |
 | `scripts/verify_stk_auction_research_dry_run.py` | 只读独立验收；逐行哈希/业务键/决策时点/业务不变量/跨文件 symbol_count/自引用哈希（10 项测试通过） |
-| `reports/stk_auction_research_dry_run_20250116_20260806_06f202f6c88b_20260808_010243/` | 竞价研究层 v1 全区间 dry-run 产物；manifest SHA-256 `9d44e9ea...4440f`；独立逐行哈希验收通过 |
+| `reports/stk_auction_research_dry_run_20250116_20260806_06f202f6c88b_20260808_010243/` | 竞价研究层 v1 全区间 dry-run 产物；manifest SHA-256 `9d44e9ea...4440f`；验收器正式验收通过（2026-08-08 提交 `4b1e69f`） |
 | `tests/test_stk_auction_research_dry_run.py` | 已通过；17 项离线测试（口径、排名、决策时点、CSV 哈希一致性） |
 | `tests/test_verify_stk_auction_research_dry_run.py` | 已通过；10 项验收器离线测试（合法通过 + 9 类篡改/违规拒绝） |
 | `docs/KPL_CONCEPT_CONS_RESEARCH_V1.md` | `kpl_concept_cons` 研究层 v1 设计：题材强度/同题材梯队/板块扩散、决策时点隔离、审计指标 |
