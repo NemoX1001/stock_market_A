@@ -157,7 +157,7 @@ class TestScoring(unittest.TestCase):
     def full_features(self):
         return {
             "primary_source": "limit_list_d", "ll_open_times": 1,
-            "ll_first_time": "09:40:00", "limit_amount_ratio": 1.5,
+            "ll_first_time": 94000.0, "limit_amount_ratio": 1.5,
             "max_u_market_share": 0.2, "max_hot_num": 60,
             "broad_u_concept_count": 3, "max_is_top3_u_member": 1,
             "amount_yi": 25.0, "circ_mv_yi": 80.0, "vol_ratio": 2.5,

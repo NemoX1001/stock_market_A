@@ -42,7 +42,7 @@
     "component_breaks": {
       "event_primary_source": {"limit_list_d": 1.0, "kpl_list_fallback": 0.5, "kpl_list_unconfirmed": 0.5, "unresolved": 0.0},
       "event_open_times": {"1": 1.0, "2": 0.5, "default": 0.0},
-      "event_first_time": {"low": true, "low_threshold": "09:45:00", "mid_threshold": "10:30:00", "low_score": 1.0, "mid": 0.5, "default": 0.0},
+      "event_first_time": {"low": true, "low_threshold": 94500, "mid_threshold": 103000, "low_score": 1.0, "mid": 0.5, "default": 0.0},
       "event_limit_amount_ratio": {"high": 1.0, "high_threshold": 1.0, "mid": 0.5, "mid_threshold": 0.3, "default": 0.0},
       "theme_u_market_share": {"high": 1.0, "high_threshold": 0.15, "mid": 0.5, "mid_threshold": 0.05, "default": 0.0},
       "theme_hot_num": {"high": 1.0, "high_threshold": 50.0, "mid": 0.5, "mid_threshold": 20.0, "default": 0.0},

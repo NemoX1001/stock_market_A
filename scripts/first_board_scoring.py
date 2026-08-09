@@ -127,7 +127,9 @@ def candidate_pool_eligible(
     if str(row.get("event_type", "")) != pool["event_type"]:
         reasons.append("event_type_not_U")
     ll_limit_times = row.get("ll_limit_times")
-    if ll_limit_times is None or int(ll_limit_times) != pool["limit_times"]:
+    if ll_limit_times is None or (
+        isinstance(ll_limit_times, float) and pd.isna(ll_limit_times)
+    ) or int(ll_limit_times) != pool["limit_times"]:
         reasons.append("not_first_board")
     if not bool(row.get("research_eligible_post_close")):
         reasons.append("not_research_eligible_post_close")

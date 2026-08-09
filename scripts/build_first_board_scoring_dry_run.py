@@ -229,6 +229,10 @@ def main() -> None:
         (events["trade_date"] >= start_date)
         & (events["trade_date"] <= end_date)
     ].copy()
+    for column in ("ll_limit_times", "ll_first_time", "ll_open_times",
+                   "ll_amount", "ll_limit_amount", "ll_float_mv",
+                   "ll_total_mv", "ll_turnover_ratio", "ll_fd_amount"):
+        events[column] = pd.to_numeric(events[column], errors="coerce")
     event_dates = sorted(events["trade_date"].unique())
     if not len(event_dates):
         raise RuntimeError("事件层在区间内无数据")
