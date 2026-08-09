@@ -290,9 +290,11 @@ SHA-256 `50d3ae19...c914a`），发布工具链已按 `kpl_list` 先例实现（
    人工记录为唯一执行反馈源）；D6–D10 已全部拍板（2026-08-09，按 v1 推荐 A）；
    首板评分 v1 候选构建器已实现并通过离线测试（`schemas/first_board_scoring_v1.json`
    + `scripts/first_board_scoring.py` + `scripts/build_first_board_scoring_dry_run.py`
-   + 14 项新测试，离线累计 241 项通过）；下一步：用户执行全区间只读 dry-run →
-   独立验收器 → walk-forward 报告 → 冻结前向模拟配置；暂不接入 `run_daily.py`，
-   不直接覆盖既有策略产出。
+   + 14 项新测试，离线累计 241 项通过）；20250116–20250131 短区间 dry-run 完成并修正
+   口径（2026-08-09：“非一字板”判定改用事件层 `ll_first_time`，`limit_details` 该区间
+   0 行不作为 v1 来源）；下一步：重跑短区间验证 → 全区间 dry-run → 独立验收器 →
+   walk-forward 报告 → 冻结前向模拟配置；暂不接入 `run_daily.py`，不直接覆盖既有
+   策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。
 
 ## 日常操作

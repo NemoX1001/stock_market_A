@@ -149,13 +149,15 @@ def candidate_pool_eligible(
     min_amount = pool["min_amount_yi"]
     if amount_yi is None or pd.isna(amount_yi) or amount_yi <= min_amount:
         reasons.append("amount_below_5_yi")
-    first_time = row.get("first_limit_time")
-    source = row.get("first_limit_data_source")
+    first_time = row.get("ll_first_time")
+    zero_sentinel = bool(row.get("ll_zero_time_sentinel"))
     if not pool["non_one_word_board"]:
         pass
-    elif source != pool["first_limit_time_source"] or not first_time:
+    elif first_time is None or (
+        isinstance(first_time, float) and pd.isna(first_time)
+    ) or zero_sentinel:
         reasons.append("first_limit_time_unreliable")
-    elif str(first_time) <= pool["first_limit_time_min"]:
+    elif float(first_time) <= pool["first_limit_time_min"]:
         reasons.append("one_word_board_open_instant")
     return not reasons, reasons
 

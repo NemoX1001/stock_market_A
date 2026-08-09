@@ -51,6 +51,15 @@
     `market_summary.csv.gz` + audit/summary/manifest；无 `--apply`、只读事务；
   - 新增 `tests/test_first_board_scoring_dry_run.py` 14 项离线测试全部通过；
     离线测试累计 241 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
+- 首板评分 v1 候选构建器首次短区间 dry-run 与口径修正（2026-08-09）：
+  - 20250116–20250131 短区间 dry-run 完成（8 交易日 / 317 条 U 首板事件），定位
+    `limit_details` 在该区间 0 行导致全量 `first_limit_time_unreliable`；
+  - “非一字板”判定来源改为事件层 `ll_first_time`（`raw_limit_list_d` 源，秒数
+    HHMMSS，交集窗口 317/317 有值），排除 `ll_zero_time_sentinel` 与首封 ≤ 09:30:00
+    （94500）开盘瞬间；同步契约 `schemas/first_board_scoring_v1.json`、
+    `scripts/first_board_scoring.py`、构建器（移除 `limit_details` 依赖、`ll_open_times`
+    改事件层）与设计文档 §3.4；`limit_details` 回填后 v1.1 再切换；
+  - 修复 dry-run 输出前 rename 后 manifest 哈希路径失效 bug；测试 15 项通过。
 
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 

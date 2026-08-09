@@ -32,8 +32,9 @@
     "min_amount_yi": 5.0,
     "amount_strict_greater": true,
     "non_one_word_board": true,
-    "first_limit_time_source": "BS真实",
-    "first_limit_time_min": "09:30:00"
+    "first_limit_time_source": "event_ll_first_time",
+    "first_limit_time_min": 94500,
+    "exclude_zero_time_sentinel": true
   },
   "scoring": {
     "weights": {"event": 0.25, "theme": 0.25, "fund": 0.25, "market": 0.25, "auction": 0.0},

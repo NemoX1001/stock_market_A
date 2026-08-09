@@ -188,12 +188,6 @@ def main() -> None:
         if start_date > end_date:
             raise RuntimeError("start-date 晚于 end-date")
         daily = load_daily_price(conn, start_date, end_date)
-        limit_details = pd.read_sql_query(text(
-            "SELECT ts_code, trade_date, first_limit_time, open_times, "
-            "data_source FROM limit_details "
-            "WHERE trade_date BETWEEN :start_date AND :end_date"
-        ), conn, params={"start_date": start_date, "end_date": end_date})
-        limit_details["trade_date"] = limit_details["trade_date"].astype(str)
         stock_basic = pd.read_sql_query(
             text("SELECT ts_code, name, market, list_date FROM stock_basic"),
             conn,
@@ -247,7 +241,6 @@ def main() -> None:
     )
     day_frame = daily[daily["trade_date"] >= start_date].copy()
     basic_lookup = daily_basic.set_index(["trade_date", "ts_code"])
-    detail_lookup = limit_details.set_index(["trade_date", "ts_code"])
     top_lookup = top_list.set_index(["trade_date", "ts_code"])
     basic_info = stock_basic.set_index("ts_code")
     index_lookup = index_daily.set_index(["trade_date", "ts_code"])
@@ -333,9 +326,6 @@ def main() -> None:
             if ts_code not in day_dp_lookup.index:
                 continue
             dp = day_dp_lookup.loc[ts_code]
-            detail = None
-            if (date, ts_code) in detail_lookup.index:
-                detail = detail_lookup.loc[(date, ts_code)]
             basic = None
             if (date, ts_code) in basic_lookup.index:
                 basic = basic_lookup.loc[(date, ts_code)]
@@ -378,13 +368,6 @@ def main() -> None:
             if close is not None and close_5_prev is not None \
                     and close_5_prev > 0:
                 prev5_pct_chg = round((close / close_5_prev - 1) * 100, 4)
-            first_time = None
-            first_source = None
-            open_times = None
-            if detail is not None:
-                first_time = detail["first_limit_time"]
-                first_source = detail["data_source"]
-                open_times = detail["open_times"]
             list_date = info["list_date"] if info is not None else None
             name = info["name"] if info is not None else None
             top_count = 0
@@ -407,10 +390,9 @@ def main() -> None:
                 "ll_fd_amount": event["ll_fd_amount"],
                 "research_eligible_post_close":
                     bool(event["research_eligible_post_close"]),
+                "ll_zero_time_sentinel": bool(event["ll_zero_time_sentinel"]),
                 "list_date": list_date,
                 "amount_yi": amount_yi,
-                "first_limit_time": first_time,
-                "first_limit_data_source": first_source,
                 "vol_ratio": vol_ratio,
                 "circ_mv_yi": circ_mv_yi,
                 "turnover_rate": turnover_rate,
@@ -418,7 +400,6 @@ def main() -> None:
                 "amplitude": amplitude,
                 "prev5_pct_chg": prev5_pct_chg,
                 "top_list_event_count": top_count,
-                "open_times_detail": open_times,
                 "sh_index_pct": sh_pct,
                 "sz_index_pct": sz_pct,
                 "market_amount_yi": market_amount_yi,
@@ -597,8 +578,8 @@ def main() -> None:
                     "ts_code": ts_code, "name": row["name"],
                     "trade_date": date, "list_date": row["list_date"],
                     "amount_yi": row["amount_yi"],
-                    "first_limit_time": row["first_limit_time"],
-                    "first_limit_data_source": row["first_limit_data_source"],
+                    "ll_first_time": row["ll_first_time"],
+                    "ll_zero_time_sentinel": row["ll_zero_time_sentinel"],
                 },
                 contract,
             )
@@ -607,7 +588,7 @@ def main() -> None:
             for reason in reasons:
                 exclude_counter[reason] = exclude_counter.get(reason, 0) + 1
 
-            open_times_value = row["open_times_detail"]
+            open_times_value = row["ll_open_times"]
             if open_times_value is not None:
                 try:
                     open_times_value = None if bool(pd.isna(open_times_value)) \
@@ -770,12 +751,13 @@ def main() -> None:
         "run_daily_modified": False,
     }
     atomic_write_json(manifest_path, manifest)
+    manifest_sha = sha256(manifest_path)
     os.rename(temporary, output_dir)
     print(f"first_board_scoring v1 dry-run 完成：{output_dir}")
     print(f"  event_first_boards={len(final)} / eligible={audit['eligible_candidates']} "
           f"/ top2_rows={top2_total} / trade_dates={len(event_dates)}")
     print(f"  数据库写入：0 行 / transaction_read_only={read_only}")
-    print(f"  manifest_sha256={sha256(manifest_path)}")
+    print(f"  manifest_sha256={manifest_sha}")
 
 
 if __name__ == "__main__":

@@ -42,8 +42,8 @@ def eligible_row(**overrides):
         "event_conflict": False, "source_gap": False,
         "ts_code": "600001.SH", "name": "测试股份",
         "trade_date": "20250116", "list_date": "20230101",
-        "amount_yi": 8.0, "first_limit_time": "09:50:00",
-        "first_limit_data_source": "BS真实",
+        "amount_yi": 8.0, "ll_first_time": 95000.0,
+        "ll_zero_time_sentinel": False,
     }
     row.update(overrides)
     return row
@@ -119,17 +119,16 @@ class TestCandidatePool(unittest.TestCase):
             eligible_row(list_date=None), contract())
         self.assertIn("listed_below_60_days", reasons)
         bad, reasons = candidate_pool_eligible(
-            eligible_row(first_limit_data_source="未知"), contract())
+            eligible_row(ll_first_time=None), contract())
         self.assertIn("first_limit_time_unreliable", reasons)
         bad, reasons = candidate_pool_eligible(
-            eligible_row(first_limit_time=None,
-                         first_limit_data_source="BS真实"), contract())
+            eligible_row(ll_zero_time_sentinel=True), contract())
         self.assertIn("first_limit_time_unreliable", reasons)
         bad, reasons = candidate_pool_eligible(
-            eligible_row(first_limit_time="09:30:00"), contract())
+            eligible_row(ll_first_time=93000.0), contract())
         self.assertIn("one_word_board_open_instant", reasons)
         bad, reasons = candidate_pool_eligible(
-            eligible_row(first_limit_time="09:31:00"), contract())
+            eligible_row(ll_first_time=94600.0), contract())
         self.assertNotIn("one_word_board_open_instant", reasons)
 
 
