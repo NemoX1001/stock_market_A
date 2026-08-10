@@ -48,6 +48,7 @@
 | `reports/walk_forward_v1_report_20250116_20260728_887ed03a3a8b_20260809_233516/` | walk-forward v1 全区间 dry-run 产物；manifest SHA-256 `075fdbb7...94ff`；正式独立验收已于 2026-08-10 提交 `efe0171` 通过；门禁预判 g1–g3 未过、g4–g6 通过 |
 | `docs/WALK_FORWARD_V1_EVIDENCE.md` | walk-forward v1 门禁预判与 v1.1 触发证据（2026-08-10）：§10.2(5) 特征审查证据（总评分方向翻转、滚动窗口区分度近零、熔断跳过 205/322、市场状态与双槽分组、概念缺失、D6 诊断）、结论与待拍板 V1.1-D1–D5 |
 | `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md` | D6 竞价 `available_at` 历史回填设计（2026-08-10，v1.1 数据能力版本，D6 显式修订）：`raw_stk_auction` 2,908,410 行回填 `documented`/`09:29:00+08`、发布链路（计划/备份/发布/回滚/独立验收）、研究层断言放宽与 `decision_time_policy` 更新、待拍板 D6-1–D6-4 |
+| `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md` | D6 回填隔离测试库演练与发布执行手册（2026-08-10）：建库/008 迁移/生产快照灌入/测试库计划与备份/dry-run/正式回填/双轨验收/回滚与恢复确认；生产发布待单独授权 |
 | `scripts/stk_auction_availability.py` | D6 回填共享模块：状态断言（发布前全表 `unknown/NULL`、发布后全表 `documented`/`09:29`）、计划/备份校验、`available_at` 规则 `(to_date+09:29:00) AT TIME ZONE Asia/Shanghai`、流式备份 CSV 渲染 |
 | `scripts/prepare_stk_auction_availability_plan.py` | 只读生成 D6 回填发布计划：绑定 Git 提交与脚本 SHA-256、前置断言、行数/日期/目标值；数据库写入 0 |
 | `scripts/backup_stk_auction_availability_target.py` | D6 回填发布前只读备份：受影响行业务键 + 溯源列 + `source_row_hash` 流式写 gzip CSV + manifest；数据库写入 0 |

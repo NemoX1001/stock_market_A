@@ -154,8 +154,8 @@
 
 1. 拍板 D6-1–D6-4 → 登记本文与 CHANGELOG/PROJECT_STATUS/DEVELOPMENT_STANDARD/
    TECHNICAL_INDEX（工具链已实现，30 项离线测试通过）；
-2. 隔离测试库演练 → 生产 dry-run → 正式发布（三重确认）→ 独立验收（psql + 验收器
-   双轨）；
+2. 隔离测试库演练（执行手册：`docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`）→ 生产
+   dry-run → 正式发布（三重确认）→ 独立验收（psql + 验收器双轨）；
 3. 重跑研究层 dry-run（新冻结提交）→ 独立验收 → 输出 `pre_open` 竞价资产；
 4. 开 v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口 walk-forward
    对比报告（vs v1、vs −9.593% 锚点）→ 通过后再冻结前向模拟配置。

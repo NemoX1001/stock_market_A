@@ -215,6 +215,21 @@
 - 设计文档 §5/§10 已同步为实际工具名与流程；待拍板 D6-1–D6-4 后进入隔离测试库
   演练 → 生产 dry-run → 正式发布。
 
+### D6 回填隔离演练运行手册（2026-08-10）
+
+- 新增 `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`：D6 竞价 `available_at` 回填的
+  隔离测试库演练与生产发布执行手册，覆盖建库 → 008 迁移（`-v dry_run=1` 演练 +
+  正式）→ `pg_dump` 生产快照灌入（`limit_event_ingest_runs` + `raw_stk_auction`
+  数据，满足外键）→ 测试库计划/备份 → 发布 dry-run → 正式回填（`--apply
+  --confirm-target stock_db_stk_auction_availability_test_20260810
+  --confirm-rows 2908410`）→ 双轨独立验收（`verify_*` + psql 验收 SQL）→ 回滚
+  dry-run → 正式回滚 → `unknown/NULL` 恢复确认；含权限边界、失败与回滚规则、
+  执行记录留白。生产发布（§6）待单独授权。
+- 设计文档 §10、DEVELOPMENT_STANDARD D6 行、PROJECT_STATUS、TECHNICAL_INDEX
+  已同步登记执行手册；下一步：拍板 D6-1–D6-4 → 在测试库
+  `stock_db_stk_auction_availability_test_20260810` 执行演练并记录 run_id 与验收
+  结果 → 生产 dry-run → 正式发布。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
