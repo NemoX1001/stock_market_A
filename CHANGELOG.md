@@ -240,9 +240,11 @@
   均 2,908,410）、psql 独立验收 10 项检查全部 `t`。
 - 发现缺陷并修复：`sql/validate_stk_auction_availability.sql` 最终聚合
   `SELECT bool_and(passed) AS all_checks_passed FROM checks` 因 CTE 作用域（第二条
-  独立语句不可见）报 `relation "checks" does not exist`；修复为把 `checks` 固化为
-  临时表 `availability_checks`（只读事务允许 `CREATE TEMP TABLE`），逐项列表与
-  聚合统一从临时表读取，消除重复与作用域隐患。
+  独立语句不可见）报 `relation "checks" does not exist`；第一版修复（`CREATE TEMP
+  TABLE AS`）在只读事务被禁止（`cannot execute CREATE TABLE AS in a read-only
+  transaction`，演练第 2 轮实测）；最终采用仓库先例
+  （`validate_stk_auction_publication.sql`）：聚合查询前重复声明同一 `checks` CTE
+  （两段正文哈希一致），逐项列表与聚合各自独立可读，只读事务下可执行。
 - 流程影响：验收 SQL 属于发布资产（脚本哈希绑定计划），修复后旧计划失效；提交后
   需重新生成计划并复跑演练第 2 轮，完成最终验收记录后再进入生产 dry-run。
 
