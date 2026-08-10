@@ -176,6 +176,22 @@
   冻结时点），下一步走数据能力版本（D6 竞价 `available_at` 回填）→ v1.1 特征集版本
   → 交集窗口对比报告。
 
+### V1.1 拍板与 D6 竞价 `available_at` 回填设计（2026-08-10）
+
+- V1.1-D1–D5 已拍板（无异议，登记于 `docs/WALK_FORWARD_V1_EVIDENCE.md` §5）：
+  D1=A 数据能力路径（D6 竞价 `available_at` 回填 → v1.1 特征集版本）、D2=概念缺失
+  惩罚、D3=市场状态过滤暂缓、D4=双槽机制并行只读复核、D5=暂缓冻结 v1 前向模拟配置
+  并立即开始每日人工 9:25 竞价记录。
+- 新增 `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md`（2026-08-10，设计草案）：
+  对 D6（2026-08-09 “保持 unknown”）的显式修订——`raw_stk_auction` 2,908,410 行
+  （20250116–20260806，376 日）由 `availability_quality='unknown'/available_at=NULL`
+  回填为 `documented`/`09:29:00+08`（9:26–9:29 可得窗口保守末端，PIT 安全且早于
+  9:30 买入决策）；数值列与 `source_row_hash` 不变；发布链路对齐
+  `kpl_concept_cons`/`stk_auction` 先例（计划 → 备份 → 隔离演练 → dry-run → 正式
+  发布三重确认 → 独立验收 → 按 `run_id` 回滚）；研究层断言同步放宽并重跑 dry-run
+  （`decision_time_scope` 翻转为 `pre_open`、`eligible_pre_open=true`）；本版本不新增
+  评分特征/权重（单变量纪律）。待拍板 D6-1–D6-4。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
