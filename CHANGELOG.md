@@ -230,6 +230,22 @@
   `stock_db_stk_auction_availability_test_20260810` 执行演练并记录 run_id 与验收
   结果 → 生产 dry-run → 正式发布。
 
+### D6 隔离演练第 1 轮与验收 SQL 修复（2026-08-10）
+
+- 隔离测试库 `stock_db_stk_auction_availability_test_20260810` 演练第 1 轮执行：
+  008 迁移、生产快照灌入（2,908,410 行）、计划（绑定 `c893e73`）、备份
+  （2,908,410 行全 `unknown/NULL`）、发布 dry-run（自动回滚）、正式回填（`run_id`
+  `66d8ebde-3dbb-43c1-9568-e86494c4b823`，2,908,410 行翻转为
+  `documented`/`09:29:00+08`）、独立验收器逐行复算通过（rows/keys/hash_matches
+  均 2,908,410）、psql 独立验收 10 项检查全部 `t`。
+- 发现缺陷并修复：`sql/validate_stk_auction_availability.sql` 最终聚合
+  `SELECT bool_and(passed) AS all_checks_passed FROM checks` 因 CTE 作用域（第二条
+  独立语句不可见）报 `relation "checks" does not exist`；修复为把 `checks` 固化为
+  临时表 `availability_checks`（只读事务允许 `CREATE TEMP TABLE`），逐项列表与
+  聚合统一从临时表读取，消除重复与作用域隐患。
+- 流程影响：验收 SQL 属于发布资产（脚本哈希绑定计划），修复后旧计划失效；提交后
+  需重新生成计划并复跑演练第 2 轮，完成最终验收记录后再进入生产 dry-run。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

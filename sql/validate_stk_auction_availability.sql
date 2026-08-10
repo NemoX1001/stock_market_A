@@ -58,6 +58,7 @@ SELECT run_id, source_endpoint, run_mode, status, start_date, end_date,
 FROM limit_event_ingest_runs
 WHERE run_id = :'run_id'::uuid;
 
+CREATE TEMP TABLE availability_checks AS
 WITH checks AS (
     SELECT 'run_record' AS check_name,
            EXISTS (
@@ -119,9 +120,11 @@ WITH checks AS (
            (SELECT count(*) FROM raw_stk_auction
             WHERE history_quality <> 'documented_history') = 0
 )
-SELECT check_name, passed FROM checks ORDER BY check_name;
+SELECT check_name, passed FROM checks;
 
-SELECT bool_and(passed) AS all_checks_passed FROM checks
+SELECT check_name, passed FROM availability_checks ORDER BY check_name;
+
+SELECT bool_and(passed) AS all_checks_passed FROM availability_checks
 \gset
 
 \if :all_checks_passed
