@@ -123,6 +123,37 @@
   （pool_survey/rolling_windows/trades/equity/gates）与独立验收器约定；登记待拍板项
   WF1–WF5（滚动窗口参数、止损滑点、买入近似、沪深300/全A 指数可用性、Top2 变体）。
 
+### walk-forward v1 全区间 dry-run 与独立验收器（2026-08-09）
+
+- 于干净提交 `887ed03` 完成 20250116–20260728 全区间只读 dry-run（短区间
+  20250116–20250127 先行验证并完整跑通）：pool_survey 19,619 行 /
+  survey_summary 397 行 / rolling_windows 16 行 / group_performance 23 行 /
+  trades 322 行 / equity 368 行 / gates 6 行；eligible 6,139、top2 614、
+  可成交 114（d2_close 59 + stop_loss 55）、一字涨停不可买 3、熔断跳过 205、
+  母样本可成交 5,987、交易日 366；双槽权益末值 0.648/0.214、最大回撤 -60.68%；
+  门禁预判 g1–g3 未过、g4–g6 通过（属设计 §10.2 的 v1.1 触发证据而非工具 bug）；
+  数据库写入 0、`transaction_read_only=on`。运行目录
+  `reports/walk_forward_v1_report_20250116_20260728_887ed03a3a8b_20260809_233516`，
+  manifest SHA-256 `075fdbb7...94ff`。
+- 修复与口径：end-date 自动吸附至最近交易日；空表按契约列写出并修复 manifest 哈希
+  路径 bug；全区间重跑绑定新提交 `887ed03`（旧 `b864553` 运行目录保留作对照）。
+- 数值核验（宽容差证伪）：止损保守成交价、净值日收益、账户均值三项不变量用
+  ≤1e-5 容差全部通过，确认为浮点舍入而非口径 bug；止损触发价、net=gross−cost、
+  sleeve 轮换、回撤、熔断标记与原因均精确一致。
+- 新增独立验收器 `scripts/verify_walk_forward_dry_run.py` 与 12 项离线测试：逐行复算
+  row_hash（7 个产物文件全量一致）、业务键唯一、撮合/熔断/空仓/sleeve/止损触发与
+  保守成交价、equity 净值关系、rolling_windows 全字段复算（以 pool 交易日为日历并
+  经窗口边界校验）、group_performance 全维度复算（月/市场状态/市值三分位，市场
+  状态用冻结候选目录 `market_summary.csv.gz` 重建 SH 20 日累计涨幅）、
+  survey_summary、母样本统计与 Calmar、g1–g6 六项门禁逐项、audit/manifest/候选
+  清单哈希勾稽、数据库写入 0；篡改拒绝测试覆盖文件哈希/逐行哈希/重复业务键/
+  交易与净值不变量/分组/门禁/audit 计数/清单声明/候选输入。
+- 独立验收预跑（`check_environment=False`）通过：7 个文件逐行哈希一致、撮合与熔断
+  全部通过、滚动窗口 16/16、分组 23/23、门禁 6/6、母样本 5,987 与 Calmar 一致、
+  audit/manifest 全部勾稽；manifest SHA-256 复算 `075fdbb7...94ff` 与构建器一致；
+  候选清单绑定（契约 frozen_binding + market_summary 哈希）通过。
+- 全量离线测试 283 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

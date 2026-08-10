@@ -41,8 +41,11 @@
 | `docs/WALK_FORWARD_V1_REPORT_DESIGN.md` | 首板评分 v1 walk-forward 报告设计草案（2026-08-09）：母样本/候选漏斗走查、时间顺序滚动窗口（W=60/H=20、权重冻结仅报告）、D+1 回放契约（买入近似/止损/熔断/空仓/一字板）、三层基准、输出清单与独立验收约定；WF1–WF5 按 v1 建议值执行 |
 | `schemas/walk_forward_v1.json` | walk-forward v1 冻结参数契约：滚动窗口、执行参数（双槽/成本 20bp/止损 3%/滑点 0.5%/熔断）、基准与门禁阈值、输出列 |
 | `scripts/walk_forward.py` | walk-forward 离线可测计算模块：D+1 回放（止损/熔断/空仓/一字板/双槽权益）、母样本收益、滚动窗口、分组绩效、门禁判定、指数基准与 Calmar |
-| `scripts/run_walk_forward_dry_run.py` | walk-forward 只读构建器：绑定候选冻结件 `449f626`，输入候选 CSV + 三表只读 SQL，输出 pool_survey/rolling_windows/trades/equity/gates + audit/manifest；18 项测试通过，短区间/全区间 dry-run 待运行 |
+| `scripts/run_walk_forward_dry_run.py` | walk-forward 只读构建器：绑定候选冻结件 `449f626`，输入候选 CSV + 三表只读 SQL，输出 pool_survey/rolling_windows/trades/equity/gates + audit/manifest；18 项测试通过；2026-08-09 提交 `887ed03` 全区间 dry-run 完成（eligible 6,139 / top2 614 / 可成交 114 / 母样本 5,987 / 366 交易日，数据库写入 0，manifest SHA-256 `075fdbb7...94ff`） |
 | `tests/test_walk_forward_dry_run.py` | 已通过；18 项离线测试（哈希/一字板/公司行动/止损/熔断/空仓/双槽/母样本/滚动窗口/分组/门禁/基准） |
+| `scripts/verify_walk_forward_dry_run.py` | walk-forward 独立只读验收：7 个产物逐行复算 row_hash、业务键唯一、撮合/熔断/空仓/sleeve 轮换/止损触发与保守成交价、equity 不变量、滚动窗口 16/16、分组 23/23、survey_summary 与母样本 Calmar、g1–g6 门禁、audit/manifest/候选清单哈希勾稽、数据库写入 0；12 项测试通过；预跑全部通过 |
+| `tests/test_verify_walk_forward_dry_run.py` | 已通过；12 项验收器离线测试（合法通过 + 文件哈希/逐行哈希/重复业务键/交易与净值不变量/分组/门禁/audit 计数/清单声明/候选输入篡改拒绝） |
+| `reports/walk_forward_v1_report_20250116_20260728_887ed03a3a8b_20260809_233516/` | walk-forward v1 全区间 dry-run 产物；manifest SHA-256 `075fdbb7...94ff`；独立验收预跑全部通过，待干净提交正式验收 |
 | `reports/first_board_scoring_dry_run_20250116_20260728_449f6263e354_20260809_185219/` | 首板评分 v1 全区间 dry-run 产物；manifest SHA-256 `108c205c...dce1f`；正式独立验收已于 2026-08-09 提交 `6b7618b` 通过（候选 19,619 + 市场摘要 369 行逐行哈希一致，数据库写入 0） |
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |

@@ -46,7 +46,13 @@ SHA-256 `108c205c...dce1f`）；独立验收器 `scripts/verify_first_board_scor
 写入 0）；walk-forward 报告设计草案已落盘（`docs/WALK_FORWARD_V1_REPORT_DESIGN.md`，
 WF1–WF5 按文档 v1 建议值执行）；walk-forward 报告工具已实现并通过 18 项离线测试
 （`schemas/walk_forward_v1.json` + `scripts/walk_forward.py` +
-`scripts/run_walk_forward_dry_run.py`，短区间/全区间 dry-run 待运行）。
+`scripts/run_walk_forward_dry_run.py`），短区间先行验证后全区间 dry-run 已于
+2026-08-09 完成（提交 `887ed03`：eligible 6,139 / top2 614 / 可成交 114 /
+母样本可成交 5,987 / 366 交易日，数据库写入 0，manifest SHA-256
+`075fdbb7...94ff`）；独立验收器 `scripts/verify_walk_forward_dry_run.py` 与 12 项
+离线测试已固化，独立验收预跑全部通过（7 文件逐行哈希、撮合/熔断/空仓/sleeve、
+滚动窗口 16/16、分组 23/23、门禁 6/6、audit 勾稽、数据库写入 0）；门禁预判
+g1–g3 未过、g4–g6 通过，属设计 §10.2 v1.1 触发证据（非工具 bug）。
 
 ## 生产基线
 
@@ -88,7 +94,7 @@ WF1–WF5 按文档 v1 建议值执行）；walk-forward 报告工具已实现�
 - `limit_event_normalized` v1 独立落盘验收：通过（2026-08-07，提交 `991c941`，绑定
   冻结提交 `1c582f6`）：248,422 规范化行 / 91,863 冲突 / 2,078 交易日，manifest
   SHA-256 `f960288d...dce19`，数据库写入 0、策略写入 0
-- 自动化测试：223 项离线测试通过（其中 `kpl_concept_cons` 回补工具 17 项、独立验收器 7 项、`stk_auction` 回补工具 18 项、独立验收器 9 项、`stk_auction` 发布链路 9 项、`kpl_concept_cons` 研究层 23 项、研究层独立验收器 9 项、`stk_auction` 研究层 17 项、竞价研究层独立验收器 10 项）；另有 4 项
+- 自动化测试：283 项离线测试通过（其中 `kpl_concept_cons` 回补工具 17 项、独立验收器 7 项、`stk_auction` 回补工具 18 项、独立验收器 9 项、`stk_auction` 发布链路 9 项、`kpl_concept_cons` 研究层 23 项、研究层独立验收器 9 项、`stk_auction` 研究层 17 项、竞价研究层独立验收器 10 项、首板评分 15 项、首板验收器 8 项、walk-forward 工具 18 项、walk-forward 验收器 12 项）；另有 4 项
   PostgreSQL 只读集成测试按设计跳过，既有
   PostgreSQL 集成测试曾单独全部通过
 - Excel 验收：13 个工作表均可渲染，公式错误扫描为 0
@@ -306,9 +312,15 @@ WF1–WF5 按文档 v1 建议值执行）；walk-forward 报告工具已实现�
    SHA-256 `108c205c...dce1f`；修复并列排名 `method="first"` 与竞价 D+1 键集匹配）；
    独立验收器 `scripts/verify_first_board_scoring_dry_run.py` + 8 项离线测试已固化，
    独立验收预跑全部通过（19,619/369 行逐行哈希、评分与排名、audit/manifest/输入
-   三 manifest 哈希勾稽、数据库写入 0）；下一步：干净提交下正式执行验收器 →
-   walk-forward 报告 → 冻结前向模拟配置；暂不接入 `run_daily.py`，不直接覆盖既有
-   策略产出。
+   三 manifest 哈希勾稽、数据库写入 0）；walk-forward 全区间 dry-run 已完成
+   （2026-08-09，提交 `887ed03`：eligible 6,139 / top2 614 / 可成交 114 / 母样本
+   可成交 5,987 / 366 交易日，manifest SHA-256 `075fdbb7...94ff`，数据库写入 0），
+   独立验收器 `scripts/verify_walk_forward_dry_run.py` + 12 项离线测试已固化，独立
+   验收预跑全部通过（7 文件逐行哈希、撮合/熔断/空仓/sleeve、滚动窗口 16/16、
+   分组 23/23、门禁 6/6、audit 勾稽、数据库写入 0）；下一步：干净提交下正式执行
+   walk-forward 验收器 → 登记门禁预判（g1–g3 未过，属 v1.1 触发证据）→ v1.1 特征
+   审查/单变量变更证据 → 冻结前向模拟配置；暂不接入 `run_daily.py`，不直接覆盖
+   既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。
 
 ## 日常操作
