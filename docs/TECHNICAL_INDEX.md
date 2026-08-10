@@ -48,6 +48,14 @@
 | `reports/walk_forward_v1_report_20250116_20260728_887ed03a3a8b_20260809_233516/` | walk-forward v1 全区间 dry-run 产物；manifest SHA-256 `075fdbb7...94ff`；正式独立验收已于 2026-08-10 提交 `efe0171` 通过；门禁预判 g1–g3 未过、g4–g6 通过 |
 | `docs/WALK_FORWARD_V1_EVIDENCE.md` | walk-forward v1 门禁预判与 v1.1 触发证据（2026-08-10）：§10.2(5) 特征审查证据（总评分方向翻转、滚动窗口区分度近零、熔断跳过 205/322、市场状态与双槽分组、概念缺失、D6 诊断）、结论与待拍板 V1.1-D1–D5 |
 | `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md` | D6 竞价 `available_at` 历史回填设计（2026-08-10，v1.1 数据能力版本，D6 显式修订）：`raw_stk_auction` 2,908,410 行回填 `documented`/`09:29:00+08`、发布链路（计划/备份/发布/回滚/独立验收）、研究层断言放宽与 `decision_time_policy` 更新、待拍板 D6-1–D6-4 |
+| `scripts/stk_auction_availability.py` | D6 回填共享模块：状态断言（发布前全表 `unknown/NULL`、发布后全表 `documented`/`09:29`）、计划/备份校验、`available_at` 规则 `(to_date+09:29:00) AT TIME ZONE Asia/Shanghai`、流式备份 CSV 渲染 |
+| `scripts/prepare_stk_auction_availability_plan.py` | 只读生成 D6 回填发布计划：绑定 Git 提交与脚本 SHA-256、前置断言、行数/日期/目标值；数据库写入 0 |
+| `scripts/backup_stk_auction_availability_target.py` | D6 回填发布前只读备份：受影响行业务键 + 溯源列 + `source_row_hash` 流式写 gzip CSV + manifest；数据库写入 0 |
+| `scripts/publish_stk_auction_availability.py` | D6 回填发布：默认整事务回滚 dry-run，`--apply --confirm-target stock_db --confirm-rows 2908410` 才提交；同事务写运行台账（`run_mode='backfill'` + `operation=availability_quality_backfill`） |
+| `scripts/rollback_stk_auction_availability.py` | D6 回填按 `run_id` 精确回滚：恢复 `unknown/NULL` 并删除本回填运行台账；默认整事务回滚，仅异常时单独授权 |
+| `scripts/verify_stk_auction_availability.py` | D6 回填独立只读验收器：备份 CSV 与库表流式逐行复算业务键/`source_row_hash`/`documented`/`available_at` 规则；绑定冻结提交；数据库写入 0 |
+| `sql/validate_stk_auction_availability.sql` | D6 回填独立只读验收 SQL：运行台账、行数、业务键、日期边界、0 行 `unknown` 残留、`documented` 全量、`available_at` 规则、哈希格式、`history_quality` 保持逐项 PASS/FAIL |
+| `tests/test_stk_auction_availability.py` | 已通过；30 项离线测试（available_at 规则、计划/备份校验、篡改拒绝、状态断言、三重确认、脚本哈希、备份渲染） |
 | `reports/first_board_scoring_dry_run_20250116_20260728_449f6263e354_20260809_185219/` | 首板评分 v1 全区间 dry-run 产物；manifest SHA-256 `108c205c...dce1f`；正式独立验收已于 2026-08-09 提交 `6b7618b` 通过（候选 19,619 + 市场摘要 369 行逐行哈希一致，数据库写入 0） |
 | `docs/LIMIT_EVENT_DATA_ACQUISITION_DESIGN.md` | 四源数据边界、历史起点、未来信息和分阶段授权 |
 | `scripts/probe_limit_event_sources.py` | 阶段 A 已完成；只读字段、分页、单位和容量探针 |

@@ -192,6 +192,29 @@
   （`decision_time_scope` 翻转为 `pre_open`、`eligible_pre_open=true`）；本版本不新增
   评分特征/权重（单变量纪律）。待拍板 D6-1–D6-4。
 
+### D6 回填工具链实现（2026-08-10）
+
+- 新增 7 个文件（命名前缀 `stk_auction_availability`：共享模块 + 5 个 CLI 工具 +
+  验收 SQL；30 项离线测试通过，全量离线
+  313 项通过 / 4 项 PostgreSQL 只读集成测试按设计跳过）：
+  - `scripts/stk_auction_availability.py`：共享模块（状态断言、计划/备份校验、
+    `available_at` 规则 `(to_date+09:29:00) AT TIME ZONE Asia/Shanghai`）；
+  - `scripts/prepare_stk_auction_availability_plan.py`：只读生成发布计划（绑定提交与
+    脚本哈希，前置断言全表 `unknown/NULL`）；
+  - `scripts/backup_stk_auction_availability_target.py`：发布前只读备份受影响行
+    （业务键 + 溯源列 + `source_row_hash`，流式写 gzip CSV）；
+  - `scripts/publish_stk_auction_availability.py`：默认整事务回滚 dry-run，
+    `--apply --confirm-target stock_db --confirm-rows 2908410` 才提交；同事务写运行
+    台账（`run_mode='backfill'` + `source_parameters.operation=
+    'availability_quality_backfill'`，沿用既有枚举不新增迁移）；
+  - `scripts/rollback_stk_auction_availability.py`：按发布回执 `run_id` 精确回滚
+    （恢复 `unknown/NULL` 并删除本回填运行台账）；
+  - `scripts/verify_stk_auction_availability.py` + `sql/validate_stk_auction_
+    availability.sql`：独立只读验收双轨（备份 CSV 与库表流式逐行复算业务键/
+    `source_row_hash`/`documented`/`available_at` 规则；psql 逐项 PASS/FAIL）。
+- 设计文档 §5/§10 已同步为实际工具名与流程；待拍板 D6-1–D6-4 后进入隔离测试库
+  演练 → 生产 dry-run → 正式发布。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

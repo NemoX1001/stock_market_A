@@ -1,6 +1,8 @@
 # `stk_auction` 竞价 `available_at` 历史回填设计（D6 修订，v1.1 数据能力版本）
 
-> 状态：设计草案（2026-08-10）。拍板依据：V1.1-D1=A（2026-08-10，无异议）。
+> 状态：设计草案（2026-08-10）；工具链已实现并通过 30 项离线测试（2026-08-10，
+> 全量 313 项通过），待 D6-1–D6-4 拍板后进入隔离演练与生产发布。拍板依据：
+> V1.1-D1=A（2026-08-10，无异议）。
 > 上级契约：`docs/STK_AUCTION_BACKFILL_DESIGN.md`、`docs/STK_AUCTION_RESEARCH_V1.md`、
 > `docs/WALK_FORWARD_V1_EVIDENCE.md`、`docs/FIRST_BOARD_SCORING_V1_DESIGN.md` §10。
 > 本文是对 D6（2026-08-09 拍板“保持 unknown，竞价仅事后诊断”）的显式修订：仅解锁
@@ -64,8 +66,9 @@
 
 ## 5. 工具链（只读 + 三重确认，无 `--apply` 默认回滚）
 
-按 `kpl_concept_cons` / `stk_auction` 发布先例新增 5 个资产（命名前缀
-`stk_auction_availability`）：
+按 `kpl_concept_cons` / `stk_auction` 发布先例新增 7 个文件（共享模块 + 5 个 CLI
+工具 + 验收 SQL，命名前缀 `stk_auction_availability`；2026-08-10 已实现并通过 30 项
+离线测试，全量 313 项通过）：
 
 1. `scripts/prepare_stk_auction_availability_plan.py`：只读生成发布计划 JSON
    （绑定 Git 提交与脚本/契约 SHA-256、行数、日期范围、目标值），预计写入
@@ -75,20 +78,26 @@
    `history_quality`），目标区间当前必须全 `unknown`；数据库写入 0；
 3. `scripts/publish_stk_auction_availability.py`：默认 dry-run（同事务 UPDATE 后回滚），
    `--apply --confirm-target stock_db --confirm-rows 2908410` 才正式写入；同事务写运行
-   台账（`run_id`），支持按 `run_id` 精确回滚（恢复 `unknown`/`NULL`，仅异常时单独授权）；
-4. `sql/validate_stk_auction_availability.sql`：独立只读验收（§4 发布前后断言、
-   数值列与 `source_row_hash` 与备份逐行一致、0 行 `unknown` 残留、回滚后恢复
-   `unknown`/`NULL`）；
-5. `scripts/verify_stk_auction_availability.py` + 离线测试：从备份与库表复算，不信任
-   清单声明，绑定冻结提交。
+   台账（`run_id`，`run_mode='backfill'` + `source_parameters.operation=
+   'availability_quality_backfill'`，沿用既有枚举不新增 schema 迁移）；
+4. `scripts/rollback_stk_auction_availability.py`：按发布回执 `run_id` 精确回滚
+   （恢复 `unknown`/`NULL` 并删除本回填运行台账记录，仅异常时单独授权，默认整事务
+   回滚）；
+5. `sql/validate_stk_auction_availability.sql`：独立只读验收（§4 发布后断言：运行台账、
+   行数、业务键、日期边界、0 行 `unknown` 残留、`documented` 全量、`available_at`
+   逐行规则一致、`source_row_hash` 格式、`history_quality` 保持）；
+6. `scripts/verify_stk_auction_availability.py`：独立只读验收器——从备份 CSV 与库表
+   流式逐行复算（业务键、`source_row_hash` 未变、`documented`、`available_at` 规则），
+   不信任清单声明，绑定冻结提交；数据库写入 0。
 
 流程（对齐既有先例）：
 
 1. 隔离测试库 `stock_db_stk_auction_availability_test_YYYYMMDD`：`createdb` → 用既有
    `stk_auction` 发布产物灌入 → 自建计划与备份 → dry-run → 正式发布 → 独立验收
-   （`expected_rows=2908410`）→ 回滚 → `expect_unknown=1` 确认六列恢复；
-2. 生产：生成计划 → 空目标备份 → 生产 dry-run → 独立只读验收（回滚态）→ 正式发布
-   （三重确认）→ 独立只读验收 → 登记 CHANGELOG/PROJECT_STATUS/TECHNICAL_INDEX。
+   （`expected_rows=2908410`）→ 回滚 → `unknown=2908410` 确认恢复；
+2. 生产：生成计划 → 目标备份 → 生产 dry-run（回执 `rolled_back`）→ 正式发布
+   （三重确认）→ 独立只读验收（`verify_*` + psql 双轨）→ 登记
+   CHANGELOG/PROJECT_STATUS/TECHNICAL_INDEX。
 
 ## 6. 研究层联动（同一版本内，仅能力解锁）
 
@@ -144,8 +153,9 @@
 ## 10. 下一步
 
 1. 拍板 D6-1–D6-4 → 登记本文与 CHANGELOG/PROJECT_STATUS/DEVELOPMENT_STANDARD/
-   TECHNICAL_INDEX；
-2. 实现 5 个工具 + 离线测试 → 隔离测试库演练 → 生产发布（三重确认）→ 独立验收；
+   TECHNICAL_INDEX（工具链已实现，30 项离线测试通过）；
+2. 隔离测试库演练 → 生产 dry-run → 正式发布（三重确认）→ 独立验收（psql + 验收器
+   双轨）；
 3. 重跑研究层 dry-run（新冻结提交）→ 独立验收 → 输出 `pre_open` 竞价资产；
 4. 开 v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口 walk-forward
    对比报告（vs v1、vs −9.593% 锚点）→ 通过后再冻结前向模拟配置。
