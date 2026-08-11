@@ -130,12 +130,17 @@ def _hash_text(
     columns: Sequence[str],
     bool_columns: set[str],
 ) -> pd.Series:
-    """哈希规范化文本：bool→1/0；数值列 %.10g（空→''）；非数值原样。"""
+    """哈希规范化文本：bool→1/0（空/NaN→0）；数值列 %.10g（空→''）；非数值原样。"""
     out = frame[columns].copy()
     for column in columns:
         series = out[column]
         if column in bool_columns:
-            out[column] = series.map(lambda value: "1" if value else "0")
+            # 空/NaN 布尔视为 0（非 True）：max_is_top3_u_member 缺失行按 False 哈希
+            out[column] = series.map(
+                lambda value: "0"
+                if pd.isna(value) or value in ("", "False", False)
+                else "1"
+            )
             continue
         numeric = to_numeric(series)
         formatted = numeric.map(

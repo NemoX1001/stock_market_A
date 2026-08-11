@@ -68,7 +68,11 @@ def make_input(days: int = 12, per_day: int = 4, seed: int = 5) -> pd.DataFrame:
                 if column in ("event_conflict", "source_gap", "is_top2"):
                     row[column] = "False"
                 elif column == "max_is_top3_u_member":
-                    row[column] = "True" if (i * per_day + j) % 3 == 0 else "False"
+                    # 部分行缺失（真实 v1 候选存在 5122 行空值），空值按 False 哈希
+                    row[column] = (
+                        "" if (i * per_day + j) % 7 == 0
+                        else "True" if (i * per_day + j) % 3 == 0 else "False"
+                    )
                 else:
                     row[column] = "False"
             for column in COLUMNS:

@@ -132,21 +132,18 @@ def _to_float(value: Any) -> float | None:
 
 def _hash_text(frame: pd.DataFrame, columns: list[str],
                bool_columns: set[str]) -> pd.Series:
-    """哈希规范化文本（与模块口径一致）：bool 列按真值 1/0（空→0）；
+    """哈希规范化文本（与模块口径一致）：bool 列按真值 1/0（空/NaN→0）；
     数值列 %.10g（空→''）；非数值原样。"""
     if frame.empty:
         return pd.Series([], dtype=object, index=frame.index)
     out = frame[columns].copy()
     for column in bool_columns:
         if column in out:
-            series = out[column]
-            if pd.api.types.is_bool_dtype(series):
-                out[column] = series.map(lambda value: "1" if value else "0")
-            else:
-                normalized = series.replace({"True": True, "False": False})
-                out[column] = normalized.map(
-                    lambda value: "1" if value else "0"
-                )
+            out[column] = out[column].map(
+                lambda value: "0"
+                if pd.isna(value) or value in ("", "False", False)
+                else "1"
+            )
     for column in columns:
         if column not in bool_columns:
             numeric = pd.to_numeric(out[column], errors="coerce")

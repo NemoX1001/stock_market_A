@@ -228,6 +228,26 @@ class FirstBoardScoringV14ModuleTests(unittest.TestCase):
             append_row_hash(mutated, self.contract).loc[0, "row_hash"],
         )
 
+    def test_append_row_hash_empty_bool_matches_false(self):
+        # max_is_top3_u_member 缺失行（空/NaN）按 False（0）哈希，与真实 v1 候选一致
+        prepared = prepare_frame(self.frame, self.contract)
+        out, _ = apply_filters(prepared, self.contract)
+        empty = out.copy()
+        empty["max_is_top3_u_member"] = empty["max_is_top3_u_member"].astype(object)
+        empty.loc[0, "max_is_top3_u_member"] = None
+        false = out.copy()
+        false.loc[0, "max_is_top3_u_member"] = False
+        true = out.copy()
+        true.loc[0, "max_is_top3_u_member"] = True
+        self.assertEqual(
+            append_row_hash(empty, self.contract).loc[0, "row_hash"],
+            append_row_hash(false, self.contract).loc[0, "row_hash"],
+        )
+        self.assertNotEqual(
+            append_row_hash(empty, self.contract).loc[0, "row_hash"],
+            append_row_hash(true, self.contract).loc[0, "row_hash"],
+        )
+
     def test_build_candidates_output_contract(self):
         out, counts = build_candidates(self.frame, self.contract)
         self.assertEqual(out.columns.tolist(), COLUMNS)
