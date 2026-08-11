@@ -400,7 +400,10 @@ def check_equity(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
     daily_cmp.iloc[0] = 0.0
     bad += int(((daily_cmp - daily).abs() > 1e-5).sum())
     dd_cmp = account / account.cummax() - 1.0
-    bad += int(((dd_cmp - drawdown).abs() > 1e-6).sum())
+    # 构建器用未舍入净值序列计算回撤后再 round(6)，验收器只能用已 round(6) 的
+    # account_equity 复算，舍入边界可能产生 ~1e-6 级偏差；容差与 daily/mean 一致
+    # 取 1e-5（v1.1 实测边界行偏差 1.1e-6）。
+    bad += int(((dd_cmp - drawdown).abs() > 1e-5).sum())
     first = frame.iloc[0]
     bad += int(first["account_equity"] != "1.0")
     bad += int(first["daily_return"] != "0.0")
