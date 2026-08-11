@@ -49,10 +49,12 @@
 | `scripts/walk_forward.py` | walk-forward 离线可测计算模块：D+1 回放（止损/熔断/空仓/一字板/双槽权益）、母样本收益、滚动窗口、分组绩效、门禁判定、指数基准与 Calmar |
 | `schemas/walk_forward_v1_1.json` | walk-forward v1.1 冻结契约：frozen_binding 指向 v1.1 候选产物（提交 `1be47a1` + manifest `7026ebce...f0`）；pool_survey 新增 `score_auction`/`concept_missing_penalty_applied`，rolling_windows 新增 `mean_score_auction`/`corr_auction`（v1 契约原样保留） |
 | `scripts/walk_forward_v1_1.py` | walk-forward v1.1 离线可测计算模块：复用 v1 撮合/熔断/门禁/基准函数，仅重写 `rolling_windows` 为五分量区分度（含竞价分 corr_auction）；v1 模块未修改 |
-| `scripts/run_walk_forward_v1_1_dry_run.py` | walk-forward v1.1 只读构建器：候选输入绑定 v1.1 产物（`first_board_scoring_v1_1_dry_run_..._1be47a1adf37_...`），输出 `walk_forward_v1_1_report_<区间>_<提交>_<时间戳>/`；audit/manifest 模式 `walk_forward_v1_1_report`；21 项测试通过，短区间/全区间 dry-run 待执行 |
+| `scripts/run_walk_forward_v1_1_dry_run.py` | walk-forward v1.1 只读构建器：候选输入绑定 v1.1 产物（`first_board_scoring_v1_1_dry_run_..._1be47a1adf37_...`），输出 `walk_forward_v1_1_report_<区间>_<提交>_<时间戳>/`；audit/manifest 模式 `walk_forward_v1_1_report`；21 项测试通过；2026-08-11 提交 `0964aac` 全区间 dry-run 完成（eligible 5,970 / top2 676 / 可成交 104 / 母样本 5,868 / 366 交易日，数据库写入 0，manifest SHA-256 `cc793116...9507`） |
 | `scripts/verify_walk_forward_v1_1_dry_run.py` | walk-forward v1.1 独立只读验收：pool_survey `total_score` 按 5×0.20 权重 + 概念缺失惩罚逐行复算、滚动窗口 `corr_auction`/`mean_score_auction` 复算、其余撮合/熔断/门禁与 v1 验收器同口径；14 项测试通过 |
 | `tests/test_walk_forward_v1_1_dry_run.py` | 已通过；21 项离线测试（契约冻结绑定、竞价分滚动窗口、pool_survey 新列、撮合/熔断/门禁复用） |
 | `tests/test_verify_walk_forward_v1_1_dry_run.py` | 已通过；14 项验收器离线测试（含概念缺失惩罚总分一致性正反用例） |
+| `reports/walk_forward_v1_1_report_20250116_20260728_0964aac74c4f_20260811_131941/` | walk-forward v1.1 全区间 dry-run 产物；manifest SHA-256 `cc793116...9507`；正式独立验收已于 2026-08-11 提交 `9fd4c8f` 通过；对比结论见 `docs/WALK_FORWARD_V1_1_EVIDENCE.md` |
+| `docs/WALK_FORWARD_V1_1_EVIDENCE.md` | walk-forward v1.1 对比报告（2026-08-11）：门禁 g1–g3 未过且相对 v1 微幅变差、区分度仍 ≈ 0（竞价分唯一新正分量但无稳定方向）、高开过滤/概念惩罚归因、熔断 69.5%、市场状态与双槽分组、结论为不采纳 v1.1 特征集并给出下一迭代候选（D3 市场状态过滤 / 双槽机制复核） |
 | `scripts/run_walk_forward_dry_run.py` | walk-forward 只读构建器：绑定候选冻结件 `449f626`，输入候选 CSV + 三表只读 SQL，输出 pool_survey/rolling_windows/trades/equity/gates + audit/manifest；18 项测试通过；2026-08-09 提交 `887ed03` 全区间 dry-run 完成（eligible 6,139 / top2 614 / 可成交 114 / 母样本 5,987 / 366 交易日，数据库写入 0，manifest SHA-256 `075fdbb7...94ff`） |
 | `tests/test_walk_forward_dry_run.py` | 已通过；18 项离线测试（哈希/一字板/公司行动/止损/熔断/空仓/双槽/母样本/滚动窗口/分组/门禁/基准） |
 | `scripts/verify_walk_forward_dry_run.py` | walk-forward 独立只读验收：7 个产物逐行复算 row_hash、业务键唯一、撮合/熔断/空仓/sleeve 轮换/止损触发与保守成交价、equity 不变量、滚动窗口 16/16、分组 23/23、survey_summary 与母样本 Calmar、g1–g6 门禁、audit/manifest/候选清单哈希勾稽、数据库写入 0；12 项测试通过；预跑全部通过 |

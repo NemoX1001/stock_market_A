@@ -365,8 +365,14 @@ D6-1–D6-4），回填工具链已实现并通过 30 项离线测试（2026-08-
    `7026ebce...f0`，数据库写入 0）；walk-forward v1.1 对比报告工具已实现并通过
    35 项新增离线测试（`schemas/walk_forward_v1_1.json` + `scripts/walk_forward_v1_1.py`
    + `scripts/run_walk_forward_v1_1_dry_run.py` + `scripts/verify_walk_forward_v1_1_dry_run.py`，
-   全量离线 374 项通过）；下一步：短区间 dry-run（20250116–20250131）→ 全区间
-   dry-run → 独立验收 → 对比报告（vs v1、vs −9.593% 锚）；
+   全量离线 374 项通过）；全区间 dry-run 与独立验收已完成（2026-08-11，报告提交
+   `0964aac`，eligible 5,970 / top2 676 / 主交易 344 / 可成交 104 / 熔断跳过 239 /
+   母样本 5,868，manifest SHA-256 `cc793116...9507`；验收器容差修复提交 `9fd4c8f`，
+   独立验收 7 文件逐行哈希/撮合熔断/滚动窗口 16/分组 24/门禁 6 全部通过）；
+   对比报告 `docs/WALK_FORWARD_V1_1_EVIDENCE.md` 已产出：门禁 g1–g3 未过且相对
+   v1 微幅变差（g1 −1.89% / g2 −68.44% / g3 −7.28%），区分度仍 ≈ 0，竞价分为
+   唯一新正分量但无稳定方向；按 §10.4 不采纳 v1.1 特征集，下一迭代候选为
+   D3 市场状态过滤或双槽机制复核；
    `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`（§8 已固化演练记录）；
    暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。
