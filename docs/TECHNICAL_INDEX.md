@@ -64,6 +64,7 @@
 | `tests/test_verify_walk_forward_v1_2_dry_run.py` | 已通过；14 项验收器离线测试（合法回退 + market_state_skip 合法运行 + mskip 违规拒绝 + 既有篡改拒绝） |
 | `reports/walk_forward_v1_2_report_20250116_20260728_e1e84f7f0f98_20260811_220757/` | walk-forward v1.2 全区间 dry-run 产物；manifest SHA-256 `6fe56f1d...bc8`；正式独立验收已于 2026-08-11 提交 `e1e84f7` 通过；对比结论见 `docs/WALK_FORWARD_V1_2_EVIDENCE.md` |
 | `docs/WALK_FORWARD_V1_2_EVIDENCE.md` | walk-forward v1.2 对比报告（2026-08-11）：up 空仓移除 v1 中 70.4% 亏损来源（up 桶 50 笔 sum −1.2443），净值 0.4312→0.5518、最大回撤 −60.68%→−44.82%，g1/g2 明显收敛但 g1–g3 未过、区分度仍 ≈ 0；判定为有效执行层风控证据、不冻结真实资金配置，下一迭代转向信号侧逐特征可预测性实验 |
+| `docs/FIRST_BOARD_SCORING_V1_3_DESIGN.md` | 首板评分 v1.3 设计草案（2026-08-11）：信号侧只读诊断——24 特征（19 原始 + 4 分项分 + total_score 基准）的全区间 Spearman IC/z、三分位单调性、滚动窗口（W=60/H=20）同号占比，输入复用 v1.2 已验收 `pool_survey.csv.gz`（5,987 笔）；判定规则预登记 A/B/无证据三级；待拍板 V1.3-D1–D4（输入资产/阈值/分档/竞价特征纳入） |
 | `scripts/run_walk_forward_dry_run.py` | walk-forward 只读构建器：绑定候选冻结件 `449f626`，输入候选 CSV + 三表只读 SQL，输出 pool_survey/rolling_windows/trades/equity/gates + audit/manifest；18 项测试通过；2026-08-09 提交 `887ed03` 全区间 dry-run 完成（eligible 6,139 / top2 614 / 可成交 114 / 母样本 5,987 / 366 交易日，数据库写入 0，manifest SHA-256 `075fdbb7...94ff`） |
 | `tests/test_walk_forward_dry_run.py` | 已通过；18 项离线测试（哈希/一字板/公司行动/止损/熔断/空仓/双槽/母样本/滚动窗口/分组/门禁/基准） |
 | `scripts/verify_walk_forward_dry_run.py` | walk-forward 独立只读验收：7 个产物逐行复算 row_hash、业务键唯一、撮合/熔断/空仓/sleeve 轮换/止损触发与保守成交价、equity 不变量、滚动窗口 16/16、分组 23/23、survey_summary 与母样本 Calmar、g1–g6 门禁、audit/manifest/候选清单哈希勾稽、数据库写入 0；12 项测试通过；预跑全部通过 |
