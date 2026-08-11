@@ -386,6 +386,21 @@ D6-1–D6-4），回填工具链已实现并通过 30 项离线测试（2026-08-
    诊断——24 特征（19 原始 + 4 分项分 + total_score 基准）的全区间 IC/三分位/
    滚动窗口稳定性，输入复用 v1.2 已验收 `pool_survey.csv.gz`（5,987 笔），判定
    规则预登记 A/B/无证据三级，A 级为 0 则回策略前提审查；待拍板 V1.3-D1–D4）；
+   v1.3 全套冻结件已实现并独立验收（2026-08-11，提交 `f9358e6`，23 项新增离线
+   测试、全量 439 项通过）：契约 `schemas/feature_diagnosis_v1.json` + 计算模块 +
+   只读构建器 + 独立验收器；全区间 dry-run 完成（报告提交 `f9358e6`，features 24 /
+   **level_a 2 / level_b 6 / level_none 16** / 交易日 365，manifest SHA-256
+   `c1c4ad2e...a9dcf`，数据库写入 0）；证据报告
+   `docs/FEATURE_DIAGNOSIS_V1_EVIDENCE.md` 已产出：A 级 = `max_board_height`
+   （z −3.258 / 同号窗 0.875 / desc）与 `broad_u_concept_count`（z −2.126 /
+   同号窗 0.750 / desc），**方向均为负向**（市场过热、题材分散 → 收益更差）；
+   B 级 6 = `ll_open_times` / `limit_amount_ratio` / `broken_rate` /
+   `promotion_rate` / `score_theme` / `total_score`（基准）；`total_score` 再次
+   确认无区分度；按设计 §5，A 级 ≥ 1 → 起草 v1.4 特征重构（“过热/分散”风险过滤
+   或负向权重，只动评分维度，候选/执行不动）；v1.4 特征重构设计草案已起草
+   （`docs/FIRST_BOARD_SCORING_V1_4_DESIGN.md`，2026-08-11，待拍板 V1.4-D1–D5：
+   两段式形态 = A 级负向风险过滤 + 精简评分 + 竞价仅审计，无证据 16 特征移出评分，
+   `ll_open_times` 离散分档复核后再议，沿用 g1–g6 同门禁冻结）；
    `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`（§8 已固化演练记录）；
    暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。

@@ -476,6 +476,42 @@
   竞价两特征纳入；拍板后按 §10.4 全套冻结件实现（契约 + 计算模块 + 只读构建器 +
   独立验收器 + 约 30 项测试 + 证据报告）。
 
+### 小本金主板首板打板评分模型 v1.3 全套冻结件实现与独立验收（2026-08-11）
+
+- 新增契约 `schemas/feature_diagnosis_v1.json`（24 特征清单 + 组 + 决策时点 +
+  窗口 W=60/H=20 + 三分位 + 判定规则 A/B/无证据 + 输出列）与离线可测计算模块
+  `scripts/feature_diagnosis.py`（全区间 Spearman/Pearson IC、z、三分位分档单调性、
+  滚动窗口同号占比、A/B/无证据判定、行哈希）；新增只读构建器
+  `scripts/run_feature_diagnosis_dry_run.py`（输入绑定 v1.2 已验收
+  `pool_survey.csv.gz`，无 `--apply`、无数据库连接，输出
+  `feature_ic.csv.gz` + `feature_buckets.csv.gz` + `window_ic.csv.gz` + audit/manifest）。
+- 新增独立验收器 `scripts/verify_feature_diagnosis_dry_run.py`（从 pool_survey 独立
+  复算 IC/分档/窗口/判定/逐行哈希，不信任清单声明）；离线测试 23 项（模块 15 +
+  验收器 8）全部通过，全量回归 439 项通过（4 项 PostgreSQL 只读集成测试跳过）。
+- 验收器复算口径对齐修复（提交 `f9358e6` 前）：bool 列 CSV 字符串与 bool 帧比较
+  规范化；bool 特征 `0/1` 桶映射到 asc/desc 均值；非 bool 特征 desc 均值排除
+  missing 桶（与模块追加 missing 前的取桶顺序一致）；业务键唯一校验移到复算对比
+  之前并与复算结果交叉核对。
+- 全区间 dry-run 完成（提交 `f9358e6`）：pool 19,619 / eligible 6,139 /
+  mother_sample 5,987 / features 24 / **level_a 2 / level_b 6 / level_none 16** /
+  交易日 365 / buckets 71 / window_ic 384；运行目录
+  `reports/feature_diagnosis_v1_20250116_20260728_f9358e6f3457_20260811_225103`，
+  manifest SHA-256 `c1c4ad2e...a9dcf`，数据库写入 0（只读本地资产）。
+- 正式独立验收通过：feature_ic 24 / feature_buckets 71 / window_ic 384 逐行哈希、
+  全区间 IC 与分档、滚动窗口、判定等级、audit 勾稽全部复算一致，数据库写入 0。
+- 证据报告 `docs/FEATURE_DIAGNOSIS_V1_EVIDENCE.md` 已产出：A 级 2 =
+  `max_board_height`（z −3.258、同号窗 0.875、desc 单调一致，高板档 mean −0.97%）
+  与 `broad_u_concept_count`（z −2.126、同号窗 0.750、desc 单调一致，多题材档
+  mean −0.89%），**方向均为负向**；B 级 6 = `ll_open_times` / `limit_amount_ratio` /
+  `broken_rate` / `promotion_rate` / `score_theme` / `total_score`（基准）；
+  `total_score` 再次确认无区分度（inverted_u）；竞价两特征无证据；按设计 §5，
+  A 级 ≥ 1 → 起草 v1.4 特征重构，重构方向为“过热/分散风险过滤或负向权重”。
+- 新增 v1.4 特征重构设计草案 `docs/FIRST_BOARD_SCORING_V1_4_DESIGN.md`
+  （2026-08-11）：A 级 ≥ 1 触发；草案建议两段式形态（V1.4-D1：A 级负向风险过滤
+  + 精简评分 + 竞价仅审计）、A 级负向特征硬过滤（V1.4-D2）、无证据 16 特征移出
+  评分（V1.4-D3）、`ll_open_times` 离散分档复核后再议（V1.4-D4）、沿用 g1–g6
+  同门禁冻结（V1.4-D5）；只动评分维度，候选池/执行参数不动；待拍板。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
