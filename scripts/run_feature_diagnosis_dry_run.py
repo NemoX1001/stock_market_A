@@ -273,7 +273,7 @@ def main() -> None:
         f"/ window_ic={audit['counts']['window_ic_rows']}"
     )
     print("  数据库写入：0 行 / 无数据库连接（只读本地资产）")
-    print(f"  manifest_sha256={sha256(manifest_path)}")
+    print(f"  manifest_sha256={sha256(output_dir / 'manifest.json')}")
 
 
 if __name__ == "__main__":
