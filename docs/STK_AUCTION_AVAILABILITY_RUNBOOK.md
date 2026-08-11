@@ -301,7 +301,25 @@ psql -h localhost -U postgres -d stock_db_stk_auction_availability_test_20260810
 - 生产库未触碰；生产计划与备份待本记录提交后重新生成，并需单独授权执行生产
   dry-run 与正式发布（§6）。
 
-### 生产发布（待执行）
+### 生产发布（2026-08-11）
 
-（生产 dry-run 与正式发布完成后记录：生产计划/备份 SHA-256、dry-run 回执、
-正式回填 `run_id`、双轨独立验收结果。）
+- 演练记录固化（提交 `07d67e0`）后重新生成生产计划与备份：
+  - 计划：`reports/stk_auction_availability_plan_stock_db_fa3d940e-67a6-47c2-8d55-22832095649c.json`
+    （绑定提交 `07d67e0`；plan SHA-256 `dfcf1727...812f`）；
+  - 备份：`backups/before_stk_auction_availability_stock_db_20250116_20260806_20260811_085807/`
+    （backup SHA-256 `a051c4f1...44d7`；目标区间 2,908,410 行全 `unknown/NULL`）；
+  - 生产前置确认：total 2,908,410 / trade_dates 376 / unknown 2,908,410 /
+    documented 0 / 回填台账 0。
+- 生产 dry-run：回执
+  `reports/stk_auction_availability_stock_db_fa3d940e67a6_20260811_091123.json`，
+  状态 `rolled_back`、未提交。
+- 正式回填（单独授权）：`--apply --confirm-target stock_db --confirm-rows 2908410`，
+  回执 `reports/stk_auction_availability_stock_db_fa3d940e67a6_20260811_092804.json`，
+  `run_id` `fa3d940e-67a6-47c2-8d55-22832095649c`，status `published`、
+  `transaction_committed=true`；raw 2,908,410 / trade_dates 376 / runs 1。
+- 双轨独立验收通过：验收器 rows/keys/hash_matches 均 2,908,410、`available_at` 规则
+  `09:29:00 Asia/Shanghai`、quality `documented`、库表与备份逐行一致、数据库写入 0；
+  psql 独立验收 10 项检查全部 `t`、聚合 `all_checks_passed=t`（输出“独立只读验收
+  通过”）。
+- 生产回滚仅允许使用本正式回执并精确确认生产库与 `run_id`，属破坏性操作，须在
+  出现已确认异常时再次单独授权。

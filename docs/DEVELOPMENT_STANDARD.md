@@ -68,7 +68,7 @@
 | D3 | `limit_details` 20260703 后历史缺口 | 暂停 | 不盲目回填，等待可靠数据源 |
 | D4 | 7 只股票收盘涨停双源冲突归类 | 已归类（2026-08-06）：7 只均为 ST/*ST，根因是 `limit_list_d` 不收录 ST 涨停 | 保留双源与冲突标记；ST 单边事件是否纳入研究待显式决策 |
 | D5 | 规范化 v1 口径决策（D1–D5） | 已拍板（2026-08-06）：全部维持 v1 现状（A/A/A/A/A） | 启动 ST/科创板研究时另建隔离集合（v1.1） |
-| D6 | 历史 `raw_stk_auction` 行 `available_at` 是否按“9:26–9:29 可得”回填，从而允许 `eligible_pre_open=true` | 已拍板（2026-08-09）：A，保持 unknown，竞价仅事后诊断；2026-08-10 V1.1-D1=A 显式修订：v1.1 数据能力版本回填 `available_at`（`documented`/`09:29:00+08`），D6-1–D6-4 已拍板（2026-08-10，按建议全部 A），设计见 `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md`，执行见 `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`；隔离演练已通过（2026-08-11，`run_id` `58019d5c…`，验收 10/10 + 聚合通过，回滚恢复 `unknown/NULL`）；待生产发布 | v1 基线保持 unknown；回填发布通过前禁止把竞价字段当作盘中事实；发布后仅 v1.1 研究层可用 |
+| D6 | 历史 `raw_stk_auction` 行 `available_at` 是否按“9:26–9:29 可得”回填，从而允许 `eligible_pre_open=true` | 已拍板（2026-08-09）：A，保持 unknown，竞价仅事后诊断；2026-08-10 V1.1-D1=A 显式修订：v1.1 数据能力版本回填 `available_at`（`documented`/`09:29:00+08`），D6-1–D6-4 已拍板（2026-08-10，按建议全部 A），设计见 `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md`，执行见 `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`；隔离演练已通过（2026-08-11，`run_id` `58019d5c…`）；生产发布已完成（2026-08-11，`run_id` `fa3d940e…`，验收 10/10 + 聚合通过） | 回填发布已通过；竞价字段可按 v1.1 研究层口径用于 9:29 后决策；数值列与 v1 基线不变 |
 | D7 | v2 事件衔接：基于 `limit_event_normalized`（昨日首板/连板/炸板 × 今日竞价）构建候选池粒度 | 已拍板（2026-08-09）：A，直接用 `limit_event_normalized` v1 | 依赖 T1（`limit_event_normalized` 接入研究流程） |
 | D8 | 研究资产发布路径（版本化仓库 vs 研究库） | 已拍板（2026-08-09）：A，读冻结 CSV，不建研究库 | 与概念研究层发布决策一并收口 |
 | D9 | ST 单边事件是否纳入首板候选母集（D4 延续） | 已拍板（2026-08-09）：A，排除 | 纳入需单独授权 |

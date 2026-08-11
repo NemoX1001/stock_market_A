@@ -270,6 +270,24 @@
   授权）→ 重跑研究层 dry-run（`decision_time_scope` 翻转为 `pre_open`）→ v1.1
   特征集版本。
 
+### D6 生产发布完成（2026-08-11）
+
+- 生产 `stock_db` 正式回填完成：`run_id` `fa3d940e-67a6-47c2-8d55-22832095649c`，
+  `raw_stk_auction` 2,908,410 行（20250116–20260806，376 日）由
+  `unknown`/`NULL` 翻转为 `documented`/`09:29:00+08`，数值列与 `source_row_hash`
+  不变；计划绑定提交 `07d67e0`（plan SHA-256 `dfcf1727...812f`）、备份 SHA-256
+  `a051c4f1...44d7`、生产 dry-run 回执 `..._091123.json`（`rolled_back`）、正式回执
+  `reports/stk_auction_availability_stock_db_fa3d940e67a6_20260811_092804.json`
+  （status `published`、`transaction_committed=true`，runs 1）。
+- 双轨独立验收通过：验收器 rows/keys/hash_matches 均 2,908,410、`available_at`
+  规则 `09:29:00 Asia/Shanghai`、库表与备份逐行一致；psql 独立验收 10 项检查全部
+  `t`、聚合 `all_checks_passed=t`。
+- 至此 D6 数据能力版本完成：设计（`f4f2ae7`）→ 工具链（`117db8f`）→ 演练收口
+  （`07d67e0`）→ 生产发布（本记录）。下一步：重跑研究层 dry-run（断言放宽为
+  `documented`/`available_at NOT NULL`，`decision_time_scope` 翻转为 `pre_open`）
+  → 独立验收 → v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口
+  walk-forward 对比报告。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

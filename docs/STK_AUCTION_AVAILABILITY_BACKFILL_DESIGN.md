@@ -1,9 +1,10 @@
 # `stk_auction` 竞价 `available_at` 历史回填设计（D6 修订，v1.1 数据能力版本）
 
 > 状态：设计定稿（D6-1–D6-4 于 2026-08-10 按建议全部 A 拍板；2026-08-11 隔离
-> 测试库演练第 3 轮收口通过）。工具链已实现并通过 30 项离线测试（2026-08-10，
-> 全量 313 项通过）。执行手册：`docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`
-> （§8 已固化演练记录）。拍板依据：V1.1-D1=A（2026-08-10，无异议）。
+> 测试库演练第 3 轮收口通过、生产发布完成，`run_id` `fa3d940e-…`，双轨验收通过）。
+> 工具链已实现并通过 30 项离线测试（2026-08-10，全量 313 项通过）。执行手册：
+> `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`（§8 已固化演练与生产记录）。
+> 拍板依据：V1.1-D1=A（2026-08-10，无异议）。
 > 上级契约：`docs/STK_AUCTION_BACKFILL_DESIGN.md`、`docs/STK_AUCTION_RESEARCH_V1.md`、
 > `docs/WALK_FORWARD_V1_EVIDENCE.md`、`docs/FIRST_BOARD_SCORING_V1_DESIGN.md` §10。
 > 本文是对 D6（2026-08-09 拍板“保持 unknown，竞价仅事后诊断”）的显式修订：仅解锁
@@ -158,8 +159,9 @@
 2. ✅ 隔离测试库演练已收口（2026-08-10/11，第 3 轮，`run_id`
    `58019d5c-5701-4a07-aed5-e27a34e4da33`，验收 10/10 + 聚合通过，回滚后恢复
    `unknown/NULL`；执行记录见 `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md` §8）；
-   下一步：生产 dry-run → 正式发布（三重确认，需单独授权）→ 独立验收（psql +
-   验收器双轨）；
-3. 重跑研究层 dry-run（新冻结提交）→ 独立验收 → 输出 `pre_open` 竞价资产；
-4. 开 v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口 walk-forward
+3. ✅ 生产 dry-run 与正式发布已完成（2026-08-11，`run_id`
+   `fa3d940e-67a6-47c2-8d55-22832095649c`，独立验收 psql 10/10 + 聚合通过、验收器
+   逐行一致）；生产回滚仅按正式回执单独授权；
+4. 重跑研究层 dry-run（新冻结提交）→ 独立验收 → 输出 `pre_open` 竞价资产；
+5. 开 v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口 walk-forward
    对比报告（vs v1、vs −9.593% 锚点）→ 通过后再冻结前向模拟配置。
