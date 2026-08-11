@@ -365,8 +365,39 @@
 - 新增 `tests/test_first_board_scoring_v1_1_dry_run.py`（18 项）与
   `tests/test_verify_first_board_scoring_v1_1_dry_run.py`（8 项）离线测试全部通过；
   全量离线 339 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
-- 下一步：干净提交 → 短区间 dry-run（20250116–20250131）→ 全区间 dry-run →
-  独立验收 → walk-forward v1.1 对比报告（vs v1、vs −9.593% 锚）。
+- 全区间 dry-run 完成（2026-08-11，干净提交 `1be47a1`）：19,619 事件 /
+  eligible 5,970 / top2 676 / `concept_missing_penalized` 5,122 / 369 交易日，
+  数据库写入 0、`transaction_read_only=on`；运行目录
+  `reports/first_board_scoring_v1_1_dry_run_20250116_20260728_1be47a1adf37_20260811_123747`，
+  manifest SHA-256 `7026ebce...f0`。
+- 与 v1 基线（提交 `449f626`：eligible 6,139 / top2 614）对比：eligible 减少 169
+  （`one_word_open_gap_risk` 高开硬过滤）、top2 增加 62（竞价分进入总分后排序变化）、
+  概念缺失惩罚 5,122 笔（与 v1 全池概念缺失数一致）。
+- 独立验收通过（2026-08-11，`scripts/verify_first_board_scoring_v1_1_dry_run.py`）：
+  冻结提交 `1be47a1`、CSV 逐行哈希/决策时点 `pre_open`/评分与排名/audit 勾稽全部
+  通过、数据库写入 0。下一步：walk-forward v1.1 对比报告（vs v1、vs −9.593% 锚）。
+
+### walk-forward v1.1 对比报告工具实现（2026-08-11）
+
+- 新增 `schemas/walk_forward_v1_1.json`：v1.1 walk-forward 冻结契约（frozen_binding
+  指向 v1.1 候选构建器产物：提交 `1be47a1` + manifest SHA-256 `7026ebce...f0`；
+  pool_survey 新增 `score_auction` 与 `concept_missing_penalty_applied` 列；
+  rolling_windows 新增 `mean_score_auction` 与 `corr_auction`）。v1 契约
+  `walk_forward_v1.json` 原样保留。
+- 新增 `scripts/walk_forward_v1_1.py` 计算模块：复用 v1（`walk_forward.py`）撮合/
+  熔断/门禁/基准函数，仅重写 `rolling_windows`（区分度扩为五分量，含竞价分）；
+  v1 模块未修改。
+- 新增 `scripts/run_walk_forward_v1_1_dry_run.py` 只读构建器：候选输入绑定 v1.1
+  产物，输出 `walk_forward_v1_1_report_<区间>_<提交>_<时间戳>/`，audit/manifest
+  模式 `walk_forward_v1_1_report`；总分按 5×0.20 加权并扣概念缺失惩罚后复算。
+- 新增 `scripts/verify_walk_forward_v1_1_dry_run.py` 独立验收器：pool_survey
+  `total_score` 按 5 权重 + 惩罚逐行复算、滚动窗口 `corr_auction`/`mean_score_auction`
+  复算、其余撮合/熔断/门禁与 v1 验收器同口径。
+- 新增 `tests/test_walk_forward_v1_1_dry_run.py`（21 项）与
+  `tests/test_verify_walk_forward_v1_1_dry_run.py`（14 项，含概念缺失惩罚总分
+  一致性正反用例）离线测试全部通过；全量离线 374 项通过（4 项 PostgreSQL 只读
+  集成测试按设计跳过）。下一步：短区间 dry-run（20250116–20250131）→ 全区间
+  dry-run → 独立验收 → 对比报告（vs v1、vs −9.593% 锚）。
 
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 

@@ -111,7 +111,7 @@ D6-1–D6-4），回填工具链已实现并通过 30 项离线测试（2026-08-
 - `limit_event_normalized` v1 独立落盘验收：通过（2026-08-07，提交 `991c941`，绑定
   冻结提交 `1c582f6`）：248,422 规范化行 / 91,863 冲突 / 2,078 交易日，manifest
   SHA-256 `f960288d...dce19`，数据库写入 0、策略写入 0
-- 自动化测试：313 项离线测试通过（其中 `kpl_concept_cons` 回补工具 17 项、独立验收器 7 项、`stk_auction` 回补工具 18 项、独立验收器 9 项、`stk_auction` 发布链路 9 项、`kpl_concept_cons` 研究层 23 项、研究层独立验收器 9 项、`stk_auction` 研究层 17 项、竞价研究层独立验收器 10 项、首板评分 15 项、首板验收器 8 项、walk-forward 工具 18 项、walk-forward 验收器 12 项、D6 回填工具 30 项）；另有 4 项
+- 自动化测试：374 项离线测试通过（其中 `kpl_concept_cons` 回补工具 17 项、独立验收器 7 项、`stk_auction` 回补工具 18 项、独立验收器 9 项、`stk_auction` 发布链路 9 项、`kpl_concept_cons` 研究层 23 项、研究层独立验收器 9 项、`stk_auction` 研究层 17 项、竞价研究层独立验收器 10 项、首板评分 15 项、首板验收器 8 项、walk-forward 工具 18 项、walk-forward 验收器 12 项、walk-forward v1.1 工具 21 项、walk-forward v1.1 验收器 14 项、D6 回填工具 30 项
   PostgreSQL 只读集成测试按设计跳过，既有
   PostgreSQL 集成测试曾单独全部通过
 - Excel 验收：13 个工作表均可渲染，公式错误扫描为 0
@@ -359,8 +359,14 @@ D6-1–D6-4），回填工具链已实现并通过 30 项离线测试（2026-08-
    v1.1 特征集版本工具已实现（2026-08-11）：V1.1-D6–D8 已拍板（高开硬过滤
    `max_d1_gap_pct=8.0`、竞价四子分断点、`concept_missing_penalty=0.10`），新契约
    `schemas/first_board_scoring_v1_1.json` + 计算模块 + 构建器 + 独立验收器 +
-   26 项新增离线测试全部通过（全量 339 项通过）；下一步：干净提交 → 短区间 →
-   全区间 dry-run → 独立验收 → walk-forward v1.1 对比报告；
+   26 项新增离线测试全部通过（全量 339 项通过）；全区间 dry-run 与独立验收已于
+   2026-08-11 完成（干净提交 `1be47a1`，19,619 事件 / eligible 5,970 / top2 676 /
+   `concept_missing_penalized` 5,122 / 369 交易日，manifest SHA-256
+   `7026ebce...f0`，数据库写入 0）；walk-forward v1.1 对比报告工具已实现并通过
+   35 项新增离线测试（`schemas/walk_forward_v1_1.json` + `scripts/walk_forward_v1_1.py`
+   + `scripts/run_walk_forward_v1_1_dry_run.py` + `scripts/verify_walk_forward_v1_1_dry_run.py`，
+   全量离线 374 项通过）；下一步：短区间 dry-run（20250116–20250131）→ 全区间
+   dry-run → 独立验收 → 对比报告（vs v1、vs −9.593% 锚）；
    `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`（§8 已固化演练记录）；
    暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。
