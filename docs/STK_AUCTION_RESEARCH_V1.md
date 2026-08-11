@@ -1,6 +1,7 @@
 # `stk_auction` 竞价研究层 v1 设计契约
 
-> 状态：设计草案（2026-08-08），工具与 dry-run 待实现。输入依赖已发布的生产原始表
+> 状态：v1 已实现并验收（2026-08-09），D6 已拍板并完成生产回填（2026-08-11）。
+> 输入依赖已发布的生产原始表
 > `raw_stk_auction`（20250116–20260806，376 日 / 2,908,410 行，空日 0）；只读、不写
 > 生产库、不接入 `run_daily.py`。
 
@@ -21,8 +22,9 @@
   不含名称/标记列，由 v2 事件衔接层承担）；
 - 不做事件衔接（昨日首板/炸板今日竞价表现等候选池字段），依赖 T1
   「`limit_event_normalized` 接入研究流程」决策后进入 v2；
-- 不把历史竞价数据默认为当时真实可得：历史回填行 `availability_quality='unknown'`，
-  输出默认 `post_close_only`，升级需显式授权（见 §7）。
+- 历史竞价数据默认视为当时真实可得：D6 已拍板并回填
+  `availability_quality='documented'`、`available_at=09:29:00+08`，输出默认
+  `pre_open`（见 §7）。
 
 ## 2. 输入与口径
 
@@ -81,18 +83,17 @@ v1 不输出主观阈值/分桶（如“强/弱竞价”“高开超 3%”），
 
 ## 4. 决策时点与未来信息隔离
 
-- 输入表 `raw_stk_auction` 当前发布行全部为 `availability_quality='unknown'`、
-  `available_at=NULL`（历史回填事实）；工具按表断言质量画像
-  （`history_quality='documented_history'` 且 `availability_quality='unknown'`、
-  `available_at IS NULL`），任何不符直接拒绝。
-- 因此所有输出行默认 `decision_time_scope='post_close_only'`、
-  `eligible_pre_open=false`、`eligible_intraday=false`、
-  `pit_safe_historical_claim=false`——与 `kpl_concept_cons` 研究层 v1 完全一致。
-- `gap_pct`、`auction_amount`、`volume_ratio` 等在理论上是 9:25 之后可得的信息，但
-  历史回填行的“当时真实可得”未被实证，v1 禁止当作盘前/盘中事实用于回测选股；
-  前向观测（`observed_forward`）建立或经授权补充 `available_at` 前不得升级。
-- 竞价成交模拟纪律（沿用回补设计 §7）：用于盘中决策时必须从 9:30 连续竞价开始模拟
-  成交，不能宣称以同一次 9:25 集合竞价价格成交。
+- 输入表 `raw_stk_auction` 当前发布行全部为 `availability_quality='documented'`、
+  `available_at=09:29:00 Asia/Shanghai`（D6 回填）；工具按表断言质量画像
+  （`history_quality='documented_history'` 且 `availability_quality='documented'`、
+  `available_at IS NOT NULL`），任何不符直接拒绝。
+- 因此所有输出行默认 `decision_time_scope='pre_open'`、
+  `eligible_pre_open=true`、`eligible_intraday=false`、
+  `pit_safe_historical_claim=true`——与 v1 基线（`post_close_only`）相比，
+  D6 拍板后允许把 9:25 竞价事实用于盘前决策。
+- `gap_pct`、`auction_amount`、`volume_ratio` 等在 9:25–9:29 即真实可得
+  （D6 已按“9:26–9:29 可得”回填），可用于盘前选股；盘中成交仍须从 9:30
+  连续竞价开始模拟，不能宣称以同一次 9:25 集合竞价价格成交。
 
 ## 5. 审计指标（dry-run 附带输出）
 
@@ -134,13 +135,13 @@ schema_version=1）。
 
 | 编号 | 决策点 | 现状 | 阻断/影响 |
 |---|---|---|---|
-| D6 | 历史 `raw_stk_auction` 行的 `available_at` 是否按“9:26–9:29 可得”回填，从而允许 `eligible_pre_open=true` | 未拍板，v1 默认 `post_close_only` | 需单独授权修改已发布原始层质量语义；D6 通过前禁止把竞价字段当作盘中事实 |
+| D6 | 历史 `raw_stk_auction` 行的 `available_at` 是否按“9:26–9:29 可得”回填，从而允许 `eligible_pre_open=true` | **已拍板（方案 A）**：按 9:26–9:29 可得回填，生产已发布（run_id `fa3d940e…`） | 全表翻转为 `documented`/`09:29:00+08`，研究层默认 `pre_open`；盘中成交模拟仍从 9:30 开始 |
 | D7 | v2 事件衔接：基于 `limit_event_normalized`（昨日首板/连板/炸板 × 今日竞价）构建候选池粒度 | 未拍板 | 依赖 T1（`limit_event_normalized` 接入研究流程） |
 | D8 | 竞价研究资产发布路径（版本化仓库 vs 研究库） | 未拍板，沿用“版本化仓库 + 冻结验收” | 与概念研究层发布决策一并收口 |
 
-持续采集上线后，当日新采行按 `available_at` 实际可得时点标记，可在不改变历史口径的
-前提下对当日及以后行启用 `eligible_pre_open`；届时工具断言应放宽为“历史行 unknown +
-当日行已标记”并分别输出。
+持续采集上线后，当日新采行按 `available_at` 实际可得时点标记，与 D6 回填的历史行
+口径一致（均为 `documented`），工具断言保持“全表 documented + `available_at`
+非空”；如未来出现按真实可得时点细分的行（如盘中分批可得），再细化断言并分别输出。
 
 ## 8. 验收与发布门禁
 

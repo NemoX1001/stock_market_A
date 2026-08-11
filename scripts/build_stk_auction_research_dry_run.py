@@ -56,11 +56,12 @@ def git_state() -> tuple[str, bool]:
 
 
 def assert_availability(conn: Any, database_name: str) -> dict[str, int]:
-    """历史回填必须全部为 unknown 质量；任何非 unknown 行直接拒绝。"""
+    """D6 已拍板：全表必须为 documented 质量；任何非 documented 行直接拒绝。"""
     bad = {}
     bad["raw_stk_auction"] = int(conn.execute(text(
         "SELECT count(*) FROM raw_stk_auction "
-        "WHERE availability_quality <> 'unknown' OR available_at IS NOT NULL "
+        "WHERE availability_quality <> 'documented' "
+        "OR available_at IS NULL "
         "OR history_quality <> 'documented_history'"
     )).scalar_one())
     return bad
@@ -128,7 +129,7 @@ def main() -> None:
         availability = assert_availability(conn, database_name)
         if any(availability.values()):
             raise RuntimeError(
-                "输入表存在非 unknown 质量或非 documented_history 行，拒绝生成"
+                "输入表存在非 documented 质量或非 documented_history 行，拒绝生成"
             )
         source_counts["raw_stk_auction"] = int(conn.execute(text(
             "SELECT count(*) FROM raw_stk_auction "
@@ -228,7 +229,7 @@ def main() -> None:
     )
     audit = {
         "availability_assert": {
-            "required": "availability_quality=unknown AND available_at IS NULL "
+            "required": "availability_quality=documented AND available_at IS NOT NULL "
                         "AND history_quality=documented_history",
             "violations": availability,
         },
@@ -272,11 +273,11 @@ def main() -> None:
         "script_sha256": sha256(SCRIPT_PATH),
         "source_counts": source_counts,
         "decision_time_policy": {
-            "decision_time_scope": "post_close_only",
-            "eligible_pre_open": False,
+            "decision_time_scope": "pre_open",
+            "eligible_pre_open": True,
             "eligible_intraday": False,
             "eligible_post_close": True,
-            "pit_safe_historical_claim": False,
+            "pit_safe_historical_claim": True,
         },
         "files": files,
         "manifest_sha256": "",

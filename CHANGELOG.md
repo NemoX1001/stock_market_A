@@ -288,6 +288,31 @@
   → 独立验收 → v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口
   walk-forward 对比报告。
 
+### stk_auction 竞价研究层 v1 翻转为 pre_open（D6 发布后重跑前置）
+
+- 按 D6 拍板（方案 A：历史行按 9:26–9:29 可得回填 `available_at`）翻转竞价研究层
+  v1 决策时点口径：`schemas/stk_auction_research_v1.json` 的
+  `decision_time_policy` 改为 `historical_default="pre_open"`、
+  `eligible_pre_open=true`、`pit_safe_historical_claim=true`、
+  `observed_forward_required_for_pit_claim=false`；
+  `scripts/stk_auction_research.py` 的 `DECISION_VALUES` 与模块说明同步
+  （`decision_time_scope="pre_open"`）。
+- `scripts/build_stk_auction_research_dry_run.py` 输入质量断言由“全表
+  `unknown`/`NULL`”放宽为“全表 `availability_quality='documented'` 且
+  `available_at IS NOT NULL` 且 `history_quality='documented_history'`”，
+  manifest 中硬编码决策时点同步为 `pre_open`；独立验收器
+  `scripts/verify_stk_auction_research_dry_run.py` 从模块导入
+  `DECISION_VALUES`，无需改动。
+- 测试期望同步：`tests/test_stk_auction_research_dry_run.py` 契约决策点断言、
+  `test_decision_fields_pre_open`（原 `post_close_only`）与市场摘要决策字段改为
+  `pre_open`/`true`；`docs/STK_AUCTION_RESEARCH_V1.md` §1/§4/§7 改为
+  `documented` 口径并登记 D6 已拍板。
+- 边界未动：首板评分 v1 契约（`first_board_scoring_v1.json`、
+  `limit_event_normalized_v1.json`）保持 `auction_scope=post_close_only`，
+  竞价字段由 v1.1 特征集版本消费；`kpl_concept_cons` 研究层不在本次范围。
+- 下一步：干净提交后重跑全区间 dry-run（预期 376 日 /
+  2,908,410 行 / 376 行，仅决策时点字段翻转）→ 独立验收 → v1.1 特征集版本。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

@@ -77,9 +77,10 @@ class ContractTests(unittest.TestCase):
         contract = load_contract_checked()
         self.assertEqual(contract["sources"], ["raw_stk_auction"])
         self.assertEqual(contract["decision_time_policy"]["historical_default"],
-                         "post_close_only")
-        self.assertFalse(contract["decision_time_policy"]["eligible_pre_open"])
-        self.assertTrue(
+                         "pre_open")
+        self.assertTrue(contract["decision_time_policy"]["eligible_pre_open"])
+        self.assertTrue(contract["decision_time_policy"]["pit_safe_historical_claim"])
+        self.assertFalse(
             contract["decision_time_policy"]["observed_forward_required_for_pit_claim"]
         )
 
@@ -143,13 +144,13 @@ class AuctionStockDayTests(unittest.TestCase):
         keys = self.frame[["trade_date", "ts_code"]].drop_duplicates()
         self.assertEqual(len(keys), len(self.frame))
 
-    def test_decision_fields_post_close_only(self):
+    def test_decision_fields_pre_open(self):
         row = self.csv.iloc[0].to_dict()
-        self.assertEqual(row["decision_time_scope"], "post_close_only")
-        self.assertEqual(row["eligible_pre_open"], "false")
+        self.assertEqual(row["decision_time_scope"], "pre_open")
+        self.assertEqual(row["eligible_pre_open"], "true")
         self.assertEqual(row["eligible_intraday"], "false")
         self.assertEqual(row["eligible_post_close"], "true")
-        self.assertEqual(row["pit_safe_historical_claim"], "false")
+        self.assertEqual(row["pit_safe_historical_claim"], "true")
 
     def test_row_hash_last_column_and_format(self):
         self.assertEqual(self.frame.columns[-1], "row_hash")
@@ -184,8 +185,8 @@ class AuctionMarketDayTests(unittest.TestCase):
 
     def test_decision_fields(self):
         row = self.csv.iloc[0].to_dict()
-        self.assertEqual(row["decision_time_scope"], "post_close_only")
-        self.assertEqual(row["eligible_pre_open"], "false")
+        self.assertEqual(row["decision_time_scope"], "pre_open")
+        self.assertEqual(row["eligible_pre_open"], "true")
 
     def test_empty_input(self):
         empty = auction_market_day(pd.DataFrame(), self.contract)

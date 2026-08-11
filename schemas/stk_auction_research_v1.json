@@ -4,11 +4,12 @@
   "sources": ["raw_stk_auction"],
   "date_range": ["20250116", "20260806"],
   "decision_time_policy": {
-    "historical_default": "post_close_only",
-    "eligible_pre_open": false,
+    "historical_default": "pre_open",
+    "eligible_pre_open": true,
     "eligible_intraday": false,
-    "pit_safe_historical_claim": false,
-    "observed_forward_required_for_pit_claim": true
+    "eligible_post_close": true,
+    "pit_safe_historical_claim": true,
+    "observed_forward_required_for_pit_claim": false
   },
   "outputs": {
     "auction_stock_day": {

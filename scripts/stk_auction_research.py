@@ -2,7 +2,8 @@
 
 设计依据：docs/STK_AUCTION_RESEARCH_V1.md。输入为 raw_stk_auction 原始竞价值；
 输出两个本地研究资产：auction_stock_day（个股竞价指标）与 auction_market_day
-（全市场竞价概况）。所有历史回填行输出决策时点默认 post_close_only。
+（全市场竞价概况）。D6 已拍板：历史回填行按 9:26–9:29 可得回填 available_at，
+所有历史行输出决策时点默认 pre_open。
 """
 
 from __future__ import annotations
@@ -31,11 +32,11 @@ DECISION_FIELDS = (
     "eligible_post_close", "pit_safe_historical_claim",
 )
 DECISION_VALUES = {
-    "decision_time_scope": "post_close_only",
-    "eligible_pre_open": False,
+    "decision_time_scope": "pre_open",
+    "eligible_pre_open": True,
     "eligible_intraday": False,
     "eligible_post_close": True,
-    "pit_safe_historical_claim": False,
+    "pit_safe_historical_claim": True,
 }
 
 GAP_SIGN_POSITIVE = "positive"
