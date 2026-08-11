@@ -342,6 +342,32 @@
   §10.4 全套冻结件实现（新契约 `first_board_scoring_v1_1.json` + 计算模块 +
   构建器 + 独立验收器，walk-forward 复用 `--candidates-dir`）。
 
+### 小本金主板首板打板评分模型 v1.1 特征集版本工具实现（2026-08-11）
+
+- V1.1-D6–D8 已拍板（2026-08-11，按草案建议全部 A）：D6=高开硬过滤
+  `non_one_word_open_gap=true`、`max_d1_gap_pct=8.0`（可观测时排除，exclude reason
+  `one_word_open_gap_risk`）；D7=竞价分四子分断点（`auction_gap_pct`/
+  `auction_amount_rank`/`auction_volume_ratio`/`auction_gap_positive_ratio`）；
+  D8=`concept_missing_penalty=0.10`。已写入设计文档与契约。
+- 新增 `schemas/first_board_scoring_v1_1.json`：v1.1 冻结契约（等权 5×0.20、
+  `auction_scope=pre_open`、`min_total_score=0.5`、候选池高开硬过滤、竞价断点、
+  概念缺失惩罚；输出新增 `concept_missing_penalty_applied` 列）。v1 契约原样保留。
+- 新增 `scripts/first_board_scoring_v1_1.py` 计算模块：复用 v1 共享函数
+  （哈希/断点/候选池/市场指标/排名），重写 `candidate_pool_eligible`（+高开过滤）、
+  `score_components`（+竞价分、返回概念缺失标记）、`total_score`（−惩罚）。
+- 新增 `scripts/build_first_board_scoring_v1_1_dry_run.py` 只读构建器：竞价研究层
+  输入切换为 pre_open 产物（提交 `0711cb4`）；输出
+  `first_board_scoring_v1_1_dry_run_<区间>_<提交>_<时间戳>/`，audit 新增
+  `concept_missing_penalized` 计数。
+- 新增 `scripts/verify_first_board_scoring_v1_1_dry_run.py` 独立验收器：决策时点
+  断言 `pre_open`、竞价分 0–1 复算、概念缺失惩罚逐行复算、`one_word_open_gap_risk`
+  原因计数、audit 惩罚计数勾稽。
+- 新增 `tests/test_first_board_scoring_v1_1_dry_run.py`（18 项）与
+  `tests/test_verify_first_board_scoring_v1_1_dry_run.py`（8 项）离线测试全部通过；
+  全量离线 339 项通过（4 项 PostgreSQL 只读集成测试按设计跳过）。
+- 下一步：干净提交 → 短区间 dry-run（20250116–20250131）→ 全区间 dry-run →
+  独立验收 → walk-forward v1.1 对比报告（vs v1、vs −9.593% 锚）。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

@@ -38,6 +38,12 @@
 | `tests/test_first_board_scoring_dry_run.py` | 已通过；15 项离线测试（契约、候选池、市场情绪、评分断点、排名截断、哈希） |
 | `scripts/verify_first_board_scoring_dry_run.py` | 只读独立验收；逐行复算行哈希（复刻 `hash_series` 内存格式化：`%.10g`/bool→`1/0`/`max_is_top3_u_member` 原文/排除行 `rank_in_day`→`<NA>`）、业务键唯一、排除原因一致性、评分分量/总分重算、missing↔空特征映射、单日 top2≤2、决策时点、audit/manifest/输入三 manifest 哈希勾稽、数据库写入 0（8 项测试通过） |
 | `tests/test_verify_first_board_scoring_dry_run.py` | 已通过；8 项验收器离线测试（合法通过 + 7 类篡改/违规拒绝） |
+| `schemas/first_board_scoring_v1_1.json` | 首板评分 v1.1 冻结契约：等权 5×0.20、`auction_scope=pre_open`、候选池高开硬过滤（`max_d1_gap_pct=8.0`）、竞价四子分断点、`concept_missing_penalty=0.10`；输出新增 `concept_missing_penalty_applied` |
+| `scripts/first_board_scoring_v1_1.py` | 首板评分 v1.1 离线可测计算模块：复用 v1 共享函数，新增竞价分/概念缺失惩罚/高开硬过滤（v1 模块未修改） |
+| `scripts/build_first_board_scoring_v1_1_dry_run.py` | 首板评分 v1.1 只读 dry-run 构建器：竞价层输入为 pre_open 产物（提交 `0711cb4`），audit 新增 `concept_missing_penalized`；全区间 dry-run 待执行 |
+| `scripts/verify_first_board_scoring_v1_1_dry_run.py` | 首板评分 v1.1 独立只读验收：决策时点 `pre_open`、竞价分 0–1 与惩罚逐行复算、`one_word_open_gap_risk` 计数、audit 惩罚计数勾稽（8 项测试通过） |
+| `tests/test_first_board_scoring_v1_1_dry_run.py` | 已通过；18 项离线测试（契约、高开过滤、竞价分断点、概念缺失惩罚、排名、哈希） |
+| `tests/test_verify_first_board_scoring_v1_1_dry_run.py` | 已通过；8 项验收器离线测试（合法通过 + 篡改/违规拒绝） |
 | `docs/WALK_FORWARD_V1_REPORT_DESIGN.md` | 首板评分 v1 walk-forward 报告设计草案（2026-08-09）：母样本/候选漏斗走查、时间顺序滚动窗口（W=60/H=20、权重冻结仅报告）、D+1 回放契约（买入近似/止损/熔断/空仓/一字板）、三层基准、输出清单与独立验收约定；WF1–WF5 按 v1 建议值执行 |
 | `schemas/walk_forward_v1.json` | walk-forward v1 冻结参数契约：滚动窗口、执行参数（双槽/成本 20bp/止损 3%/滑点 0.5%/熔断）、基准与门禁阈值、输出列 |
 | `scripts/walk_forward.py` | walk-forward 离线可测计算模块：D+1 回放（止损/熔断/空仓/一字板/双槽权益）、母样本收益、滚动窗口、分组绩效、门禁判定、指数基准与 Calmar |
@@ -47,7 +53,7 @@
 | `tests/test_verify_walk_forward_dry_run.py` | 已通过；12 项验收器离线测试（合法通过 + 文件哈希/逐行哈希/重复业务键/交易与净值不变量/分组/门禁/audit 计数/清单声明/候选输入篡改拒绝） |
 | `reports/walk_forward_v1_report_20250116_20260728_887ed03a3a8b_20260809_233516/` | walk-forward v1 全区间 dry-run 产物；manifest SHA-256 `075fdbb7...94ff`；正式独立验收已于 2026-08-10 提交 `efe0171` 通过；门禁预判 g1–g3 未过、g4–g6 通过 |
 | `docs/WALK_FORWARD_V1_EVIDENCE.md` | walk-forward v1 门禁预判与 v1.1 触发证据（2026-08-10）：§10.2(5) 特征审查证据（总评分方向翻转、滚动窗口区分度近零、熔断跳过 205/322、市场状态与双槽分组、概念缺失、D6 诊断）、结论与待拍板 V1.1-D1–D5 |
-| `docs/FIRST_BOARD_SCORING_V1_1_DESIGN.md` | 小本金主板首板打板评分模型 v1.1 特征集版本设计草案（2026-08-11）：激活竞价分（D+1 盘前 9:29 选股）+ 概念缺失惩罚（V1.1-D2），5 分项等权 0.20，高开过滤形态/竞价断点/惩罚常量待拍板 V1.1-D6–D8（工具待实现） |
+| `docs/FIRST_BOARD_SCORING_V1_1_DESIGN.md` | 首板评分 v1.1 特征集版本设计（2026-08-11）：激活竞价分（D+1 盘前 9:29 选股）+ 概念缺失惩罚；V1.1-D6–D8 已拍板（高开硬过滤 `max_d1_gap_pct=8.0`、竞价四子分断点、`concept_missing_penalty=0.10`），工具已实现（26 项测试通过，dry-run 待执行） |
 | `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md` | D6 竞价 `available_at` 历史回填设计（2026-08-10，v1.1 数据能力版本，D6 显式修订）：`raw_stk_auction` 2,908,410 行回填 `documented`/`09:29:00+08`、发布链路（计划/备份/发布/回滚/独立验收）、研究层断言放宽与 `decision_time_policy` 更新；D6-1–D6-4 已拍板（2026-08-10，按建议全部 A） |
 | `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md` | D6 回填隔离测试库演练与发布执行手册（2026-08-10）：建库/008 迁移/生产快照灌入/测试库计划与备份/dry-run/正式回填/双轨验收/回滚与恢复确认；隔离演练已收口（2026-08-11，`run_id` `58019d5c…`，§8 已固化）；生产发布已完成（2026-08-11，`run_id` `fa3d940e…`，验收 10/10 + 聚合通过） |
 | `scripts/stk_auction_availability.py` | D6 回填共享模块：状态断言（发布前全表 `unknown/NULL`、发布后全表 `documented`/`09:29`）、计划/备份校验、`available_at` 规则 `(to_date+09:29:00) AT TIME ZONE Asia/Shanghai`、流式备份 CSV 渲染 |
