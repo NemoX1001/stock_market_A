@@ -310,8 +310,19 @@
 - 边界未动：首板评分 v1 契约（`first_board_scoring_v1.json`、
   `limit_event_normalized_v1.json`）保持 `auction_scope=post_close_only`，
   竞价字段由 v1.1 特征集版本消费；`kpl_concept_cons` 研究层不在本次范围。
-- 下一步：干净提交后重跑全区间 dry-run（预期 376 日 /
-  2,908,410 行 / 376 行，仅决策时点字段翻转）→ 独立验收 → v1.1 特征集版本。
+- 修复验收器测试夹具的硬编码（`tests/test_verify_stk_auction_research_dry_run.py`：
+  manifest `decision_time_policy` 与 audit `required` 同步为 `documented`/`pre_open`，
+  提交 `0711cb4`）；全量相关离线测试 27 项通过。
+- 全区间 dry-run 重跑完成（2026-08-11，干净提交 `0711cb4`）：
+  `auction_stock_day` 2,908,410 行 / `auction_market_day` 376 行 / 376 日，
+  与 v1 基线行数一致，仅决策时点字段翻转为 `pre_open`/`true`；数据库写入 0、
+  `transaction_read_only=on`；运行目录
+  `reports/stk_auction_research_dry_run_20250116_20260806_0711cb4530b7_20260811_115551`，
+  manifest SHA-256 `8c47f8b5...f1920c4`。
+- 独立验收通过（2026-08-11，`scripts/verify_stk_auction_research_dry_run.py`）：
+  冻结提交 `0711cb4`、CSV 逐行哈希全部通过、决策时点全部通过、业务键全局唯一、
+  数据库写入 0。下一步：v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→
+  交集窗口 walk-forward 对比报告。
 
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
