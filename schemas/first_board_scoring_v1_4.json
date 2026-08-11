@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "mode": "first_board_scoring_v1_4_report",
+  "title": "小本金主板首板打板评分模型 v1.4（风险过滤 + 中性截断）",
+  "version": "1.4",
+  "decision_time_policy": {
+    "historical_default": "post_close",
+    "eligible_pre_open": false,
+    "eligible_intraday": false,
+    "auction_scope": "audit_only",
+    "note": "v1.4 过滤与截断全部在 D 收盘后完成；竞价特征仅保留审计，不作评分"
+  },
+  "filters": [
+    {
+      "id": "overheat",
+      "feature": "max_board_height",
+      "rule": "day_max_board_height_ge",
+      "threshold": 7,
+      "scope": "day",
+      "reason": "filter_overheat_max_board_height_ge_7",
+      "evidence": "v1.3 A 级负向：t3 档（最高板 7-12）mean -0.97% / 胜率 40.95%；阈值 = 预登记三分位 t3 边界，非调参"
+    },
+    {
+      "id": "dispersion",
+      "feature": "broad_u_concept_count",
+      "rule": "stock_broad_u_concept_count_ge",
+      "threshold": 3,
+      "scope": "stock",
+      "missing_policy": "keep",
+      "reason": "filter_dispersion_broad_u_concept_count_ge_3",
+      "evidence": "v1.3 A 级负向：t3 档（宽泛题材 3-14）mean -0.89%；阈值 = 预登记三分位 t3 边界，非调参；缺失 910 笔不填充、不进过滤（单独审计）"
+    }
+  ],
+  "selection": {
+    "mode": "neutral_tiebreak",
+    "is_signal": false,
+    "note": "v1.3 未发现任何正向排名证据（A 级 2 个均为负向、B 级不并入评分、无证据 16 个移出），故 v1.4 不产出正向选股分数；每日从过滤后合格池按确定性中性规则截断 ≤2 只，该排序不是信号",
+    "sort": [
+      {"column": "amount_yi", "ascending": false},
+      {"column": "ts_code", "ascending": true}
+    ],
+    "max_candidates_per_day": 2
+  },
+  "bool_columns": [
+    "event_conflict",
+    "source_gap",
+    "excluded",
+    "is_top2",
+    "max_is_top3_u_member",
+    "filter_overheat",
+    "filter_dispersion"
+  ],
+  "outputs": {
+    "candidates.csv.gz": {
+      "output_columns": [
+        "trade_date", "ts_code", "name", "primary_source", "event_conflict",
+        "source_gap", "ll_first_time", "ll_open_times", "ll_amount",
+        "ll_limit_amount", "ll_float_mv", "ll_total_mv", "ll_turnover_ratio",
+        "ll_fd_amount", "limit_amount_ratio", "prev_first_board_count",
+        "broken_count", "broken_rate", "max_board_height", "promotion_rate",
+        "sh_index_pct", "market_amount_yi", "market_amount_ratio_5d",
+        "amount_yi", "vol_ratio", "circ_mv_yi", "turnover_rate",
+        "open_position", "amplitude", "prev5_pct_chg", "top_list_event_count",
+        "concept_count", "u_concept_count", "broad_u_concept_count",
+        "max_hot_num", "mean_hot_num", "max_u_member_count",
+        "mean_u_member_ratio", "max_u_market_share", "max_is_top3_u_member",
+        "d1_gap_pct", "d1_auction_amount", "d1_amount_rank",
+        "d1_volume_ratio", "d1_turnover_rate", "d1_market_amount_total",
+        "d1_gap_positive_ratio", "d1_symbol_count", "d1_open_pct",
+        "d1_amplitude", "d1_pct_chg", "score_event", "score_theme",
+        "score_fund", "score_market", "score_auction", "total_score",
+        "missing_reason", "excluded", "exclude_reasons", "rank_in_day",
+        "is_top2", "decision_time_scope", "auction_scope",
+        "filter_overheat", "filter_dispersion", "row_hash"
+      ],
+      "business_keys": ["trade_date", "ts_code"]
+    }
+  },
+  "frozen_binding": {
+    "input_report_commit": "449f6263e3547f7a0809868f013cc39131591863",
+    "input_report_manifest_sha256": "108c205cdf7834c1516aa105816affe843fed828fcd2d40bd261b94fc34dce1f",
+    "input_candidates_sha256": "279731d00966fd9fa2dda241f5d1559c5a89ffc1f38affcae97b03c18ef1edfc"
+  }
+}
