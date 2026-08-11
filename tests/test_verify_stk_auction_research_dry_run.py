@@ -106,7 +106,7 @@ class VerifyStkAuctionResearchDryRunTests(unittest.TestCase):
         os.chmod(summary_path, 0o600)
         audit = {
             "availability_assert": {
-                "required": "availability_quality=unknown AND available_at IS NULL "
+                "required": "availability_quality=documented AND available_at IS NOT NULL "
                             "AND history_quality=documented_history",
                 "violations": {"raw_stk_auction": 0},
             },
@@ -140,11 +140,11 @@ class VerifyStkAuctionResearchDryRunTests(unittest.TestCase):
             "script_sha256": "d" * 64,
             "source_counts": {"raw_stk_auction": len(AUCTION_ROWS)},
             "decision_time_policy": {
-                "decision_time_scope": "post_close_only",
-                "eligible_pre_open": False,
+                "decision_time_scope": "pre_open",
+                "eligible_pre_open": True,
                 "eligible_intraday": False,
                 "eligible_post_close": True,
-                "pit_safe_historical_claim": False,
+                "pit_safe_historical_claim": True,
             },
             "files": records,
             "manifest_sha256": "",
