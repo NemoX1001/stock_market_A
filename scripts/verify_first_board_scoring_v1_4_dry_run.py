@@ -130,8 +130,10 @@ def _to_float(value: Any) -> float | None:
         return None
 
 
-def rebuild_row_hash(frame: pd.DataFrame, columns: list[str],
-                     bool_columns: set[str]) -> pd.Series:
+def _hash_text(frame: pd.DataFrame, columns: list[str],
+               bool_columns: set[str]) -> pd.Series:
+    """哈希规范化文本（与模块口径一致）：bool 列按真值 1/0（空→0）；
+    数值列 %.10g（空→''）；非数值原样。"""
     if frame.empty:
         return pd.Series([], dtype=object, index=frame.index)
     out = frame[columns].copy()
@@ -141,17 +143,24 @@ def rebuild_row_hash(frame: pd.DataFrame, columns: list[str],
             if pd.api.types.is_bool_dtype(series):
                 out[column] = series.map(lambda value: "1" if value else "0")
             else:
-                out[column] = series.replace({"True": "1", "False": "0"})
+                normalized = series.replace({"True": True, "False": False})
+                out[column] = normalized.map(
+                    lambda value: "1" if value else "0"
+                )
     for column in columns:
-        if column in bool_columns:
-            continue
-        numeric = pd.to_numeric(out[column], errors="coerce")
-        formatted = numeric.map(
-            lambda value: "" if pd.isna(value) else f"{value:.10g}"
-        )
-        out[column] = formatted.mask(numeric.isna(), out[column])
+        if column not in bool_columns:
+            numeric = pd.to_numeric(out[column], errors="coerce")
+            formatted = numeric.map(
+                lambda value: "" if pd.isna(value) else f"{value:.10g}"
+            )
+            out[column] = formatted.mask(numeric.isna(), out[column])
     text = out.agg("|".join, axis=1)
-    return text.map(
+    return text
+
+
+def rebuild_row_hash(frame: pd.DataFrame, columns: list[str],
+                     bool_columns: set[str]) -> pd.Series:
+    return _hash_text(frame, columns, bool_columns).map(
         lambda value: hashlib.sha256(value.encode("utf-8")).hexdigest()
     )
 
@@ -237,32 +246,16 @@ def recompute_candidates(
 
 
 def _frame_equals(expected: pd.DataFrame, actual: pd.DataFrame,
-                  tolerance: float = 1e-9) -> int:
+                  bool_columns: set[str]) -> int:
     expected = expected.drop(columns=["row_hash"], errors="ignore")
     actual = actual.drop(columns=["row_hash"], errors="ignore")
     if expected.columns.tolist() != actual.columns.tolist():
         return 1
-    bad = 0
-    for column in expected.columns:
-        exp = expected[column].reset_index(drop=True)
-        act = actual[column].reset_index(drop=True)
-        if exp.dtype == bool:
-            exp = exp.map({True: "1", False: "0"})
-            act = act.replace({"True": "1", "False": "0"})
-        if exp.dtype == object:
-            exp = exp.replace("", None)
-        if act.dtype == object:
-            act = act.replace("", None)
-        exp_num = pd.to_numeric(exp, errors="coerce")
-        act_num = pd.to_numeric(act, errors="coerce")
-        both_numeric = exp_num.notna() & act_num.notna()
-        if both_numeric.any():
-            bad += int(((exp_num[both_numeric] - act_num[both_numeric])
-                        .abs() > tolerance).sum())
-            bad += int((exp.isna() != act.isna()).sum())
-        else:
-            bad += int((exp.fillna("") != act.fillna("")).sum())
-    return bad
+    columns = expected.columns.tolist()
+    exp_text = _hash_text(expected, columns, bool_columns)
+    act_text = _hash_text(actual, columns, bool_columns)
+    return int((exp_text.reset_index(drop=True)
+                != act_text.reset_index(drop=True)).sum())
 
 
 # ---------------------------------------------------------------------------
@@ -359,7 +352,7 @@ def verify_run_dir(
     rebuilt = rebuild_row_hash(frame, hash_columns, bool_columns)
     if (rebuilt != frame["row_hash"]).any():
         raise RuntimeError("逐行哈希不一致")
-    if _frame_equals(expected, frame) != 0:
+    if _frame_equals(expected, frame, bool_columns) != 0:
         raise RuntimeError("candidates.csv.gz 复算不一致")
 
     # ---- audit 勾稽 ----
