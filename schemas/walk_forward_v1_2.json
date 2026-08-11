@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "dataset": "walk_forward_v1_2",
+  "frozen_binding": {
+    "candidate_builder_commit": "449f6263e3547f7a0809868f013cc39131591863",
+    "candidates_manifest_sha256": "108c205cdf7834c1516aa105816affe843fed828fcd2d40bd261b94fc34dce1f"
+  },
+  "window": {
+    "length_trading_days": 60,
+    "step_trading_days": 20
+  },
+  "execution": {
+    "initial_capital": 1000000.0,
+    "sleeves": 2,
+    "cost_bps": 20.0,
+    "min_total_score": 0.5,
+    "buy_price_source": "d1_open",
+    "stop_anchor_source": "d1_open",
+    "stop_loss_pct": 0.03,
+    "stop_slippage": 0.005,
+    "one_word_tolerance": 0.01,
+    "corporate_action_continuity_tolerance": 0.005,
+    "consecutive_stop_breaker": 3,
+    "breaker_trading_days": 5,
+    "drawdown_breaker_pct": 0.12,
+    "drawdown_lookback_days": 20,
+    "replay_assumption": "d1_open_proxy_for_auction",
+    "market_state_skip": [
+      "up"
+    ]
+  },
+  "benchmarks": {
+    "index_codes": [
+      "000001.SH",
+      "399001.SZ",
+      "399006.SZ"
+    ],
+    "legacy_strategy_version": "69b45c26",
+    "legacy_worst_decile_anchor": -0.09593,
+    "market_state_up_threshold_pct": 2.0,
+    "market_state_down_threshold_pct": -2.0
+  },
+  "gates": {
+    "max_drawdown_pct": 0.15,
+    "worst_decile_threshold": -0.06,
+    "group_share_threshold": 0.9,
+    "min_executable_trades": 30,
+    "min_trading_days": 40
+  },
+  "outputs": {
+    "pool_survey": {
+      "grain": [
+        "trade_date",
+        "ts_code"
+      ],
+      "output_columns": [
+        "trade_date",
+        "ts_code",
+        "name",
+        "primary_source",
+        "event_conflict",
+        "source_gap",
+        "ll_first_time",
+        "ll_open_times",
+        "limit_amount_ratio",
+        "amount_yi",
+        "vol_ratio",
+        "circ_mv_yi",
+        "turnover_rate",
+        "prev_first_board_count",
+        "broken_rate",
+        "max_board_height",
+        "promotion_rate",
+        "sh_index_pct",
+        "market_amount_yi",
+        "concept_count",
+        "broad_u_concept_count",
+        "max_u_market_share",
+        "max_is_top3_u_member",
+        "d1_gap_pct",
+        "d1_auction_amount",
+        "score_event",
+        "score_theme",
+        "score_fund",
+        "score_market",
+        "total_score",
+        "missing_reason",
+        "excluded",
+        "exclude_reasons",
+        "rank_in_day",
+        "is_top2",
+        "has_d1_price",
+        "d1_one_word_up",
+        "d1_one_word_down",
+        "corporate_action_unresolved",
+        "mother_net_return",
+        "row_hash"
+      ]
+    },
+    "survey_summary": {
+      "grain": [
+        "summary_type",
+        "summary_key"
+      ],
+      "output_columns": [
+        "summary_type",
+        "summary_key",
+        "value",
+        "row_hash"
+      ]
+    },
+    "rolling_windows": {
+      "grain": [
+        "window_id"
+      ],
+      "output_columns": [
+        "window_id",
+        "start_date",
+        "end_date",
+        "n_trading_days",
+        "n_eligible",
+        "n_top2",
+        "n_mother_executable",
+        "n_top1_executable",
+        "mean_score_event",
+        "mean_score_theme",
+        "mean_score_fund",
+        "mean_score_market",
+        "total_score_p25",
+        "total_score_p50",
+        "total_score_p75",
+        "mother_mean_net",
+        "mother_median_net",
+        "top2_mean_net",
+        "discrimination_gap",
+        "corr_event",
+        "corr_theme",
+        "corr_fund",
+        "corr_market",
+        "row_hash"
+      ]
+    },
+    "group_performance": {
+      "grain": [
+        "dim",
+        "group"
+      ],
+      "output_columns": [
+        "dim",
+        "group",
+        "n_trades",
+        "mean_net",
+        "median_net",
+        "sum_net",
+        "share_of_total",
+        "row_hash"
+      ]
+    },
+    "trades": {
+      "grain": [
+        "trade_date",
+        "ts_code"
+      ],
+      "output_columns": [
+        "trade_date",
+        "ts_code",
+        "name",
+        "rank_in_day",
+        "total_score",
+        "sleeve",
+        "d1_trade_date",
+        "d1_open",
+        "d1_low",
+        "entry_price",
+        "stop_trigger_price",
+        "exit_date",
+        "exit_price",
+        "exit_reason",
+        "gross_return",
+        "net_return",
+        "one_word_limit_up_unbuyable",
+        "one_word_limit_down_unsellable",
+        "no_d1_price",
+        "corporate_action_unresolved",
+        "held_over",
+        "executable",
+        "circuit_breaker_skip",
+        "market_state_skip",
+        "skipped_reason",
+        "row_hash"
+      ]
+    },
+    "equity": {
+      "grain": [
+        "trade_date"
+      ],
+      "output_columns": [
+        "trade_date",
+        "sleeve0_value",
+        "sleeve1_value",
+        "account_equity",
+        "daily_return",
+        "drawdown",
+        "n_open_positions",
+        "circuit_breaker_active",
+        "circuit_breaker_reason",
+        "row_hash"
+      ]
+    },
+    "gates": {
+      "grain": [
+        "gate_id"
+      ],
+      "output_columns": [
+        "gate_id",
+        "name",
+        "threshold",
+        "value",
+        "passed",
+        "evidence",
+        "row_hash"
+      ]
+    }
+  }
+}
