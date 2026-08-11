@@ -248,6 +248,28 @@
 - 流程影响：验收 SQL 属于发布资产（脚本哈希绑定计划），修复后旧计划失效；提交后
   需重新生成计划并复跑演练第 2 轮，完成最终验收记录后再进入生产 dry-run。
 
+### D6 隔离演练收口与 D6-1–D6-4 拍板（2026-08-11）
+
+- D6-1–D6-4 已拍板（2026-08-10，按建议全部 A）：`available_at=09:29:00+08`（窗口
+  保守末端）/ `availability_quality='documented'`（规则依据，与未来 `observed` 区分）
+  / 研究层 `pit_safe_historical_claim=true`（audit 注明 documented 规则依据）+
+  `observed_forward_required_for_pit_claim=false`（前向模拟人工记录转为纪律校准）/
+  与 v1.1 特征集版本分离（本版本只做能力解锁与标志翻转）。
+- 隔离测试库演练第 3 轮收口通过（测试库 `stock_db_stk_auction_availability_test_20260810`
+  保留供审计）：计划绑定提交 `ad0a7ea`（plan SHA-256 `af20e43b...52f3`）、备份
+  2,908,410 行全 `unknown/NULL`（backup SHA-256 `912afc4f...63f9`）、发布 dry-run
+  回滚、正式回填 `run_id` `58019d5c-5701-4a07-aed5-e27a34e4da33`（回执
+  `..._58019d5c5701_20260810_233747.json`，status `published`）、独立验收器
+  rows/keys/hash_matches 均 2,908,410、psql 独立验收 10 项检查全部 `t` 且聚合
+  `all_checks_passed=t`（输出“独立只读验收通过”，验收 SQL 修复生效）；
+  正式回滚已提交（回执 `..._58019d5c5701_20260811_082043.json`，status
+  `rolled_back`），恢复确认 total 2,908,410 / unknown_null 2,908,410 /
+  documented 0 / backfill_runs 0；重复回滚调用被“回滚前必须全 documented”防御性
+  拒绝（预期行为）。
+- 生产库未触碰；下一步：重新生成生产计划与备份 → 生产 dry-run → 正式发布（需单独
+  授权）→ 重跑研究层 dry-run（`decision_time_scope` 翻转为 `pre_open`）→ v1.1
+  特征集版本。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、

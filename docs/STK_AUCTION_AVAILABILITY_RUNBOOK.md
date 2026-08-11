@@ -264,5 +264,44 @@ psql -h localhost -U postgres -d stock_db_stk_auction_availability_test_20260810
 
 ## 8. 执行记录
 
-（待隔离演练与生产发布完成后填写：测试库名与 run_id、计划/备份/回执 SHA-256、
-dry-run 与正式回填状态、独立验收结果、回滚后恢复确认、生产 run_id 与验收结果。）
+### 隔离测试库演练（2026-08-10/11，第 3 轮收口）
+
+- 测试库：`stock_db_stk_auction_availability_test_20260810`（保留供审计）。
+- 008 迁移 dry-run 与正式迁移通过；空结构验收 43 项约束、6 表 0 行通过。
+- 生产快照灌入：`limit_event_ingest_runs` 4 行 + `raw_stk_auction` 2,908,410 行；
+  前置确认 total 2,908,410 / trade_dates 376 / unknown 2,908,410 / documented 0。
+- 三轮演练与验收 SQL 修复：第 1 轮（`66d8ebde`）发现最终聚合因 CTE 作用域报
+  `relation "checks" does not exist`；第 2 轮（`45be6c65`）临时表方案被只读事务
+  禁止（`cannot execute CREATE TABLE AS in a read-only transaction`）；第 3 轮
+  （`58019d5c`）采用重复 `checks` CTE 先例修复后收口（提交 `ad0a7ea`）。
+- 第 3 轮关键记录：
+  - 计划：`reports/stk_auction_availability_plan_stock_db_stk_auction_availability_test_20260810_58019d5c-5701-4a07-aed5-e27a34e4da33.json`
+    （绑定提交 `ad0a7ea`；plan SHA-256 `af20e43b...52f3`）；
+  - 备份：`backups/before_stk_auction_availability_stock_db_stk_auction_availability_test_20260810_20250116_20260806_20260810_233013/`
+    （backup SHA-256 `912afc4f...63f9`；目标区间 2,908,410 行全 `unknown/NULL`）；
+  - 发布 dry-run：回执
+    `reports/stk_auction_availability_stock_db_stk_auction_availability_test_20260810_58019d5c5701_20260810_233353.json`，
+    状态 `rolled_back`；
+  - 正式回填：回执
+    `reports/stk_auction_availability_stock_db_stk_auction_availability_test_20260810_58019d5c5701_20260810_233747.json`，
+    `run_id` `58019d5c-5701-4a07-aed5-e27a34e4da33`，status `published`、
+    `transaction_committed=true`；raw 2,908,410 / trade_dates 376 / runs 1；
+  - 独立验收器：rows/keys/hash_matches 均 2,908,410；`available_at` 规则
+    `09:29:00 Asia/Shanghai`、quality `documented`、库表与备份逐行一致；数据库写入 0；
+  - psql 独立验收：10 项检查全部 `t`（run_record / raw_row_count /
+    raw_unique_business_keys / raw_trade_dates / raw_date_bounds / unknown_residue /
+    documented_count / available_at_rule / source_row_hash_format /
+    history_quality_preserved），聚合 `all_checks_passed=t`，输出“独立只读验收通过”；
+  - 正式回滚：回执
+    `reports/stk_auction_availability_rollback_stock_db_stk_auction_availability_test_20260810_58019d5c5701_20260811_082043.json`，
+    status `rolled_back`、`transaction_committed=true`；重复回滚调用被“回滚前必须全
+    `documented`”防御性拒绝（预期行为）；
+  - 恢复确认：total 2,908,410 / unknown_null 2,908,410 / documented 0 /
+    backfill_runs 0。
+- 生产库未触碰；生产计划与备份待本记录提交后重新生成，并需单独授权执行生产
+  dry-run 与正式发布（§6）。
+
+### 生产发布（待执行）
+
+（生产 dry-run 与正式发布完成后记录：生产计划/备份 SHA-256、dry-run 回执、
+正式回填 `run_id`、双轨独立验收结果。）

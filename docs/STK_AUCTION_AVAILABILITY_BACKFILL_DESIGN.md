@@ -1,8 +1,9 @@
 # `stk_auction` 竞价 `available_at` 历史回填设计（D6 修订，v1.1 数据能力版本）
 
-> 状态：设计草案（2026-08-10）；工具链已实现并通过 30 项离线测试（2026-08-10，
-> 全量 313 项通过），待 D6-1–D6-4 拍板后进入隔离演练与生产发布。拍板依据：
-> V1.1-D1=A（2026-08-10，无异议）。
+> 状态：设计定稿（D6-1–D6-4 于 2026-08-10 按建议全部 A 拍板；2026-08-11 隔离
+> 测试库演练第 3 轮收口通过）。工具链已实现并通过 30 项离线测试（2026-08-10，
+> 全量 313 项通过）。执行手册：`docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`
+> （§8 已固化演练记录）。拍板依据：V1.1-D1=A（2026-08-10，无异议）。
 > 上级契约：`docs/STK_AUCTION_BACKFILL_DESIGN.md`、`docs/STK_AUCTION_RESEARCH_V1.md`、
 > `docs/WALK_FORWARD_V1_EVIDENCE.md`、`docs/FIRST_BOARD_SCORING_V1_DESIGN.md` §10。
 > 本文是对 D6（2026-08-09 拍板“保持 unknown，竞价仅事后诊断”）的显式修订：仅解锁
@@ -141,21 +142,24 @@
    运行台账 1 条；
 6. 回滚按 `run_id` 精确执行并复验 `unknown=2908410`，属破坏性操作，仅异常时单独授权。
 
-## 9. 待拍板（本设计内）
+## 9. 拍板记录（2026-08-10，按建议全部 A）
 
-| 编号 | 决策点 | 建议 | 影响 |
+| 编号 | 决策点 | 拍板结论 | 影响 |
 |---|---|---|---|
-| D6-1 | `available_at` 取值 | 09:29:00+08（窗口保守末端） | 09:26 更早但夸大可得性；09:29 对 9:30 决策仍充分且 PIT 更安全 |
-| D6-2 | `availability_quality` 取值 | `documented`（规则依据） | 与未来 `observed`（实测）行区分，不混淆两类证据 |
-| D6-3 | 研究层 `pit_safe_historical_claim` 与 `observed_forward_required_for_pit_claim` | `pit_safe_historical_claim=true` + audit 注明“documented 规则依据”；`observed_forward_required_for_pit_claim=false`（前向模拟人工记录转为纪律校准，不作 schema 阻断） | 保持两类声明可区分；杜绝两个布尔字段语义矛盾 |
-| D6-4 | 与 v1.1 特征集版本关系 | 分离：本版本只做能力解锁与标志翻转 | 单变量纪律：特征集变更另开版本 |
+| D6-1 | `available_at` 取值 | A：09:29:00+08（窗口保守末端） | 09:26 更早但夸大可得性；09:29 对 9:30 决策仍充分且 PIT 更安全 |
+| D6-2 | `availability_quality` 取值 | A：`documented`（规则依据） | 与未来 `observed`（实测）行区分，不混淆两类证据 |
+| D6-3 | 研究层 `pit_safe_historical_claim` 与 `observed_forward_required_for_pit_claim` | A：`pit_safe_historical_claim=true` + audit 注明“documented 规则依据”；`observed_forward_required_for_pit_claim=false`（前向模拟人工记录转为纪律校准，不作 schema 阻断） | 保持两类声明可区分；杜绝两个布尔字段语义矛盾 |
+| D6-4 | 与 v1.1 特征集版本关系 | A：分离，本版本只做能力解锁与标志翻转 | 单变量纪律：特征集变更另开版本 |
 
 ## 10. 下一步
 
-1. 拍板 D6-1–D6-4 → 登记本文与 CHANGELOG/PROJECT_STATUS/DEVELOPMENT_STANDARD/
-   TECHNICAL_INDEX（工具链已实现，30 项离线测试通过）；
-2. 隔离测试库演练（执行手册：`docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`）→ 生产
-   dry-run → 正式发布（三重确认）→ 独立验收（psql + 验收器双轨）；
+1. ✅ D6-1–D6-4 已拍板（2026-08-10，按建议全部 A），已登记本文与
+   CHANGELOG/PROJECT_STATUS/DEVELOPMENT_STANDARD/TECHNICAL_INDEX；
+2. ✅ 隔离测试库演练已收口（2026-08-10/11，第 3 轮，`run_id`
+   `58019d5c-5701-4a07-aed5-e27a34e4da33`，验收 10/10 + 聚合通过，回滚后恢复
+   `unknown/NULL`；执行记录见 `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md` §8）；
+   下一步：生产 dry-run → 正式发布（三重确认，需单独授权）→ 独立验收（psql +
+   验收器双轨）；
 3. 重跑研究层 dry-run（新冻结提交）→ 独立验收 → 输出 `pre_open` 竞价资产；
 4. 开 v1.1 特征集版本（竞价强度/高开过滤 + 概念缺失惩罚）→ 交集窗口 walk-forward
    对比报告（vs v1、vs −9.593% 锚点）→ 通过后再冻结前向模拟配置。
