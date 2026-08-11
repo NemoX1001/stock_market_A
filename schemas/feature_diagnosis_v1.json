@@ -1,0 +1,234 @@
+{
+  "schema_name": "feature_diagnosis",
+  "schema_version": 1,
+  "dataset": "feature_diagnosis_v1",
+  "description": "首板评分 v1.3 信号侧单特征可预测性诊断契约（只读研究资产）",
+  "frozen_binding": {
+    "candidate_builder_commit": "449f6263e3547f7a0809868f013cc39131591863",
+    "input_report_commit": "e1e84f7f0f98271003084653592ab623859a1379",
+    "input_report_manifest_sha256": "6fe56f1dea33801daf65ff981294036212c415db3622108bab6a0a2cada77bc8",
+    "input_pool_survey_sha256": "4831089d6bfb88afdc4fdabea0e7f1d946ee73d9a0adf3fd4b9611325cb2e622"
+  },
+  "window": {
+    "length_trading_days": 60,
+    "step_trading_days": 20,
+    "min_window_n": 30
+  },
+  "buckets": {
+    "method": "tercile",
+    "n_buckets": 3,
+    "min_n_per_bucket": 10
+  },
+  "ic": {
+    "method": "spearman",
+    "min_n": 3,
+    "z_approx": "ic * sqrt(n - 3)"
+  },
+  "decision_rules": {
+    "level_a": {
+      "min_abs_z": 2.0,
+      "min_same_sign_window_ratio": 0.6,
+      "min_valid_windows": 10,
+      "max_missing_rate": 0.5,
+      "require_direction_consistent": true
+    },
+    "level_b": "z_pass 且 (同号窗达标 或 分档方向一致)，但不满足 level_a 全部条件",
+    "levels": [
+      "a",
+      "b",
+      "none"
+    ]
+  },
+  "features": [
+    {
+      "name": "ll_first_time",
+      "group": "event",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "ll_open_times",
+      "group": "event",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "limit_amount_ratio",
+      "group": "event",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "amount_yi",
+      "group": "fund",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "vol_ratio",
+      "group": "fund",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "circ_mv_yi",
+      "group": "fund",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "turnover_rate",
+      "group": "fund",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "prev_first_board_count",
+      "group": "market",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "broken_rate",
+      "group": "market",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "max_board_height",
+      "group": "market",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "promotion_rate",
+      "group": "market",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "sh_index_pct",
+      "group": "market",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "market_amount_yi",
+      "group": "market",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "concept_count",
+      "group": "concept",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "broad_u_concept_count",
+      "group": "concept",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "max_u_market_share",
+      "group": "concept",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "max_is_top3_u_member",
+      "group": "concept",
+      "decision_time": "post_close",
+      "is_bool": true
+    },
+    {
+      "name": "score_event",
+      "group": "subscore",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "score_theme",
+      "group": "subscore",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "score_fund",
+      "group": "subscore",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "score_market",
+      "group": "subscore",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "total_score",
+      "group": "baseline",
+      "decision_time": "post_close",
+      "baseline_only": true
+    },
+    {
+      "name": "d1_gap_pct",
+      "group": "auction",
+      "decision_time": "pre_open"
+    },
+    {
+      "name": "d1_auction_amount",
+      "group": "auction",
+      "decision_time": "pre_open"
+    }
+  ],
+  "outputs": {
+    "feature_ic": {
+      "grain": [
+        "feature"
+      ],
+      "output_columns": [
+        "feature",
+        "group",
+        "decision_time",
+        "is_bool",
+        "baseline_only",
+        "missing_rate",
+        "n",
+        "n_excluded_unbuyable",
+        "ic_spearman",
+        "ic_pearson",
+        "z",
+        "monotonic_direction",
+        "direction_consistent",
+        "bucket_asc_mean",
+        "bucket_mid_mean",
+        "bucket_desc_mean",
+        "missing_bucket_mean",
+        "window_valid",
+        "window_pos",
+        "window_neg",
+        "window_insufficient",
+        "window_same_sign_ratio",
+        "window_median_ic",
+        "window_ic_min",
+        "window_ic_max",
+        "level",
+        "row_hash"
+      ]
+    },
+    "feature_buckets": {
+      "grain": [
+        "feature",
+        "bucket"
+      ],
+      "output_columns": [
+        "feature",
+        "bucket",
+        "n",
+        "mean_net",
+        "median_net",
+        "sum_net",
+        "win_rate",
+        "row_hash"
+      ]
+    },
+    "window_ic": {
+      "grain": [
+        "feature",
+        "window_id"
+      ],
+      "output_columns": [
+        "feature",
+        "window_id",
+        "start_date",
+        "end_date",
+        "n",
+        "ic_spearman",
+        "insufficient",
+        "row_hash"
+      ]
+    }
+  }
+}
