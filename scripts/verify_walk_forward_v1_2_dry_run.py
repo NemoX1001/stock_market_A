@@ -1090,12 +1090,12 @@ def verify_run_dir(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="独立复核 walk-forward v1 dry-run 落盘资产；只读且无写库入口"
+        description="独立复核 walk-forward v1.2 dry-run 落盘资产；只读且无写库入口"
     )
     parser.add_argument("run_dir", type=Path)
     args = parser.parse_args()
     result = verify_run_dir(args.run_dir)
-    print("walk_forward v1 dry-run 独立验收通过")
+    print("walk_forward v1.2 dry-run 独立验收通过")
     current = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, check=True,
         capture_output=True, text=True,

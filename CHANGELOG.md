@@ -432,6 +432,33 @@
 - 待拍板 V1.2-D1（过滤形态：执行层空仓 A / 候选池硬过滤 B / 只做 down C，草案推荐
   A）与 V1.2-D2（双槽 × 熔断机制复核并入只读审查）。拍板后按 §10.4 全套冻结件实现。
 
+### walk-forward v1.2 全套冻结件实现与独立验收（2026-08-11）
+
+- V1.2-D1=A 已拍板（执行层空仓过滤）：新契约 `schemas/walk_forward_v1_2.json`
+  （`execution.market_state_skip=["up"]`、trades 输出新增 `market_state_skip`）、
+  计算模块 `scripts/walk_forward_v1_2.py`（复用 v1 撮合/熔断/门禁，up 状态日生成
+  `skipped_reason="market_state_up"` 空仓记录、不进入撮合、不触发熔断计数）、构建器
+  `scripts/run_walk_forward_v1_2_dry_run.py`（候选基线 v1 `449f626`，按 D 收盘口径
+  SH 20 日累计判定）与独立验收器 `scripts/verify_walk_forward_v1_2_dry_run.py`
+  （mskip 不变量：不可成交、无 sleeve、reason 必须 `market_state_up`、与熔断互斥、
+  价格字段全空）。
+- 新增 42 项离线测试（`tests/test_walk_forward_v1_2_dry_run.py` 28 项 +
+  `tests/test_verify_walk_forward_v1_2_dry_run.py` 14 项）：up 日跳过、range/down
+  正常撮合、与熔断互斥、无 cum20 回退 v1、验收器 mskip 正反用例；全量离线回归
+  416 项通过（提交 `e1e84f7`）。
+- 全区间 dry-run 完成（2026-08-11，报告提交 `e1e84f7`）：eligible 6,139 / top2 614 /
+  主交易 322 / 可成交 **96** / 熔断跳过 **75（23.3%）** / 市场空仓 **147 日** /
+  母样本可成交 5,987 / 366 交易日；运行目录
+  `reports/walk_forward_v1_2_report_20250116_20260728_e1e84f7f0f98_20260811_220757`，
+  manifest SHA-256 `6fe56f1d...bc8`，数据库写入 0。
+- 正式独立验收通过：7 文件逐行哈希、撮合与熔断（含 mskip）、滚动窗口 16、分组 20、
+  门禁 6、audit 勾稽全部通过，数据库写入 0。
+- 对比结论（`docs/WALK_FORWARD_V1_2_EVIDENCE.md`）：up 空仓移除 v1 中占比 70.4%
+  的亏损来源（up 桶 50 笔 sum −1.2443），净值 0.4312 → **0.5518**、最大回撤
+  −60.68% → **−44.82%**，g1（−1.08%）/g2 明显收敛；但 g1–g3 仍未过门禁、评分
+  区分度仍 ≈ 0（信号层与 v1 逐字节一致），down 桶仍负；判定为有效执行层风控证据、
+  不冻结真实资金配置，下一迭代转向信号侧逐特征可预测性实验。
+
 ### `stk_auction` 竞价研究层 v1 全区间 dry-run 与独立验收器
 
 - 于干净提交 `06f202f` 完成 20250116–20260806 全区间只读 dry-run：376 个交易日、
