@@ -433,6 +433,21 @@ D6-1–D6-4），回填工具链已实现并通过 30 项离线测试（2026-08-
    未改善 top1 成交期望，`corr_amount_yi` |ρ| max 0.094 方向翻转（中性截断键无
    无意选股证据）；按 §10 门禁失败为必须触发、不冻结真实资金配置，下一迭代在
    v1.4 过滤后的 3,765 母样本上重跑 v1.3 特征诊断（信号侧）；
+   v1.4 特征诊断重跑（过滤后母样本）全套冻结件已实现并正式独立验收（2026-08-12，
+   提交 `061fcf5`，23 项新增离线测试）：契约 `schemas/feature_diagnosis_v1_4.json`
+   （frozen_binding 指向 v1.4 候选 `eb33675` + walk-forward v1.4 报告 `d8aac16` +
+   manifest `3eb579d2...d56e`）+ 只读构建器 + 独立验收器（复用 v1.3 计算模块未
+   修改）；全区间 dry-run 完成（pool 19,619 / mother_sample 3,678 / features 24 /
+   **level_a 0 / level_b 6 / level_none 18** / 交易日 290，manifest SHA-256
+   `f51722c2...95b7`，数据库写入 0）；证据报告
+   `docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md` 已产出：v1.3 两个 A 级
+   （`max_board_height`/`broad_u_concept_count`）为**过滤截断消耗**（≤6 / ≤2）
+   掉级为无证据，不构成信号消失或反向证据；B 级 6 = `ll_open_times` /
+   `limit_amount_ratio` / `prev_first_board_count`（新晋）/ `broken_rate` /
+   `promotion_rate`（z −4.824 全表最强）/ `score_market`（新晋），均因分档方向
+   与 IC 不一致未达 A 级；评分参照列 `score_theme`/`total_score` 掉级为无证据，
+   过滤后评分体系仍无区分度；按设计 §5，**A 级 = 0 → 回策略前提审查**（首板打板
+   前提不成立，讨论终止/换赛道），不进入 v1.5 特征重构、不冻结真实资金；
    `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`（§8 已固化演练记录）；
    暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。

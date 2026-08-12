@@ -91,6 +91,13 @@
 | `tests/test_verify_walk_forward_v1_4_dry_run.py` | 已通过；16 项验收器离线测试（含 held-over D+2 一字跌停合法、drawdown 舍入容差、过滤 reason 不变量、候选 manifest 篡改拒绝） |
 | `reports/walk_forward_v1_4_report_20250116_20260728_d8aac16fa23f_20260812_092947/` | walk-forward v1.4 全区间 dry-run 产物；manifest SHA-256 `3eb579d2...d56e`；正式独立验收已于 2026-08-12 提交 `2214c6f` 通过；对比结论见 `docs/WALK_FORWARD_V1_4_EVIDENCE.md` |
 | `docs/WALK_FORWARD_V1_4_EVIDENCE.md` | walk-forward v1.4 对比报告（2026-08-12）：门禁 g1 mean −0.98% / median −3.69% 未过、g2 −66.63%（相对 v1.2 −44.82% 恶化）、g3 p10 −7.32% 未过、g4 通过、g5 首次失败（range 组 share 1.508）、g6 预判通过；母样本 mean +0.58% / median −0.55% / p10 −8.11%（v1.2 +0.04% / −0.82% / −8.48%）；`corr_amount_yi` |ρ| max 0.094 方向翻转（中性截断键无无意选股证据）；结论：过滤改善池质量、未改善 top1 成交期望，按 §10 不冻结真实资金，下一迭代在 3,765 母样本上重跑 v1.3 特征诊断 |
+| `schemas/feature_diagnosis_v1_4.json` | v1.4 冻结契约（2026-08-12）：复用 v1.3 的 24 特征/窗口/分档/判定规则，输入改绑 v1.4 过滤后母样本；frozen_binding 指向 v1.4 候选 `eb33675` + walk-forward v1.4 报告 `d8aac16` + manifest `3eb579d2...d56e` + pool_survey `c3d470ce...d1a9` |
+| `scripts/run_feature_diagnosis_v1_4_dry_run.py` | v1.4 只读构建器：输入绑定 v1.4 walk-forward `pool_survey.csv.gz`（复用 `scripts/feature_diagnosis.py` 计算模块未修改）；2026-08-12 提交 `061fcf5` 全区间完成（features 24 / level_a 0 / level_b 6 / 交易日 290，数据库写入 0，manifest SHA-256 `f51722c2...95b7`） |
+| `scripts/verify_feature_diagnosis_v1_4_dry_run.py` | v1.4 独立只读验收：与 v1.3 验收器同口径，从 v1.4 pool_survey 独立复算 IC/分档/窗口/判定/逐行哈希；8 项测试通过；正式验收已于 2026-08-12 提交 `061fcf5` 通过 |
+| `tests/test_feature_diagnosis_v1_4_dry_run.py` | 已通过；15 项离线测试 |
+| `tests/test_verify_feature_diagnosis_v1_4_dry_run.py` | 已通过；8 项验收器离线测试 |
+| `reports/feature_diagnosis_v1_4_20250116_20260728_061fcf54b118_20260812_100802/` | v1.4 全区间 dry-run 产物；manifest SHA-256 `f51722c2...95b7`；正式独立验收已于 2026-08-12 提交 `061fcf5` 通过；证据见 `docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md` |
+| `docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md` | v1.4 过滤后母样本单特征诊断证据报告（2026-08-12）：A 级 0（v1.3 两个 A 级为过滤截断消耗掉级）、B 级 6（新晋 `prev_first_board_count`/`score_market`，`promotion_rate` z −4.824 最强）、评分参照列无区分度；按设计 §5，A 级 = 0 → 回策略前提审查（讨论终止/换赛道） |
 | `scripts/run_walk_forward_dry_run.py` | walk-forward 只读构建器：绑定候选冻结件 `449f626`，输入候选 CSV + 三表只读 SQL，输出 pool_survey/rolling_windows/trades/equity/gates + audit/manifest；18 项测试通过；2026-08-09 提交 `887ed03` 全区间 dry-run 完成（eligible 6,139 / top2 614 / 可成交 114 / 母样本 5,987 / 366 交易日，数据库写入 0，manifest SHA-256 `075fdbb7...94ff`） |
 | `tests/test_walk_forward_dry_run.py` | 已通过；18 项离线测试（哈希/一字板/公司行动/止损/熔断/空仓/双槽/母样本/滚动窗口/分组/门禁/基准） |
 | `scripts/verify_walk_forward_dry_run.py` | walk-forward 独立只读验收：7 个产物逐行复算 row_hash、业务键唯一、撮合/熔断/空仓/sleeve 轮换/止损触发与保守成交价、equity 不变量、滚动窗口 16/16、分组 23/23、survey_summary 与母样本 Calmar、g1–g6 门禁、audit/manifest/候选清单哈希勾稽、数据库写入 0；12 项测试通过；预跑全部通过 |

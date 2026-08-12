@@ -4,6 +4,36 @@
 
 ## 2026-08-08
 
+### 小本金主板首板打板评分模型 v1.4 特征诊断重跑（过滤后母样本）全套冻结件实现与独立验收（2026-08-12）
+
+- 按 `docs/FEATURE_DIAGNOSIS_V1_4_DESIGN.md` 落地信号侧重跑：在 v1.4 过滤后的
+  母样本（eligible_final 3,765 / 可成交 3,678）上用 v1.3 **完全相同的 24 特征、
+  窗口、分档与判定规则**重跑单特征可预测性诊断，回答"过滤后是否出现新信号 + 评分
+  参照列是否仍无区分度"；复用 `scripts/feature_diagnosis.py` 计算模块未修改。
+- 新增全套冻结件（提交 `061fcf5`）：契约 `schemas/feature_diagnosis_v1_4.json`
+  （frozen_binding 指向 v1.4 候选 `eb33675` + walk-forward v1.4 报告 `d8aac16` +
+  manifest `3eb579d2...d56e` + pool_survey `c3d470ce...d1a9`）+ 只读构建器
+  `scripts/run_feature_diagnosis_v1_4_dry_run.py` + 独立验收器
+  `scripts/verify_feature_diagnosis_v1_4_dry_run.py`；模块 15 + 验收器 8 = 23 项
+  新增离线测试。
+- 全区间 dry-run 完成（提交 `061fcf5`）：pool 19,619 / mother_sample 3,678 /
+  features 24 / **level_a 0 / level_b 6 / level_none 18** / 交易日 290 / buckets
+  67 / window_ic 288（12 窗）；运行目录
+  `reports/feature_diagnosis_v1_4_20250116_20260728_061fcf54b118_20260812_100802`，
+  manifest SHA-256 `f51722c2...95b7`，数据库写入 0（只读本地资产）。
+- 正式独立验收通过：feature_ic 24 / feature_buckets 67 / window_ic 288 逐行哈希、
+  全区间 IC 与分档、滚动窗口、判定等级、audit 勾稽全部复算一致，数据库写入 0。
+- 证据报告 `docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md` 已产出：A 级 0；B 级 6 =
+  `ll_open_times`（z +3.108）/ `limit_amount_ratio`（z −3.062）/
+  `prev_first_board_count`（z +2.004，新晋）/ `broken_rate`（z +2.567）/
+  `promotion_rate`（z **−4.824**，全表最强）/ `score_market`（z −2.011，新晋），
+  均因分档方向与 IC 不一致（或分档不可判）未达 A 级；v1.3 两个 A 级
+  （`max_board_height`/`broad_u_concept_count`）为**过滤截断消耗**（≤6 / ≤2）
+  掉级为无证据，不构成信号消失或反向证据；评分参照列 `score_theme`/`total_score`
+  掉级为无证据，过滤后评分体系仍无区分度；按设计 §5，**A 级 = 0 → 回策略前提
+  审查**（首板打板前提不成立，讨论终止/换赛道），不进入 v1.5 特征重构、不冻结
+  真实资金配置。
+
 ### walk-forward v1.4 报告层（候选层风险过滤 + 中性截断）全套冻结件实现与独立验收（2026-08-12）
 
 - 按 `docs/WALK_FORWARD_V1_4_DESIGN.md` 落地报告层：复用 v1.2 框架（市场状态空仓
