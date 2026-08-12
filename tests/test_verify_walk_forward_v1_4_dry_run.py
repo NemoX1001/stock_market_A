@@ -595,6 +595,28 @@ class VerifyWalkForwardDryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "equity 净值不变量不合规"):
             verify_module.verify_run_dir(run_dir, check_environment=False)
 
+    def test_equity_drawdown_rounding_tolerance(self):
+        # 构建器 drawdown 用未舍入 equity 序列计算，验收器用 CSV 舍入值复算；
+        # 允许 1e-5 量级舍入差异（20260527 真实触发：差 1.03e-06）。
+        frame = pd.DataFrame([
+            {"trade_date": "20250101", "sleeve0_value": "1.0",
+             "sleeve1_value": "1.0", "account_equity": "1.0",
+             "daily_return": "0.0", "drawdown": "0.0",
+             "n_open_positions": "0", "circuit_breaker_active": "False",
+             "circuit_breaker_reason": ""},
+            {"trade_date": "20250102", "sleeve0_value": "0.8",
+             "sleeve1_value": "0.8", "account_equity": "0.8",
+             "daily_return": "-0.2", "drawdown": "-0.2",
+             "n_open_positions": "0", "circuit_breaker_active": "False",
+             "circuit_breaker_reason": ""},
+            {"trade_date": "20250103", "sleeve0_value": "0.5",
+             "sleeve1_value": "0.5", "account_equity": "0.5",
+             "daily_return": "-0.375", "drawdown": "-0.500002",
+             "n_open_positions": "0", "circuit_breaker_active": "False",
+             "circuit_breaker_reason": ""},
+        ])
+        self.assertEqual(verify_module.check_equity(frame, self._contract), 0)
+
     def test_rejects_group_mismatch(self):
         run_dir = self.build_valid_run()
         frame = self.read_file("group_performance.csv.gz")

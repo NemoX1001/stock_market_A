@@ -415,7 +415,9 @@ def check_equity(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
     daily_cmp.iloc[0] = 0.0
     bad += int(((daily_cmp - daily).abs() > 1e-5).sum())
     dd_cmp = account / account.cummax() - 1.0
-    bad += int(((dd_cmp - drawdown).abs() > 1e-6).sum())
+    # 构建器 drawdown 用未舍入 equity 序列计算，验收器用 CSV 舍入值复算；
+    # 允许 1e-5 量级舍入差异（沿用 v1.1 验收器先例）。
+    bad += int(((dd_cmp - drawdown).abs() > 1e-5).sum())
     first = frame.iloc[0]
     bad += int(first["account_equity"] != "1.0")
     bad += int(first["daily_return"] != "0.0")
