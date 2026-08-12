@@ -281,6 +281,12 @@ def main() -> None:
     first_board_by_date = events[events["_is_first_board"]].groupby(
         "trade_date"
     )["ts_code"].apply(lambda codes: set(codes)).to_dict()
+    # ---- 板高解析（U 事件，全市场口径）必须早于 events_by_date 物化 ----
+    events["board_streak"] = events.apply(board_streak_from_event, axis=1)
+    u_events = events[events["event_type"] == "U"]
+    streak_parsed = int(u_events["board_streak"].notna().sum())
+    streak_gt4 = int((u_events["board_streak"] > 4).sum())
+    streak_unparsed = int(u_events["board_streak"].isna().sum())
     prev_day_map: dict[str, str] = {
         date: event_dates[index - 1]
         for index, date in enumerate(event_dates) if index > 0
@@ -291,13 +297,6 @@ def main() -> None:
     day_frame_by_date = {
         date: group for date, group in day_frame.groupby("trade_date")
     }
-
-    # ---- 板高解析（U 事件，全市场口径） ----
-    events["board_streak"] = events.apply(board_streak_from_event, axis=1)
-    u_events = events[events["event_type"] == "U"]
-    streak_parsed = int(u_events["board_streak"].notna().sum())
-    streak_gt4 = int((u_events["board_streak"] > 4).sum())
-    streak_unparsed = int(u_events["board_streak"].isna().sum())
 
     market_rows: list[dict[str, Any]] = []
     candidate_rows: list[dict[str, Any]] = []
