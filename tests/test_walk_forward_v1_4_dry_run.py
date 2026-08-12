@@ -32,6 +32,7 @@ from walk_forward_v1_4 import (  # noqa: E402
     one_word_limit_down,
     one_word_limit_up,
     rolling_windows,
+    _safe_spearman,
     simulate_main_account,
     unresolved_corporate_action,
 )
@@ -495,6 +496,22 @@ class MotherAndWindowTests(unittest.TestCase):
         self.assertIsNotNone(windows[0]["discrimination_gap"])
         self.assertEqual(windows[0]["n_filter_overheat"], 0)
         self.assertEqual(windows[0]["n_filtered"], 0)
+
+    def test_safe_spearman_rank_based(self):
+        # 秩相关：完全单调 => 1.0；含并列/NaN 的输入按平均值排名
+        x = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+        y = pd.Series([0.1, 0.2, 0.3, 0.4, 0.5])
+        self.assertAlmostEqual(_safe_spearman(x, y), 1.0, places=6)
+        self.assertAlmostEqual(_safe_spearman(x, -y), -1.0, places=6)
+        tied = pd.Series([1.0, 1.0, 2.0, 3.0, 4.0])
+        tied_y = pd.Series([0.1, 0.1, 0.3, 0.4, 0.5])
+        self.assertAlmostEqual(_safe_spearman(tied, tied_y), 1.0, places=6)
+        self.assertIsNone(_safe_spearman(
+            pd.Series([1.0, 2.0]), pd.Series([1.0, 2.0])
+        ))
+        self.assertIsNone(_safe_spearman(
+            pd.Series([1.0, 1.0, 1.0]), pd.Series([1.0, 2.0, 3.0])
+        ))
 
 
 class OutputWriteTests(unittest.TestCase):

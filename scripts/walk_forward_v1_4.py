@@ -51,14 +51,14 @@ def load_contract(path: Path = CONTRACT_PATH) -> dict[str, Any]:
 
 
 def _safe_spearman(x: pd.Series, y: pd.Series) -> float | None:
-    """Spearman 相关；样本 <3 或任一方差为 0 时返回 None（避免 0/0 警告）。"""
+    """Spearman 相关（秩相关，无 scipy 依赖）；样本 <3 或任一方差为 0 时返回 None。"""
     xx = pd.to_numeric(x, errors="coerce")
     yy = pd.to_numeric(y, errors="coerce")
     mask = xx.notna() & yy.notna()
     xx, yy = xx[mask], yy[mask]
     if len(xx) < 3 or xx.nunique() < 2 or yy.nunique() < 2:
         return None
-    value = xx.corr(yy, method="spearman")
+    value = xx.rank().corr(yy.rank())
     return None if value is None or math.isnan(value) else round(value, 6)
 
 
