@@ -478,7 +478,6 @@ class MotherAndWindowTests(unittest.TestCase):
                 "is_top2": True, "score_event": 0.8, "score_theme": 0.5,
                 "score_fund": 0.6, "score_market": 0.4, "total_score": 0.6,
                 "circ_mv_yi": 50.0, "amount_yi": 8.0,
-                "mother_net_return": 0.098,
                 "filter_overheat": False, "filter_dispersion": False,
             })
             mother[(trade_date, "600001.SH")] = {

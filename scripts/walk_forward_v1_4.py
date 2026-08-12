@@ -113,7 +113,13 @@ def rolling_windows(
         corr_amount = None
         if len(win_elig) >= 3:
             corr_amount = _safe_spearman(
-                win_elig["amount_yi"], win_elig["mother_net_return"]
+                win_elig["amount_yi"],
+                win_elig.apply(
+                    lambda row: mother.get(
+                        (row.trade_date, row.ts_code), {}
+                    ).get("mother_net_return"),
+                    axis=1,
+                ),
             )
         rows.append({
             "window_id": window_id,
