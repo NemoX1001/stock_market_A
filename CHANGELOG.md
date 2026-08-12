@@ -4,6 +4,42 @@
 
 ## 2026-08-08
 
+### walk-forward v1.4 报告层（候选层风险过滤 + 中性截断）全套冻结件实现与独立验收（2026-08-12）
+
+- 按 `docs/WALK_FORWARD_V1_4_DESIGN.md` 落地报告层：复用 v1.2 框架（市场状态空仓
+  `market_state_skip=["up"]`、止损/熔断/双槽/成本参数冻结），候选基线切到 v1.4
+  冻结件（`eb33675`，风险过滤 + 中性截断，`is_signal=false` 无评分）；母样本 =
+  eligible_final 3,765，Top1 = 每日中性截断第 1 名；滚动窗口去掉评分区分度列，
+  改为过滤作用面（`n_filter_overheat/n_filter_dispersion/n_filtered`）+ 中性截断键
+  `amount_yi` Spearman 检验（`corr_amount_yi`）。
+- 新增全套冻结件（提交 `a116d46`）：契约 `schemas/walk_forward_v1_4.json`
+  （frozen_binding 指向 `eb33675` + manifest `06f6c5d5...eae1c`）+ 离线可测模块
+  `scripts/walk_forward_v1_4.py`（共享 v1/v1.2 模块未修改）+ 只读构建器
+  `scripts/run_walk_forward_v1_4_dry_run.py` + 独立验收器
+  `scripts/verify_walk_forward_v1_4_dry_run.py`；模块 29 + 验收器 16 = 45 项离线测试。
+- 验收前真实数据触发的 4 处口径修正（均只改验收/计算实现、不改成交与门禁语义）：
+  ① 短区间 8 日 < 60 日窗口空转未触发，全区间暴露 `rolling_windows` 缺
+  `mother_net_return` 列——改为从 `mother` 映射取值（提交 `85c7fd9`）；
+  ② `corr_amount_yi` 的 scipy 依赖改为秩相关无依赖实现（提交 `c0f7ed5`）；
+  ③ trades 合法 `exit_reason` 补 `d2_one_word_limit_down`/`held_over_no_price`
+  （`002192.SZ` D+2 一字跌停真实触发），held 不变量改绑出口原因、非可执行行豁免
+  held-over（提交 `d8aac16`）；④ equity drawdown 舍入容差 1e-6 → 1e-5（构建器用
+  未舍入 equity 序列计算、验收器用 CSV 舍入值复算，20260527 差 1.03e-06，沿用 v1.1
+  先例，提交 `2214c6f`）。
+- 全区间 dry-run 与正式独立验收通过（报告提交 `d8aac16`，验收提交 `2214c6f`，运行
+  目录 `reports/walk_forward_v1_4_report_20250116_20260728_d8aac16fa23f_20260812_092947`）：
+  eligible 3,765 / top2 579 / 主交易 290 / 可成交 108 / 母样本 3,678 / 交易日 366；
+  市场空仓 121 日、熔断跳过 59、held_over 1；manifest SHA-256
+  `3eb579d2...d56e`；7 文件逐行哈希 / 撮合与熔断 / 滚动窗口 16 / 分组 20 / 门禁 6 /
+  audit 勾稽全部通过，数据库写入 0。
+- 证据报告 `docs/WALK_FORWARD_V1_4_EVIDENCE.md` 已产出：门禁 g1 mean −0.98% /
+  median −3.69%（未过）、g2 −66.63%（相对 v1.2 −44.82% 恶化）、g3 p10 −7.32%
+  （未过）、g4 通过、g5 首次失败（range 组 share 1.508）、g6 预判通过；母样本
+  mean +0.58% / median −0.55% / p10 −8.11%（v1.2 +0.04% / −0.82% / −8.48%）——
+  过滤改善池质量、未改善 top1 成交期望；`corr_amount_yi` |ρ| max 0.094、方向翻转，
+  中性截断键无无意选股证据；结论：按 §10 门禁失败为必须触发，不冻结真实资金配置，
+  下一迭代在 v1.4 过滤后的 3,765 母样本上重跑 v1.3 特征诊断（信号侧）。
+
 ### 小本金主板首板打板评分模型 v1 设计草案
 
 - 新增 `docs/FIRST_BOARD_SCORING_V1_DESIGN.md`，与已冻结边界

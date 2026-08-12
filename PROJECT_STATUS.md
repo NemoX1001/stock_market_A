@@ -415,7 +415,24 @@ D6-1–D6-4），回填工具链已实现并通过 30 项离线测试（2026-08-
    胜率 46.44%，top2 579 笔 mean +1.06%（描述性非信号）；门禁预判 g1/g2 需
    walk-forward v1.4 实测、g3 未过（p10 收敛有限）；结论：候选层质量改善方向明确，
    不冻结真实资金，下一步 walk-forward v1.4 报告层（复用 v1.2 契约框架）实测
-   g1–g3；
+   g1–g3；walk-forward v1.4 报告层全套冻结件已实现并正式独立验收（2026-08-12，
+   报告提交 `d8aac16`、验收提交 `2214c6f`，45 项新增离线测试、全量 505 项通过）：
+   契约 `schemas/walk_forward_v1_4.json`（frozen_binding 指向 `eb33675` +
+   manifest `06f6c5d5...eae1c`）+ 计算模块 + 只读构建器 + 独立验收器；全区间
+   dry-run 完成（运行目录
+   `reports/walk_forward_v1_4_report_20250116_20260728_d8aac16fa23f_20260812_092947`，
+   eligible 3,765 / top2 579 / 主交易 290 / 可成交 108 / 母样本 3,678 / 市场空仓
+   121 日 / 熔断跳过 59 / held_over 1 / 交易日 366，manifest SHA-256
+   `3eb579d2...d56e`，数据库写入 0）；验收前 4 处口径修正已登记（滚动窗口
+   `mother_net_return` 改从 mother 映射取值、`corr_amount_yi` 秩相关无 scipy、
+   trades 合法出口补 `d2_one_word_limit_down`/`held_over_no_price`、equity drawdown
+   舍入容差 1e-5）；对比报告 `docs/WALK_FORWARD_V1_4_EVIDENCE.md` 已产出：门禁
+   g1 mean −0.98% / median −3.69% 未过、g2 −66.63%（相对 v1.2 −44.82% 恶化）、
+   g3 p10 −7.32% 未过、g5 首次失败（range 组 share 1.508）；母样本 mean +0.58% /
+   median −0.55% / p10 −8.11%（v1.2 +0.04% / −0.82% / −8.48%）——过滤改善池质量、
+   未改善 top1 成交期望，`corr_amount_yi` |ρ| max 0.094 方向翻转（中性截断键无
+   无意选股证据）；按 §10 门禁失败为必须触发、不冻结真实资金配置，下一迭代在
+   v1.4 过滤后的 3,765 母样本上重跑 v1.3 特征诊断（信号侧）；
    `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md`（§8 已固化演练记录）；
    暂不接入 `run_daily.py`，不直接覆盖既有策略产出。
 2. 只对“逆势首板”开展冻结开发集/验证集评分实验，不覆盖原始历史产出。
