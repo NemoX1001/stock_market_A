@@ -545,6 +545,48 @@ class VerifyWalkForwardDryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "trades 撮合/熔断不变量不合规"):
             verify_module.verify_run_dir(run_dir, check_environment=False)
 
+    def test_held_over_d2_limit_down_is_valid(self):
+        # v1.4 数据真实触发：D+2 一字跌停 → held_over + d2_one_word_limit_down，
+        # 与 D+1 买入日一字跌停标志 one_word_limit_down_unsellable 无关。
+        self.assertIn(
+            "d2_one_word_limit_down", verify_module.VALID_EXIT_REASONS
+        )
+        self.assertIn("held_over_no_price", verify_module.VALID_EXIT_REASONS)
+        frame = pd.DataFrame([
+            {
+                "trade_date": "20250101", "ts_code": "600000.SH",
+                "sleeve": "0", "d1_trade_date": "20250102",
+                "d1_open": "10.0", "d1_low": "9.9",
+                "entry_price": "10.0", "stop_trigger_price": "9.7",
+                "exit_date": "20250103", "exit_price": "",
+                "exit_reason": "d2_one_word_limit_down",
+                "gross_return": "", "net_return": "",
+                "one_word_limit_up_unbuyable": "False",
+                "one_word_limit_down_unsellable": "False",
+                "no_d1_price": "False",
+                "corporate_action_unresolved": "False",
+                "held_over": "True", "executable": "False",
+                "circuit_breaker_skip": "False",
+                "market_state_skip": "False", "skipped_reason": "",
+            },
+            {
+                "trade_date": "20250101", "ts_code": "600001.SH",
+                "sleeve": "", "d1_trade_date": "",
+                "d1_open": "", "d1_low": "", "entry_price": "",
+                "stop_trigger_price": "", "exit_date": "",
+                "exit_price": "", "exit_reason": "",
+                "gross_return": "", "net_return": "",
+                "one_word_limit_up_unbuyable": "False",
+                "one_word_limit_down_unsellable": "False",
+                "no_d1_price": "True",
+                "corporate_action_unresolved": "False",
+                "held_over": "False", "executable": "False",
+                "circuit_breaker_skip": "False",
+                "market_state_skip": "False", "skipped_reason": "",
+            },
+        ])
+        self.assertEqual(verify_module.check_trades(frame, self._contract), 0)
+
     def test_rejects_equity_invariant_violation(self):
         run_dir = self.build_valid_run()
         frame = self.read_file("equity.csv.gz")

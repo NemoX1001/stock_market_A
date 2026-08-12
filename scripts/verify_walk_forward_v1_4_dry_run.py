@@ -66,7 +66,10 @@ BOOL_CSV_COLUMNS = {
 }
 
 VALID_PRIMARY_SOURCES = ("limit_list_d", "kpl_list")
-VALID_EXIT_REASONS = ("", "stop_loss", "d2_close")
+VALID_EXIT_REASONS = (
+    "", "stop_loss", "d2_close", "d2_one_word_limit_down",
+    "held_over_no_price",
+)
 VALID_LOCKOUT_REASONS = (
     "lockout_consecutive_stop_loss_3", "lockout_monthly_drawdown_12pct",
     "market_state_up",
@@ -302,11 +305,12 @@ def check_trades(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
     bad += int((sleeve_num.dropna().isin([0.0, 1.0]).eq(False)).sum())
 
     executable = frame["executable"].eq("True")
+    held = frame["held_over"].eq("True")
     any_flag = frame[disqualifying].eq("True").any(axis=1)
     bad += int((executable & any_flag).sum())
     bad += int((~executable & ~any_flag).sum())
     bad += int((executable & frame["skipped_reason"].ne("")).sum())
-    bad += int((~executable & frame["exit_reason"].ne("")).sum())
+    bad += int((~executable & frame["exit_reason"].ne("") & ~held).sum())
 
     entered = frame["sleeve"].ne("")
     for column in ("d1_open", "d1_low", "entry_price", "stop_trigger_price"):
@@ -333,9 +337,8 @@ def check_trades(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
     for column in ("d1_open", "d1_low", "entry_price", "stop_trigger_price"):
         bad += int((mskip & frame[column].ne("")).sum())
 
-    held = frame["held_over"].eq("True")
-    bad += int((held & ~frame["one_word_limit_down_unsellable"].eq("True"))
-               .sum())
+    bad += int((held & ~frame["exit_reason"].isin(
+        ("d2_one_word_limit_down", "held_over_no_price"))).sum())
     bad += int((held & executable).sum())
 
     d1_open = pd.to_numeric(frame["d1_open"], errors="coerce")
