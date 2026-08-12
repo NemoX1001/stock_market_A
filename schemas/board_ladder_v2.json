@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "mode": "board_ladder_v2_report",
+  "title": "小本金主板连板梯队策略 v2（候选池板高扩展 + 题材联合维度）",
+  "version": "2.0",
+  "decision_time_policy": {
+    "historical_default": "post_close",
+    "eligible_pre_open": false,
+    "eligible_intraday": false,
+    "auction_scope": "audit_only",
+    "note": "v2 候选与题材联合特征全部在 D 收盘后完成（B2-D4：仅评分/诊断、不进候选硬条件）；竞价特征（D+1 盘前）仅保留审计，不作为评分"
+  },
+  "board_streak": {
+    "parse": "kpl_statuses_json: N连板→N / 首板→1 / N天M板(N==M)→N；空时回退 ll_up_stat 'N/M'(N==M)→N；其余视为非连续/无法解析",
+    "min_streak": 1,
+    "max_streak": 4,
+    "note": "5 板及以上不进候选（样本断层：20250116-20260728 窗口 ≥5 板仅 600 事件 / 2.3%，且以一字板/监管异动为主，D+1 竞价不可成交），仅作为环境变量 max_board_height 延续",
+    "layers": [
+      {"id": "L1", "name": "首板层", "min_streak": 1, "max_streak": 1, "entry_height": "二板竞价"},
+      {"id": "L2", "name": "二板层", "min_streak": 2, "max_streak": 2, "entry_height": "三板竞价"},
+      {"id": "L3", "name": "连板层", "min_streak": 3, "max_streak": 4, "entry_height": "四/五板竞价"}
+    ]
+  },
+  "candidate_pool": {
+    "event_type": "U",
+    "min_streak": 1,
+    "max_streak": 4,
+    "require_research_eligible_post_close": true,
+    "require_event_conflict_false": true,
+    "require_source_gap_false": true,
+    "main_board_only": true,
+    "allowed_markets": ["600", "601", "603", "605", "000", "001", "002"],
+    "exclude_st": true,
+    "min_listed_days": 60,
+    "min_amount_yi": 5.0,
+    "amount_strict_greater": true,
+    "non_one_word_board": true,
+    "first_limit_time_source": "event_ll_first_time",
+    "first_limit_time_min": 94500,
+    "exclude_zero_time_sentinel": true
+  },
+  "selection": {
+    "mode": "neutral_tiebreak_per_layer",
+    "is_signal": false,
+    "note": "v1.3/v1.4 诊断未发现任何正向排名证据，v2 沿用中性截断（非信号）：每层每日按 amount_yi 降序 + ts_code 升序确定性取 ≤2 只；题材联合特征仅诊断输出，不参与排序",
+    "sort": [
+      {"column": "amount_yi", "ascending": false},
+      {"column": "ts_code", "ascending": true}
+    ],
+    "max_candidates_per_day_per_layer": 2
+  },
+  "theme_joint": {
+    "note": "题材联合特征（B2-D4：仅评分/诊断，不进候选硬条件）；全部 D 收盘后可知",
+    "features": [
+      "concept_count", "u_concept_count", "broad_u_concept_count",
+      "max_hot_num", "mean_hot_num", "max_u_member_count",
+      "mean_u_member_ratio", "max_u_market_share", "max_is_top3_u_member",
+      "theme_leader", "theme_diffusion_ge3", "height_gap"
+    ],
+    "hypotheses": {
+      "H1": "theme_leader：候选属于当日 u_market_share 最高题材且 concept_u_rank=1（龙头效应）",
+      "H2": "theme_diffusion_ge3：候选所属题材最大 u_member_count>=3（扩散确认）",
+      "H3": "max_is_top3_u_member：候选为其题材内 top3 U 成员（梯队地位）",
+      "H4": "height_gap = max_board_height - board_streak ∈ [0,2]（不追过高空间）"
+    }
+  },
+  "bool_columns": [
+    "event_conflict", "source_gap", "excluded", "is_top2",
+    "max_is_top3_u_member", "theme_leader", "theme_diffusion_ge3"
+  ],
+  "outputs": {
+    "candidates.csv.gz": {
+      "output_columns": [
+        "trade_date", "ts_code", "name", "primary_source", "event_conflict",
+        "source_gap", "board_streak", "layer",
+        "ll_first_time", "ll_open_times", "ll_amount", "ll_limit_amount",
+        "ll_float_mv", "ll_total_mv", "ll_turnover_ratio", "ll_fd_amount",
+        "limit_amount_ratio", "prev_first_board_count", "broken_count",
+        "broken_rate", "max_board_height", "promotion_rate", "sh_index_pct",
+        "market_amount_yi", "market_amount_ratio_5d", "amount_yi", "vol_ratio",
+        "circ_mv_yi", "turnover_rate", "open_position", "amplitude",
+        "prev5_pct_chg", "top_list_event_count", "concept_count",
+        "u_concept_count", "broad_u_concept_count", "max_hot_num",
+        "mean_hot_num", "max_u_member_count", "mean_u_member_ratio",
+        "max_u_market_share", "max_is_top3_u_member", "theme_leader",
+        "theme_diffusion_ge3", "height_gap",
+        "d1_gap_pct", "d1_auction_amount", "d1_amount_rank",
+        "d1_volume_ratio", "d1_turnover_rate", "d1_market_amount_total",
+        "d1_gap_positive_ratio", "d1_symbol_count", "d1_open_pct",
+        "d1_amplitude", "d1_pct_chg",
+        "missing_reason", "excluded", "exclude_reasons", "rank_in_day",
+        "is_top2", "decision_time_scope", "auction_scope", "row_hash"
+      ],
+      "business_keys": ["trade_date", "ts_code", "layer"]
+    },
+    "market_summary.csv.gz": {
+      "output_columns": [
+        "trade_date", "prev_first_board_count", "broken_count", "broken_rate",
+        "max_board_height", "promotion_rate", "market_amount_yi",
+        "market_amount_ratio_5d", "sh_index_pct", "sz_index_pct",
+        "day_max_u_market_share", "candidate_count", "decision_time_scope",
+        "row_hash"
+      ],
+      "business_keys": ["trade_date"]
+    }
+  },
+  "frozen_binding": {
+    "event_dir": "reports/limit_event_normalized_v1_20180102_20260728_1c582f6491be_20260802_212212",
+    "event_normalized_sha256": "cc4a311faf880f0b882bedffac9bef72aea5109816fcb91ef081771b589b7988",
+    "concept_dir": "reports/kpl_concept_research_dry_run_20241014_20260806_cd2c8dcfee0d_20260807_234604",
+    "concept_day_sha256": "3ec0286c64f04358b2f803d7843622a620cb8d178a35498445f671a5b370202f",
+    "concept_stock_day_sha256": "26677e5534c5bcd94a02565283f3b7595a5ba04e6455e09ac5471a66af4d5686",
+    "stock_concept_day_sha256": "c46e4b65b7bf99370916568339cbd7b3e0ea2824c140e47206f1c524178cca53",
+    "auction_dir": "reports/stk_auction_research_dry_run_20250116_20260806_0711cb4530b7_20260811_115551",
+    "auction_stock_day_sha256": "511d64b909d0e5c30e305edfc02d378ac3449045e5006545cc1731f8d569645d",
+    "auction_market_day_sha256": "9bd766a21476bb6be6771cd6980843c0793b7fd8a6ac24f71a56d5be9460f14d"
+  }
+}
