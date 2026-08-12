@@ -198,8 +198,9 @@ def check_candidate_invariants(frame: pd.DataFrame, contract: dict[str, Any]) ->
 
 
 def check_per_day_top2(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
-    """每 (trade_date, layer) 的 top2/排名不变量：仅合格行参与，≤2 只，
-    排名为 1..k 的排列，且合格行必参与。"""
+    """每 (trade_date, layer) 的 top2/排名不变量：仅合格行参与，排名为组内
+    1..k 的排列（k = 组内合格行数），is_top2 = 前 min(k, 2) 只；被排除行
+    不允许有排名。"""
     bad = 0
     selection = contract["selection"]
     max_top = int(selection["max_candidates_per_day_per_layer"])
@@ -216,7 +217,8 @@ def check_per_day_top2(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
         expected = list(range(1, len(ranks) + 1))
         if ranks != expected:
             bad += 1
-        if len(ranks) > max_top:
+        top2_count = int((group["is_top2"] == "True").sum())
+        if top2_count != min(len(ranks), max_top):
             bad += 1
     # 被排除行不允许有排名
     excluded = frame[frame["excluded"] == "True"]
@@ -266,6 +268,34 @@ def verify_streak_cross_check(
             f"事件层交叉核对覆盖率不足：{found}/{len(expected)}"
         )
     return mismatches
+
+
+def event_dates_in_window(
+    contract: dict[str, Any], start_date: str, end_date: str,
+) -> list[str]:
+    """事件层在 [start_date, end_date] 窗口内的交易日（升序）。市场摘要按
+    构建器口径只覆盖事件日，end-date 非交易日时被自然吸附。"""
+    binding = contract["frozen_binding"]
+    event_dir = (PROJECT_ROOT / binding["event_dir"]).resolve()
+    normalized = event_dir / "normalized.csv.gz"
+    if not normalized.is_file():
+        raise RuntimeError("事件层 normalized.csv.gz 缺失，无法核对市场日期")
+    dates: set[str] = set()
+    with gzip.open(normalized, "rt", encoding="utf-8") as stream:
+        for chunk in pd.read_csv(
+            stream, chunksize=CHUNK_SIZE, usecols=["trade_date"],
+            dtype={"trade_date": str},
+        ):
+            chunk = chunk[
+                (chunk["trade_date"] >= start_date)
+                & (chunk["trade_date"] <= end_date)
+            ]
+            if chunk.empty:
+                continue
+            dates.update(chunk["trade_date"].unique().tolist())
+    if not dates:
+        raise RuntimeError("事件层在窗口内无交易日")
+    return sorted(dates)
 
 
 def verify_market_metrics_cross_check(
@@ -473,13 +503,15 @@ def verify_run_dir(
     end_date = str(manifest.get("end_date"))
     if any(date < start_date or date > end_date for date in ordered_dates):
         raise RuntimeError("产物文件日期超出 manifest 声明区间")
-    if not market_dates or market_dates[0] != start_date \
-            or market_dates[-1] != end_date \
-            or len(market_dates) != len(set(market_dates)):
-        raise RuntimeError("市场摘要日期边界与 manifest 不一致")
+    if market_dates != event_dates_in_window(contract, start_date, end_date):
+        raise RuntimeError("市场摘要日期集合与事件层不一致")
     if len(ordered_dates) != len(dates):
         raise RuntimeError("产物文件日期重复")
-    if int(counts.get("trade_dates", -1)) != len(market_dates):
+    trade_dates_count = int(counts.get("trade_dates", -1))
+    empty_dates_count = int(counts.get("empty_trade_dates", -1))
+    if trade_dates_count != len(set(candidates["trade_date"])):
+        raise RuntimeError("audit 交易日数与候选 CSV 不一致")
+    if trade_dates_count + empty_dates_count != len(market_dates):
         raise RuntimeError("audit 交易日数与市场摘要不一致")
     market_mismatches = verify_market_metrics_cross_check(
         market_summary, contract, start_date, end_date,
@@ -507,7 +539,8 @@ def verify_run_dir(
     ):
         if inputs.get(hash_key) != binding[hash_key]:
             raise RuntimeError(f"audit 输入 {hash_key} 与契约不一致")
-    if str(audit.get("transaction_read_only")) != "on":
+    database_audit = audit.get("database") or {}
+    if str(database_audit.get("transaction_read_only")) != "on":
         raise RuntimeError("audit 未声明只读事务")
 
     manifest_hash = verify_manifest_hash(manifest_path, manifest)

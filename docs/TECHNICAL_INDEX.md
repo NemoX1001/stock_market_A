@@ -104,6 +104,15 @@
 | `tests/test_verify_walk_forward_dry_run.py` | 已通过；12 项验收器离线测试（合法通过 + 文件哈希/逐行哈希/重复业务键/交易与净值不变量/分组/门禁/audit 计数/清单声明/候选输入篡改拒绝） |
 | `reports/walk_forward_v1_report_20250116_20260728_887ed03a3a8b_20260809_233516/` | walk-forward v1 全区间 dry-run 产物；manifest SHA-256 `075fdbb7...94ff`；正式独立验收已于 2026-08-10 提交 `efe0171` 通过；门禁预判 g1–g3 未过、g4–g6 通过 |
 | `docs/WALK_FORWARD_V1_EVIDENCE.md` | walk-forward v1 门禁预判与 v1.1 触发证据（2026-08-10）：§10.2(5) 特征审查证据（总评分方向翻转、滚动窗口区分度近零、熔断跳过 205/322、市场状态与双槽分组、概念缺失、D6 诊断）、结论与待拍板 V1.1-D1–D5 |
+| `docs/BOARD_LADDER_V2_DESIGN.md` | board_ladder v2（连板梯队候选层）设计（2026-08-12）：候选池板高扩展为三层（L1 首板 / L2 二板 / L3 三+四板合并，N ∈ [1,4]，5 板+ 排除仅作环境变量）+ 题材联合维度（仅诊断不参与排序）；B2-D1–D6 已拍板；B2-D7 市场情绪口径修正（`prev_first_board_count`/晋级率按 D-1 首板集合） |
+| `schemas/board_ladder_v2.json` | board_ladder v2 契约：三层候选定义、板高解析规则、题材联合特征清单、中性截断 `max_candidates_per_day_per_layer=2`、frozen_binding 绑定事件层 `1c582f6` + 概念层 `cd2c8dc` + 竞价层 `0711cb4` 六文件哈希 |
+| `scripts/board_ladder_v2.py` | board_ladder v2 离线可测计算模块：板高解析（`kpl_statuses_json`/`ll_up_stat`）、分层、候选池硬条件、每层每日中性截断排名 |
+| `scripts/build_board_ladder_v2_dry_run.py` | board_ladder v2 只读构建器：三研究层冻结 CSV + 五表只读 SQL，输出 candidates/market_summary + audit/manifest；2026-08-12 提交 `99cc8b8` 全区间完成（pool 25,547 / eligible 6,085 / top2 1,376 / 交易日 366 / 空仓日 3，数据库写入 0，manifest SHA-256 `430742fc...b5279`） |
+| `scripts/verify_board_ladder_v2_dry_run.py` | board_ladder v2 独立只读验收：逐行复算行哈希、业务键唯一、分层/板高一致性、决策时点、事件层板高交叉核对、市场摘要 D-1 首板数交叉核对、排除原因计数、audit/manifest 勾稽、数据库写入 0；12 项测试通过 |
+| `tests/test_board_ladder_v2_dry_run.py` | 已通过；13 项离线测试（契约、板高解析、分层、候选池、每层每日排名截断） |
+| `tests/test_verify_board_ladder_v2_dry_run.py` | 已通过；12 项验收器离线测试（合法通过 + 篡改/违规拒绝、板高与市场摘要事件层交叉核对） |
+| `reports/board_ladder_v2_dry_run_20250116_20260728_99cc8b861226_20260812_122038/` | board_ladder v2 全区间 dry-run 产物；manifest SHA-256 `430742fc...b5279`；独立只读验收通过（冻结提交 `99cc8b8`）；证据见 `docs/BOARD_LADDER_V2_EVIDENCE.md` |
+| `docs/BOARD_LADDER_V2_EVIDENCE.md` | board_ladder v2 候选层 dry-run 与独立验收证据（2026-08-12）：短区间 + 全区间口径、B2-D7 修正说明、实现期修复记录；下一步分层 walk-forward（每层独立 g1–g6）与题材交互诊断（H1–H4） |
 | `docs/FIRST_BOARD_SCORING_V1_1_DESIGN.md` | 首板评分 v1.1 特征集版本设计（2026-08-11）：激活竞价分（D+1 盘前 9:29 选股）+ 概念缺失惩罚；V1.1-D6–D8 已拍板（高开硬过滤 `max_d1_gap_pct=8.0`、竞价四子分断点、`concept_missing_penalty=0.10`），工具已实现（26 项测试通过，dry-run 待执行） |
 | `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md` | D6 竞价 `available_at` 历史回填设计（2026-08-10，v1.1 数据能力版本，D6 显式修订）：`raw_stk_auction` 2,908,410 行回填 `documented`/`09:29:00+08`、发布链路（计划/备份/发布/回滚/独立验收）、研究层断言放宽与 `decision_time_policy` 更新；D6-1–D6-4 已拍板（2026-08-10，按建议全部 A） |
 | `docs/STK_AUCTION_AVAILABILITY_RUNBOOK.md` | D6 回填隔离测试库演练与发布执行手册（2026-08-10）：建库/008 迁移/生产快照灌入/测试库计划与备份/dry-run/正式回填/双轨验收/回滚与恢复确认；隔离演练已收口（2026-08-11，`run_id` `58019d5c…`，§8 已固化）；生产发布已完成（2026-08-11，`run_id` `fa3d940e…`，验收 10/10 + 聚合通过） |

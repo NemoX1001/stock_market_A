@@ -1,6 +1,7 @@
 # 小本金主板连板梯队策略 v2 设计（候选池板高扩展 + 题材联合维度）
 
-> 状态：设计草案（2026-08-12，B2-D1–D6 已拍板，实现中）
+> 状态：实现完成（2026-08-12，B2-D1–D6 已拍板；候选层 dry-run 与独立验收通过，
+> 见 `docs/BOARD_LADDER_V2_EVIDENCE.md`；分层 walk-forward 与题材交互诊断待执行）
 > 上级契约：`docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md`（父协议）、
 > `docs/FIRST_BOARD_SCORING_V1_DESIGN.md`（v1 冻结件，§10 版本迭代与单变量纪律）、
 > `docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md`（v1.4 特征诊断：A 级 = 0 →

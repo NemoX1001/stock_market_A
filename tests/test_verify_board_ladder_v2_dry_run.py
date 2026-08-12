@@ -21,6 +21,7 @@ from runtime import PROJECT_ROOT as RUNTIME_ROOT  # noqa: E402
 from verify_board_ladder_v2_dry_run import (  # noqa: E402
     check_candidate_invariants,
     check_per_day_top2,
+    event_dates_in_window,
     rebuild_row_hash,
     verify_market_metrics_cross_check,
     verify_streak_cross_check,
@@ -120,7 +121,45 @@ class VerifyBoardLadderV2Tests(unittest.TestCase):
     def test_per_day_top2_ok(self):
         frame = candidate_frame()
         frame["excluded"] = frame["excluded"].astype(str)
+        frame["is_top2"] = frame["is_top2"].astype(str)
         self.assertEqual(check_per_day_top2(frame, load_contract()), 0)
+
+    def test_per_day_top2_group_bigger_than_two(self):
+        rows = [
+            {"trade_date": "20250116", "ts_code": "600001.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "1",
+             "is_top2": True},
+            {"trade_date": "20250116", "ts_code": "600002.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "2",
+             "is_top2": True},
+            {"trade_date": "20250116", "ts_code": "600003.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "3",
+             "is_top2": False},
+            {"trade_date": "20250116", "ts_code": "600004.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "4",
+             "is_top2": False},
+        ]
+        frame = pd.DataFrame(rows)
+        frame["excluded"] = frame["excluded"].astype(str)
+        frame["is_top2"] = frame["is_top2"].astype(str)
+        self.assertEqual(check_per_day_top2(frame, load_contract()), 0)
+
+    def test_per_day_top2_wrong_top2_count(self):
+        rows = [
+            {"trade_date": "20250116", "ts_code": "600001.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "1",
+             "is_top2": True},
+            {"trade_date": "20250116", "ts_code": "600002.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "2",
+             "is_top2": True},
+            {"trade_date": "20250116", "ts_code": "600003.SH",
+             "layer": "L1", "excluded": False, "rank_in_day": "3",
+             "is_top2": True},
+        ]
+        frame = pd.DataFrame(rows)
+        frame["excluded"] = frame["excluded"].astype(str)
+        frame["is_top2"] = frame["is_top2"].astype(str)
+        self.assertGreater(check_per_day_top2(frame, load_contract()), 0)
 
     def test_per_day_top2_bad(self):
         frame = candidate_frame()
@@ -129,6 +168,7 @@ class VerifyBoardLadderV2Tests(unittest.TestCase):
         frame.loc[1, "exclude_reasons"] = "st_excluded"
         frame.loc[1, "rank_in_day"] = "1"      # 排除行有排名
         frame["excluded"] = frame["excluded"].astype(str)
+        frame["is_top2"] = frame["is_top2"].astype(str)
         bad = check_per_day_top2(frame, load_contract())
         self.assertGreaterEqual(bad, 2)
 
@@ -171,6 +211,21 @@ class VerifyBoardLadderV2Tests(unittest.TestCase):
         candidates = candidate_frame()
         self.assertGreater(
             verify_streak_cross_check(self._parent, candidates, contract), 0)
+
+    def test_event_dates_in_window(self):
+        contract = write_events(
+            load_contract(), self._parent / "normalized.csv.gz", [
+                {"trade_date": "20250115", "ts_code": "600001.SH",
+                 "event_type": "U", "ll_limit_times": 1},
+                {"trade_date": "20250116", "ts_code": "600002.SH",
+                 "event_type": "U", "ll_limit_times": 1},
+            ])
+        self.assertEqual(
+            event_dates_in_window(contract, "20250115", "20250116"),
+            ["20250115", "20250116"])
+        self.assertEqual(
+            event_dates_in_window(contract, "20250116", "20250131"),
+            ["20250116"])
 
     def test_market_metrics_cross_check_match(self):
         contract = write_events(
