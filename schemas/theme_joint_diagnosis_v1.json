@@ -1,0 +1,379 @@
+{
+  "schema_name": "theme_joint_diagnosis",
+  "schema_version": 1,
+  "dataset": "theme_joint_diagnosis_v1",
+  "mode": "theme_joint_diagnosis_v1_report",
+  "title": "题材联合交互诊断 v1（H1–H4 前置，纯离线）",
+  "description": "在 v2 候选层母样本上对 H1–H4 题材联合假设做分层特征诊断、假设检验与 H1 基线上交互检验；判定规则复用 v1.3/v1.4 口径；输出只读研究资产，不写库",
+  "frozen_binding": {
+    "v2_candidates_commit": "99cc8b86122609149fbb7a96feb742f1094bb160",
+    "v2_report_manifest_sha256": "430742fc5bf52d5e414af1f3a3bffef0c47a72ea4039d32c9b45c90603eb5279",
+    "v2_candidates_sha256": "7d1ab30920af6f086463897d59a2d4b30ec341c24d9a7c8596e090cb2f915797",
+    "v14_report_commit": "d8aac16fa23fc391428d3dc9702235a0283f2094",
+    "v14_report_manifest_sha256": "3eb579d2452e1fa8a4740d33a5aa3f280952d89773d22c1cf4c6fdc0c5e8d56e",
+    "v14_pool_survey_sha256": "c3d470ce098206764c0c6e44ca7f98f5e246dde18480989f6f397d6dab35d1a9"
+  },
+  "window": {
+    "length_trading_days": 60,
+    "step_trading_days": 20,
+    "min_window_n": 30
+  },
+  "buckets": {
+    "method": "tercile",
+    "n_buckets": 3,
+    "min_n_per_bucket": 10
+  },
+  "ic": {
+    "method": "spearman",
+    "min_n": 3,
+    "z_approx": "ic * sqrt(n - 3)"
+  },
+  "decision_rules": {
+    "level_a": {
+      "min_abs_z": 2.0,
+      "min_same_sign_window_ratio": 0.6,
+      "min_valid_windows": 10,
+      "max_missing_rate": 0.5,
+      "require_direction_consistent": true
+    },
+    "level_b": "z_pass 且 (同号窗达标 或 分档方向一致)，但不满足 level_a 全部条件",
+    "levels": [
+      "a",
+      "b",
+      "none"
+    ]
+  },
+  "fdr": {
+    "method": "benjamini_hochberg",
+    "q": 0.1,
+    "scope": "12 个主检验（4 假设 x 3 层）的 raw p 值做 BH-FDR；交互检验探索性不做 FDR"
+  },
+  "layers": [
+    {
+      "id": "L1",
+      "name": "首板层",
+      "sample": "v14_mother_join_v2_theme",
+      "return": "mother_net_return",
+      "note": "v1.4 pool_survey 合格且母样本收益非空的行，左联 v2 L1 题材字段；无匹配行题材缺失进 missing 档"
+    },
+    {
+      "id": "L2",
+      "name": "二板层",
+      "sample": "v2_eligible_auction_return",
+      "return": "d1_auction_net_return",
+      "note": "v2 candidates L2 合格行，d1_gap_pct/d1_pct_chg 均非空；单日未复权探索口径"
+    },
+    {
+      "id": "L3",
+      "name": "连板层",
+      "sample": "v2_eligible_auction_return",
+      "return": "d1_auction_net_return",
+      "note": "v2 candidates L3 合格行，同 L2；样本 <200 行只描述不判门禁"
+    }
+  ],
+  "return_defs": {
+    "mother_net_return": {
+      "horizon": "d1_open_to_d2_close",
+      "cost_bps": 20,
+      "source": "v14_pool_survey",
+      "note": "与 v1.4 特征诊断同源口径"
+    },
+    "d1_auction_net_return": {
+      "horizon": "d1_auction_to_d1_close",
+      "cost_bps": 20,
+      "source": "v2_candidates",
+      "formula": "(1 + d1_pct_chg/100) / (1 + d1_gap_pct/100) - 1 - 0.002",
+      "unadjusted": true,
+      "note": "无 D+2 收盘，单日探索性口径；未复权"
+    }
+  },
+  "theme_missing": {
+    "proxy": "max_u_member_count 为空（与 u_concept_count 为空同集，20250116-20260728 全候选 8050 行）",
+    "note": "theme_leader/theme_diffusion_ge3/max_is_top3_u_member/u_concept_count/max_u_member_count/max_u_market_share 在该行显式置缺失；height_gap 不依赖题材数据，仅 v2 无匹配时缺失"
+  },
+  "features": [
+    {
+      "name": "theme_leader",
+      "role": "primary",
+      "hypothesis": "H1",
+      "is_bool": true,
+      "group": "theme",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "theme_diffusion_ge3",
+      "role": "primary",
+      "hypothesis": "H2",
+      "is_bool": true,
+      "group": "theme",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "max_is_top3_u_member",
+      "role": "primary",
+      "hypothesis": "H3",
+      "is_bool": true,
+      "group": "theme",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "height_gap",
+      "role": "primary",
+      "hypothesis": "H4",
+      "is_bool": false,
+      "group": "theme",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "u_concept_count",
+      "role": "secondary",
+      "hypothesis": "",
+      "is_bool": false,
+      "group": "theme",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "max_u_member_count",
+      "role": "secondary",
+      "hypothesis": "",
+      "is_bool": false,
+      "group": "theme",
+      "decision_time": "post_close"
+    },
+    {
+      "name": "max_u_market_share",
+      "role": "secondary",
+      "hypothesis": "",
+      "is_bool": false,
+      "group": "theme",
+      "decision_time": "post_close"
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "feature": "theme_leader",
+      "condition": "theme_leader == True",
+      "rule": "bool_feature",
+      "ic_sign": "positive",
+      "expected_direction": "treated_mean_gt_untreated"
+    },
+    {
+      "id": "H2",
+      "feature": "theme_diffusion_ge3",
+      "condition": "theme_diffusion_ge3 == True",
+      "rule": "bool_feature",
+      "ic_sign": "positive",
+      "expected_direction": "treated_mean_gt_untreated"
+    },
+    {
+      "id": "H3",
+      "feature": "max_is_top3_u_member",
+      "condition": "max_is_top3_u_member == True",
+      "rule": "bool_feature",
+      "ic_sign": "positive",
+      "expected_direction": "treated_mean_gt_untreated"
+    },
+    {
+      "id": "H4",
+      "feature": "height_gap",
+      "condition": "0 <= height_gap <= 2",
+      "rule": "height_gap_in_0_2",
+      "ic_sign": "negative",
+      "expected_direction": "treated_mean_gt_untreated"
+    }
+  ],
+  "interaction": {
+    "base": "H1",
+    "added": [
+      "H2",
+      "H3",
+      "H4"
+    ],
+    "base_values": [
+      "true",
+      "false"
+    ],
+    "scope": "探索性：H1=True/False 基线上叠加 H2/H3/H4，比较 base & added vs base & not added；不做 FDR、不进 M4 门禁"
+  },
+  "gate": {
+    "requires": [
+      "feature_level_a",
+      "ic_sign_consistent_with_hypothesis",
+      "hypothesis_raw_p_lt_0.05",
+      "diff_sign_consistent"
+    ],
+    "note": "M4 门禁：主特征（H1–H4）任一 (层, 假设) robust_positive_signal=True 即稳健 A 级正信号 → 升为对应层 M5 排序候选假设；仅 gate_positive_signal（敏感性冲突）或 B 级/方向证据 → M5 次级对照线；全部无 → 路线图 §7 O1 判据"
+  },
+  "outputs": {
+    "sample.csv.gz": {
+      "output_columns": [
+        "layer",
+        "trade_date",
+        "ts_code",
+        "name",
+        "board_streak",
+        "return_type",
+        "ret",
+        "d1_open_pct",
+        "d1_pct_chg",
+        "d1_limit_open_proxy",
+        "is_top2",
+        "theme_leader",
+        "theme_diffusion_ge3",
+        "max_is_top3_u_member",
+        "height_gap",
+        "u_concept_count",
+        "max_u_member_count",
+        "max_u_market_share",
+        "row_hash"
+      ],
+      "business_keys": [
+        "layer",
+        "trade_date",
+        "ts_code"
+      ]
+    },
+    "feature_diagnosis.csv.gz": {
+      "output_columns": [
+        "layer",
+        "feature",
+        "role",
+        "hypothesis",
+        "is_bool",
+        "decision_time",
+        "missing_rate",
+        "n",
+        "n_excluded_unbuyable",
+        "ic_spearman",
+        "ic_pearson",
+        "z",
+        "monotonic_direction",
+        "direction_consistent",
+        "ic_sign_consistent_with_hypothesis",
+        "bucket_asc_mean",
+        "bucket_mid_mean",
+        "bucket_desc_mean",
+        "missing_bucket_mean",
+        "window_valid",
+        "window_pos",
+        "window_neg",
+        "window_insufficient",
+        "window_same_sign_ratio",
+        "window_median_ic",
+        "window_ic_min",
+        "window_ic_max",
+        "level",
+        "row_hash"
+      ],
+      "business_keys": [
+        "layer",
+        "feature"
+      ]
+    },
+    "feature_buckets.csv.gz": {
+      "output_columns": [
+        "layer",
+        "feature",
+        "bucket",
+        "n",
+        "mean_net",
+        "median_net",
+        "sum_net",
+        "win_rate",
+        "row_hash"
+      ],
+      "business_keys": [
+        "layer",
+        "feature",
+        "bucket"
+      ]
+    },
+    "window_ic.csv.gz": {
+      "output_columns": [
+        "layer",
+        "feature",
+        "window_id",
+        "start_date",
+        "end_date",
+        "n",
+        "ic_spearman",
+        "insufficient",
+        "row_hash"
+      ],
+      "business_keys": [
+        "layer",
+        "feature",
+        "window_id"
+      ]
+    },
+    "hypothesis_tests.csv.gz": {
+      "output_columns": [
+        "layer",
+        "hypothesis",
+        "feature",
+        "rule",
+        "semantics",
+        "n_treated",
+        "n_untreated",
+        "n_missing",
+        "mean_treated",
+        "mean_untreated",
+        "mean_missing",
+        "diff",
+        "t_stat",
+        "df",
+        "p_value",
+        "fdr_q",
+        "ic_binary",
+        "z",
+        "direction_ok",
+        "gate_positive_signal",
+        "sensitivity_conflict",
+        "robust_positive_signal",
+        "row_hash"
+      ],
+      "business_keys": [
+        "layer",
+        "hypothesis",
+        "semantics"
+      ]
+    },
+    "interactions.csv.gz": {
+      "output_columns": [
+        "layer",
+        "base_hypothesis",
+        "base_value",
+        "added_hypothesis",
+        "n_base",
+        "n_base_added",
+        "n_base_not_added",
+        "mean_base",
+        "mean_base_added",
+        "mean_base_not_added",
+        "diff",
+        "t_stat",
+        "df",
+        "p_value",
+        "row_hash"
+      ],
+      "business_keys": [
+        "layer",
+        "base_hypothesis",
+        "base_value",
+        "added_hypothesis"
+      ]
+    }
+  },
+  "sensitivity": {
+    "semantics": "v2_raw",
+    "note": "敏感性口径：题材字段按 v2 候选 CSV 原值（无题材数据行 max_is_top3_u_member/theme_leader/theme_diffusion_ge3 为 False——v2 构建器 bool astype 的产物），仅 v2 无匹配行缺失；主口径=theme_missing_split（无题材数据行显式缺失）。12 主检验（theme_missing_split）做 BH-FDR；v2_raw 为敏感性不进门禁，gate 要求主口径与敏感性同时成立",
+    "gate": "gate_positive_signal = 主口径等级A + 主口径 direction_ok + 主口径 p<0.05 + ic_sign_consistent_with_hypothesis；sensitivity_conflict = 敏感性 p>=0.05 或 敏感性 diff<=0（仅在 gate 触发时判定）；robust_positive_signal = gate 且无 sensitivity_conflict（M4 升排序判据）"
+  },
+  "hypothesis_tests_scope": {
+    "primary_semantics": "theme_missing_split",
+    "sensitivity_semantics": "v2_raw",
+    "primary_tests": 12,
+    "total_tests_rows": 24
+  }
+}
