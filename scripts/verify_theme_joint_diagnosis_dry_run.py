@@ -688,10 +688,11 @@ def recompute_diagnosis(
             if is_bool:
                 low, high = bucket_means.get("low"), bucket_means.get("high")
                 hyp_ok = (low is not None and high is not None
-                          and ic is not None and (ic > 0) == expected_pos
+                          and direction == "binary" and ic is not None
+                          and (ic > 0) == expected_pos
                           and (high > low) == (ic > 0))
             elif expected_pos:
-                hyp_ok = internal
+                hyp_ok = direction == "asc" and ic is not None and ic > 0
             else:
                 hyp_ok = direction == "desc" and ic is not None and ic < 0
             z_pass = z is not None and abs(z) >= level_a["min_abs_z"]
