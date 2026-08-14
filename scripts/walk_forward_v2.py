@@ -130,6 +130,8 @@ def simulate_line(
     """
     line_cands = line_candidates(cands, line, layer=layer)
     line_cands = rank_line_candidates(line_cands)
+    if line_cands.empty:
+        return [], []
     trades, equity = simulate_main_account(
         line_cands, day_map, calendar, contract, sh_cum20=sh_cum20,
     )

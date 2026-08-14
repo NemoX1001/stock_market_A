@@ -2,6 +2,7 @@ import json
 import math
 import os
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -243,6 +244,22 @@ class MotherMapAndLinesTests(unittest.TestCase):
         self.assertFalse(trades[0]["executable"])
         self.assertAlmostEqual(equity[-1]["account_equity"], 1.0, places=6)
 
+    def test_simulate_line_empty_line_returns_empty(self):
+        """空线（无 eligible top2 候选）直接返回空交易/净值，不触发空布尔掩码。"""
+        day_map = {
+            ("20250102", "600003.SH"): price(10.0, 9.9, 10.2),
+            ("20250103", "600003.SH"): price(10.5, 10.3, 11.0),
+        }
+        cands = pd.DataFrame([
+            cand("L2", "20250101", "600003.SH", theme=True, height_gap=5.0),
+        ])
+        trades, equity = simulate_line(
+            cands, "h4", day_map, self.calendar, self.contract,
+            {"20250101": 0.5}, layer="L2",
+        )
+        self.assertEqual(trades, [])
+        self.assertEqual(equity, [])
+
 
 class RollingAndGateTests(unittest.TestCase):
     def setUp(self):
@@ -299,6 +316,39 @@ class RollingAndGateTests(unittest.TestCase):
         self.assertFalse(gates_fail[0]["passed"])
         self.assertEqual(len(gates_pass), 6)
         self.assertTrue(gates_pass[-1]["gate_id"].startswith("g6"))
+
+    def test_gates_csv_requires_layer_column(self):
+        """gates 落盘必须带 layer（回归：run 脚本缺契约列 layer）。"""
+        positive = [
+            {"net_return": 0.03}, {"net_return": 0.02}, {"net_return": 0.01},
+        ]
+        equity = [
+            {"drawdown": 0.0}, {"drawdown": -0.05},
+        ]
+        mother = {"p10": -0.03, "n": 100}
+        group_rows = [
+            {"dim": "month", "group": "202501", "sum_net": 0.05,
+             "share_of_total": 0.5},
+            {"dim": "month", "group": "202502", "sum_net": 0.05,
+             "share_of_total": 0.5},
+        ]
+        gates = compute_gates_v2(
+            positive, positive, equity, mother, group_rows, self.contract
+        )
+        spec = self.contract["outputs"]["gates"]
+        bare = pd.DataFrame(gates)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(RuntimeError, "输出缺少契约列.*layer"):
+                write_csv_gz(Path(tmp) / "gates_bare.csv.gz", bare, spec)
+            layered = pd.DataFrame([
+                {"layer": layer, **row}
+                for layer in ("L1", "L2", "L3") for row in gates
+            ])
+            rows, unique = write_csv_gz(
+                Path(tmp) / "gates.csv.gz", layered, spec
+            )
+        self.assertEqual(rows, 18)
+        self.assertEqual(unique, 18)
 
     def test_hypothesis_lines_stats(self):
         trades_by_line = {

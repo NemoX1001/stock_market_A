@@ -610,7 +610,10 @@ def main() -> None:
             frame = pd.DataFrame(equity_all)
         elif filename == "gates.csv.gz":
             frame = pd.DataFrame(
-                [row for layer in LAYERS for row in gates_by_layer[layer]]
+                [
+                    {"layer": layer, **row}
+                    for layer in LAYERS for row in gates_by_layer[layer]
+                ]
             )
         else:
             frame = pd.DataFrame(hypothesis_lines)
