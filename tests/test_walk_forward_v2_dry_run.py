@@ -244,6 +244,22 @@ class MotherMapAndLinesTests(unittest.TestCase):
         self.assertFalse(trades[0]["executable"])
         self.assertAlmostEqual(equity[-1]["account_equity"], 1.0, places=6)
 
+    def test_simulate_line_one_word_limit_down_entry(self):
+        """D+1 一字跌停入口：顺延至 D+2 收盘卖出，可成交且保留入口标记。"""
+        day_map = {
+            ("20250102", "600001.SH"): price(9.0, 9.0, 9.0),
+            ("20250103", "600001.SH"): price(10.5, 10.3, 11.0),
+        }
+        cands = pd.DataFrame([cand("L1", "20250101")])
+        trades, _ = simulate_line(
+            cands, "baseline", day_map, self.calendar, self.contract,
+            {"20250101": 0.5}, layer="L1",
+        )
+        self.assertEqual(len(trades), 1)
+        self.assertTrue(trades[0]["one_word_limit_down_unsellable"])
+        self.assertTrue(trades[0]["executable"])
+        self.assertEqual(trades[0]["exit_reason"], "d2_close")
+
     def test_simulate_line_empty_line_returns_empty(self):
         """空线（无 eligible top2 候选）直接返回空交易/净值，不触发空布尔掩码。"""
         day_map = {

@@ -91,7 +91,9 @@ BOOL_CSV_COLUMNS = {
 # pool_survey 对照线标志为三态（仅 eligible 且 top2 行有 True/False，其余空串）。
 TRI_STATE_COLUMNS = {"h3_eligible", "h4_eligible"}
 
-VALID_PRIMARY_SOURCES = ("limit_list_d", "kpl_list")
+# v2 候选池为事件层透传：limit_list_d 主源 + kpl_list_unconfirmed（kpl 独有
+# 未确认事件，source_gap=True，冻结候选 99cc8b8 含 3488 行）
+VALID_PRIMARY_SOURCES = ("limit_list_d", "kpl_list_unconfirmed")
 VALID_EXIT_REASONS = (
     "", "stop_loss", "d2_close", "d2_one_word_limit_down",
     "held_over_no_price",
@@ -240,6 +242,14 @@ def _quantile_round(series: pd.Series, quantile: float) -> float | None:
     return round(ordered[low] * (1 - fraction) + ordered[high] * fraction, 6)
 
 
+def _pandas_quantile_round(series: pd.Series, quantile: float) -> float | None:
+    """复刻 walk_forward_v2._quantile_of（pandas 线性插值分位，逐位一致）。"""
+    values = pd.to_numeric(series, errors="coerce").dropna()
+    if values.empty:
+        return None
+    return round(float(values.quantile(quantile)), 6)
+
+
 def _safe_spearman(x: pd.Series, y: pd.Series) -> float | None:
     """Spearman 相关（秩相关，无 scipy 依赖）；样本 <3 或任一方差为 0 时返回 None。"""
     xx = pd.to_numeric(x.replace("", float("nan")), errors="coerce")
@@ -307,14 +317,24 @@ def check_trades(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
     slip = float(params["stop_slippage"])
     bad = 0
     flags = list(BOOL_CSV_COLUMNS["trades.csv.gz"])
-    # h3_hit/h4_hit 是假设命中标记（可成交行也允许为 True），不算 disqualifying
+    # h3_hit/h4_hit 是假设命中标记（可成交行也允许为 True），不算 disqualifying；
+    # one_word_limit_down_unsellable 是 D+1 买入日一字跌停入口标记，按 V1_REPORT_DESIGN
+    # §执行层（顺延至 D+2 收盘卖出 = 可成交）与 v1.4 先例，不算出口 disqualifying
     disqualifying = [
         column for column in flags
-        if column not in ("executable", "h3_hit", "h4_hit")
+        if column not in ("executable", "h3_hit", "h4_hit",
+                          "one_word_limit_down_unsellable")
     ]
     for column in flags:
         bad += int(frame[column].isin(["True", "False"]).eq(False).sum())
     bad += int(frame["exit_reason"].isin(VALID_EXIT_REASONS).eq(False).sum())
+    # D+1 一字跌停入口：只允许 D+2 收盘卖出（可成交）或 D+2 顺延出口
+    ld = frame["one_word_limit_down_unsellable"].eq("True")
+    bad += int((ld & frame["exit_reason"].isin(
+        ("d2_close", "d2_one_word_limit_down", "held_over_no_price")
+    ).eq(False)).sum())
+    bad += int((ld & frame["executable"].eq("True")
+                & frame["exit_reason"].ne("d2_close")).sum())
     bad += int(frame["skipped_reason"].isin(
         ["", *VALID_LOCKOUT_REASONS]).eq(False).sum())
     bad += int(frame["layer"].isin(LAYERS).eq(False).sum())
@@ -720,7 +740,7 @@ def recompute_gates(
     })
 
     ordered = sorted(net_returns)
-    p10 = _quantile_round(pd.Series(ordered, dtype="float64"), 0.10) \
+    p10 = _pandas_quantile_round(pd.Series(ordered, dtype="float64"), 0.10) \
         if ordered else None
     threshold = float(gates_cfg["worst_decile_threshold"])
     mother_p10 = mother_stats.get("p10")

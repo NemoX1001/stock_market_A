@@ -59,7 +59,9 @@ def price(open_: float, low: float, close: float, up: float = 11.0,
 def cand(layer: str, trade_date: str, ts_code: str, amount: float = 30.0,
          theme: bool = False, height_gap: float = 5.0,
          excluded: bool = False, rank: float | None = 1.0,
-         is_top2: bool = True, reason: str = "") -> dict:
+         is_top2: bool = True, reason: str = "",
+         primary_source: str = "limit_list_d",
+         source_gap: bool = False) -> dict:
     return {
         "trade_date": trade_date, "ts_code": ts_code, "name": "测试股份",
         "layer": layer, "excluded": excluded, "is_top2": is_top2,
@@ -67,8 +69,9 @@ def cand(layer: str, trade_date: str, ts_code: str, amount: float = 30.0,
         "max_is_top3_u_member": theme, "height_gap": height_gap,
         "circ_mv_yi": 50.0, "total_score": float("nan"),
         "d1_gap_pct": 1.5, "d1_pct_chg": 2.0,
-        "primary_source": "limit_list_d", "event_conflict": False,
-        "source_gap": False, "board_streak": 1.0, "ll_first_time": 95000.0,
+        "primary_source": primary_source, "event_conflict": False,
+        "source_gap": source_gap, "board_streak": 1.0,
+        "ll_first_time": 95000.0,
         "ll_open_times": 1.0, "limit_amount_ratio": 0.5, "vol_ratio": 3.0,
         "turnover_rate": 10.0, "prev_first_board_count": 5.0,
         "broken_rate": 0.2, "max_board_height": 3.0, "promotion_rate": 0.4,
@@ -96,6 +99,7 @@ def build_cands(calendar: list[str]) -> pd.DataFrame:
         rows.append(cand(
             layer, calendar[5], f"{code_prefix}90.SH", excluded=True,
             rank=None, is_top2=False, reason="st_excluded",
+            primary_source="kpl_list_unconfirmed", source_gap=True,
         ))
         rows.append(cand(
             layer, calendar[6], f"{code_prefix}91.SH", excluded=True,
@@ -112,6 +116,9 @@ def build_day_map(calendar: list[str]) -> dict:
             d1, d2 = calendar[i + 1], calendar[i + 2]
             day_map[(d1, code)] = price(10.0, 9.9, 10.2)
             day_map[(d2, code)] = price(10.5, 10.3, 11.0)
+    # L1 首日候选 D+1 一字跌停入口（V1_REPORT_DESIGN §执行层：顺延至 D+2 收盘
+    # 卖出 = 可成交，one_word_limit_down_unsellable 仅作入口标记）
+    day_map[(calendar[1], "600101.SH")] = price(9.0, 9.0, 9.0)
     return day_map
 
 
