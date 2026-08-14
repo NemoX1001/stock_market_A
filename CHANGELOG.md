@@ -4,6 +4,30 @@
 
 ## 2026-08-14
 
+### theme_joint_diagnosis v1（H1–H4 题材联合诊断前置，路线图 M4/O1）实现与独立验收
+
+- 按路线图 B2-D8 把 H1–H4 题材联合交互诊断前置到 v2 walk-forward 之前：纯离线（不连
+  库、无 --apply、不接入 run_daily.py），输入为两个已验收冻结资产（v2 候选 `99cc8b8`
+  + v1.4 pool `d8aac16`，契约 frozen_binding 绑定六文件哈希）。
+- 新增全套冻结件：契约 `schemas/theme_joint_diagnosis_v1.json`（主 12 + 敏感性 12
+  假设检验、BH-FDR、A/B/none 门禁、18 行 H1×H2/H3/H4 交互）+ 计算模块
+  `scripts/theme_joint_diagnosis.py` + 只读构建器 `scripts/build_theme_joint_diagnosis_dry_run.py`
+  + 独立验收器 `scripts/verify_theme_joint_diagnosis_dry_run.py` + 10 项单元测试。
+- 全区间 dry-run 与独立验收通过（报告 `f8a76409`、manifest SHA-256
+  `1721e5ac...91fb89`）：sample=4,387（L1=3,678 L2=535 L3=174）/ diagnosis=21
+  （level_a=1、level_b=0、none=20）/ 假设检验 24 / 交互 18 / 交易日 352 / 数据库
+  写入 0。
+- **结论：无 robust A 级正信号**。L1 H3（`max_is_top3_u_member`）主口径 A 级
+  （z=2.873、p=0.0035、q=0.0035、同号窗 91.7%），v2_raw 敏感性 p=0.0996 不显著 →
+  gate=True / robust=False / conflict=True；L2 H4（`height_gap`）方向正但 p=0.121
+  弱；其余 20 行 none。→ B2-D9 未触发（不升排序），v2 题材联合维度维持仅诊断，
+  M5 以中性基线为主进入。
+- 登记路线图落点：O1 判据满足（诊断空）→ 进入 O2（v2 walk-forward 带对照线），
+  M5 三层全不过则按 O4/S-D2 终止该方向转 O3（龙虎榜/资金流）或换赛道，不再开 v3。
+- 同步更新：`docs/THEME_JOINT_DIAGNOSIS_V1_EVIDENCE.md`（证据全文，含实现期修复
+  记录）；`docs/STRATEGY_ROADMAP.md`（M4 状态、§2 现状、§7.3 O1 已执行）；
+  `PROJECT_STATUS.md`（M4/M5 状态）；`docs/TECHNICAL_INDEX.md`（登记本层资产）。
+
 ### 策略路线图评审与文档补全（README 导航、PROJECT_STATUS 路线图、v2 待拍板登记）
 
 - 新增 `docs/STRATEGY_ROADMAP.md`（评审版）：把散落在父协议/v1–v1.4/v2 设计与证据中
