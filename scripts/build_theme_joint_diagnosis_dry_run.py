@@ -329,7 +329,7 @@ def main() -> None:
         f"  交互={counts['interaction_rows']} / 交易日={audit['window']['n_trading_days']}"
     )
     print("  数据库写入：0 行 / 纯离线（无 DB）")
-    print(f"  manifest_sha256={sha256(manifest_path)}")
+    print(f"  manifest_sha256={sha256(output_dir / 'manifest.json')}")
 
 
 if __name__ == "__main__":
