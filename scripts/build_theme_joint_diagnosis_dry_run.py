@@ -326,7 +326,7 @@ def main() -> None:
         f"/ conflict={counts['sensitivity_conflict_signals']}"
     )
     print(
-        f"  交互={counts['interaction_rows']} / 交易日={counts['window']['n_trading_days']}"
+        f"  交互={counts['interaction_rows']} / 交易日={audit['window']['n_trading_days']}"
     )
     print("  数据库写入：0 行 / 纯离线（无 DB）")
     print(f"  manifest_sha256={sha256(manifest_path)}")
