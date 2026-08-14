@@ -990,7 +990,7 @@ def main() -> None:
         f"/ robust={counts['robust_positive_signals']} "
         f"/ conflict={counts['sensitivity_conflict_signals']}"
     )
-    print(f"  交互=18 / 交易日={counts['window']['n_trading_days']}")
+    print(f"  交互=18 / 交易日={audit['window']['n_trading_days']}")
     print("  6 文件逐行哈希=全部通过 / 独立复算=全部通过 / 数据库写入=0")
 
 
