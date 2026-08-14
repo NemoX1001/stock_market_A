@@ -383,6 +383,9 @@ def build_samples(v2: pd.DataFrame, pool: pd.DataFrame,
     theme_cols = ["theme_leader", "theme_diffusion_ge3",
                   "max_is_top3_u_member", "height_gap", "u_concept_count",
                   "max_u_member_count", "max_u_market_share"]
+    null_on_missing = ["theme_leader", "theme_diffusion_ge3",
+                       "max_is_top3_u_member", "u_concept_count",
+                       "max_u_member_count", "max_u_market_share"]
     l1_pool = pool[pool["excluded"] == "False"].copy()
     l1_pool["_ret"] = _numeric(l1_pool["mother_net_return"])
     l1_pool = l1_pool[l1_pool["_ret"].notna()]
@@ -401,7 +404,7 @@ def build_samples(v2: pd.DataFrame, pool: pd.DataFrame,
         merged[col] = _bool_col(merged[col])
     if not raw:
         miss = _theme_missing(merged)
-        for col in theme_cols:
+        for col in null_on_missing:
             merged.loc[miss, col] = pd.NA
     for col in theme_cols[3:] + ["height_gap", "d1_open_pct", "d1_pct_chg",
                                  "d1_gap_pct"]:
@@ -426,7 +429,7 @@ def build_samples(v2: pd.DataFrame, pool: pd.DataFrame,
             g[col] = _bool_col(g[col])
         if not raw:
             miss = _theme_missing(g)
-            for col in theme_cols:
+            for col in null_on_missing:
                 g.loc[miss, col] = pd.NA
         for col in theme_cols[3:] + ["height_gap", "d1_open_pct",
                                      "d1_pct_chg"]:
