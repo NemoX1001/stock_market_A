@@ -581,10 +581,10 @@ def recompute_diagnosis(
                 if len(groups) == 2:
                     buckets = [
                         {"bucket": bucket, "n": int(g[0]),
-                         "mean_net": round(g[1], 6),
-                         "median_net": round(g[2], 6),
-                         "sum_net": round(g[3], 6),
-                         "win_rate": round(g[4], 6)}
+                         "mean_net": round(float(g[1]), 6),
+                         "median_net": round(float(g[2]), 6),
+                         "sum_net": round(float(g[3]), 6),
+                         "win_rate": round(float(g[4]), 6)}
                         for bucket, g in groups.items()
                     ]
                     bucket_means = {"low": buckets[0]["mean_net"],
