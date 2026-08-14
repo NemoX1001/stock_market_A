@@ -291,6 +291,8 @@ def main() -> None:
         "script_sha256": sha256(SCRIPT_PATH),
         "core": str(CORE_PATH.relative_to(PROJECT_ROOT)),
         "core_sha256": sha256(CORE_PATH),
+        "core_feature_diagnosis": str(CORE_FD_PATH.relative_to(PROJECT_ROOT)),
+        "core_feature_diagnosis_sha256": sha256(CORE_FD_PATH),
         "contract": str(CONTRACT_PATH.relative_to(PROJECT_ROOT)),
         "contract_sha256": sha256(CONTRACT_PATH),
         "inputs": audit["inputs"],
