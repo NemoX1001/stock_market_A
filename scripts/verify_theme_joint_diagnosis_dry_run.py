@@ -357,7 +357,9 @@ def _bh_fdr(p_values: list[float | None]) -> list[float | None]:
 
 
 def _bool_col(series: pd.Series) -> pd.Series:
-    return series.map(lambda v: {"True": True, "False": False}.get(v, v))
+    return series.map(
+        lambda v: {"True": True, "False": False}.get(v, v)
+    ).astype("object")
 
 
 def _theme_missing(frame: pd.DataFrame) -> pd.Series:
@@ -459,7 +461,7 @@ def compare_sample(report: pd.DataFrame, rebuilt: dict[str, pd.DataFrame],
     reb = rebuilt_all.set_index(key_cols)
     if len(rep.index.difference(reb.index)):
         raise RuntimeError("sample 业务键与独立复算不一致")
-    for col in key_cols + ["name", "board_streak", "return_type"]:
+    for col in ["name", "board_streak", "return_type"]:
         for key in reb.index:
             if str(rep.loc[key, col]) != str(reb.loc[key, col]):
                 raise RuntimeError(f"sample {col} 不一致: {key}")
