@@ -28,6 +28,33 @@
   记录）；`docs/STRATEGY_ROADMAP.md`（M4 状态、§2 现状、§7.3 O1 已执行）；
   `PROJECT_STATUS.md`（M4/M5 状态）；`docs/TECHNICAL_INDEX.md`（登记本层资产）。
 
+### walk-forward v2 分层回放（路线图 M5）实现与独立验收
+
+- 按路线图 M5/B2-D8/B2-D9 落点，v2 分层 walk-forward 以中性基线为主口径、L1 H3 /
+  L2 H4 为预登记描述性对照线（不判门禁），每层独立账户独立 g1–g6；执行层沿用
+  v1.2/v1.4 冻结参数不调参。
+- 新增全套冻结件：契约 `schemas/walk_forward_v2.json`（frozen_binding 绑定候选
+  `99cc8b8` + manifest `430742fc...b5279`；窗口 60/20、g1–g6、8 张输出）+ 计算模块
+  `scripts/walk_forward_v2.py` + 只读构建器 `scripts/run_walk_forward_v2_dry_run.py`
+  + 独立验收器 `scripts/verify_walk_forward_v2_dry_run.py` + 30 项单元测试。
+- 全区间 dry-run 与独立验收通过（报告 `253bb0e`、验收 `527d131`、manifest SHA-256
+  `7950021d...6b6e`）：eligible 6,085 / top2 1,376 / 主交易 801 / 可成交 202
+  （L1=91 L2=69 L3=42）/ 市场空仓 384 / 熔断跳过 212 / 交易日 366 / 数据库写入 0。
+- **结论：三层门禁 g1/g2/g3/g5 全不过（g4/g6 通过），中性基线无正期望证据**：L1
+  mean −1.58% / median −3.74%、L2 −0.81% / −4.14%、L3 −2.77% / −5.38%；最大回撤
+  L1 −56.0% / L2 −48.3% / L3 −60.0%；p10 全层 −7.57% ~ −12.52%；g5 全层失败（收益
+  集中于单一市场状态/市值分组）。对照线 L1 H3（81 笔可成交 mean −1.76%）、L2 H4
+  （46 笔 mean −1.08%）同为负，与 M4 诊断一致。→ 按 O4/S-D2 三层全不过：回前提
+  审查（预算内再 1 轮 v3）或转 O3（龙虎榜/资金流），不冻结真实资金、不接入
+  `run_daily.py`。
+- 实现/验收修复登记：`253bb0e`（构建器：空线守卫、gates 注入 layer）；`527d131`
+  （验收器 3 处口径修正：`VALID_PRIMARY_SOURCES` 补 `kpl_list_unconfirmed`、
+  `one_word_limit_down_unsellable` 按 D+1 一字跌停入口标记不判出口、g3 p10 改
+  pandas 分位逐位一致）。
+- 同步更新：`docs/WALK_FORWARD_V2_EVIDENCE.md`（证据全文）；`docs/STRATEGY_ROADMAP.md`
+  （M5 状态、§2 现状）；`PROJECT_STATUS.md`（M5 状态与下一步）；`docs/TECHNICAL_INDEX.md`
+  （登记本层资产）。
+
 ### 策略路线图评审与文档补全（README 导航、PROJECT_STATUS 路线图、v2 待拍板登记）
 
 - 新增 `docs/STRATEGY_ROADMAP.md`（评审版）：把散落在父协议/v1–v1.4/v2 设计与证据中
