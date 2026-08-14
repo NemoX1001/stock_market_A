@@ -42,6 +42,13 @@ python run_backfill.py 20260701 20260728
 - [`kpl_concept_cons` 回补设计](docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md)：题材成分回补工具规格
 - [`kpl_concept_cons` 发布手册](docs/KPL_CONCEPT_CONS_PUBLICATION_RUNBOOK.md)：题材成分发布、验收与回滚步骤
 - [`stk_auction` 回补设计](docs/STK_AUCTION_BACKFILL_DESIGN.md)：盘前集合竞价回补工具规格
+- [策略路线图](docs/STRATEGY_ROADMAP.md)：到真实资金前的目标、里程碑与判据（评审版，2026-08-14）
+- [逆势首板研究协议](docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md)：账户边界、特征契约、冻结流程与模拟盘门禁
+- [首板评分 v1 设计](docs/FIRST_BOARD_SCORING_V1_DESIGN.md)：候选池、特征-决策时点矩阵、评分骨架、交易纪律与版本迭代纪律
+- [board_ladder v2 设计](docs/BOARD_LADDER_V2_DESIGN.md)：连板梯队候选层（三层 ≤4 板 + 题材联合维度）
+- [board_ladder v2 证据](docs/BOARD_LADDER_V2_EVIDENCE.md)：v2 候选层 dry-run 与独立验收
+- [walk-forward 报告设计](docs/WALK_FORWARD_V1_REPORT_DESIGN.md)：已见样本回测、撮合/熔断/空仓/双槽与门禁口径
+- [特征诊断证据 v1.4](docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md)：A 级 = 0 → 回策略前提审查
 - [技术资产索引](docs/TECHNICAL_INDEX.md)：项目继承入口和资产状态
 - [数据库参考 DDL](sql/schema.sql)：新环境建表参考
 

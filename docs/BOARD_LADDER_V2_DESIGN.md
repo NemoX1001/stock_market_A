@@ -1,7 +1,9 @@
 # 小本金主板连板梯队策略 v2 设计（候选池板高扩展 + 题材联合维度）
 
 > 状态：实现完成（2026-08-12，B2-D1–D6 已拍板；候选层 dry-run 与独立验收通过，
-> 见 `docs/BOARD_LADDER_V2_EVIDENCE.md`；分层 walk-forward 与题材交互诊断待执行）
+> 见 `docs/BOARD_LADDER_V2_EVIDENCE.md`；分层 walk-forward 与题材交互诊断待执行；
+> 2026-08-14 评审建议：H1–H4 诊断前置（B2-D8）与通过后升排序（B2-D9）待拍板，
+> 见 `docs/STRATEGY_ROADMAP.md`）
 > 上级契约：`docs/YOUZHI_FIRST_BOARD_RESEARCH_PROTOCOL.md`（父协议）、
 > `docs/FIRST_BOARD_SCORING_V1_DESIGN.md`（v1 冻结件，§10 版本迭代与单变量纪律）、
 > `docs/FEATURE_DIAGNOSIS_V1_4_EVIDENCE.md`（v1.4 特征诊断：A 级 = 0 →
@@ -135,6 +137,8 @@
 | B2-D5 | 门禁：三层分别判定 vs 合并判定 | 分别判定，L3 < 30 笔只描述 | 判定口径 |
 | B2-D6 | 题材覆盖缺口：无标签候选处理 | 保留进池、特征 missing 档、覆盖率审计 | 覆盖偏差 |
 | B2-D7 | 市场情绪口径：`prev_first_board_count`/晋级率按 D-1 首板集合（v1 实现误用 D+1 事件集合，属前瞻泄漏） | 修正（已定），验收器独立交叉核对 | 市场摘要/候选上下文列 |
+| B2-D8 | H1–H4 题材交互诊断是否先于 v2 walk-forward 执行（候选 CSV 已含全部字段，可纯离线） | 建议接受（评审 2026-08-14） | M4/M5 顺序与优先级 |
+| B2-D9 | H1–H4 若出现预登记 A 级正信号，是否升为该层排序信号（修订 B2-D4"仅诊断"） | 建议接受（评审 2026-08-14，预登记判据触发） | 排序路径 |
 
 ## 9. 边界
 
