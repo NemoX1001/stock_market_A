@@ -169,9 +169,12 @@ def to_float(value: Any) -> float | None:
     if value is None or value == "":
         return None
     try:
-        return float(value)
+        parsed = float(value)
     except (TypeError, ValueError):
         return None
+    if math.isnan(parsed):
+        return None
+    return parsed
 
 
 def rebuild_row_hash(frame: pd.DataFrame, columns: list[str],
