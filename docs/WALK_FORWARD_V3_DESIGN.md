@@ -1,6 +1,7 @@
 # walk-forward v3 设计（v2 三层池 + v1.4 已验证过滤，S-D2 预算内最后一轮前提扩展）
 
-> 状态：设计草案（2026-08-15；V3-A/V3-B 已拍板 A，待实现）
+> 状态：已实现并独立验收（2026-08-15；报告 `08c5634` / 验收 `78cce3b`，结论
+> **三层 g1/g2/g3 全不过 → 按 S-D2 转 O3**，证据见 `docs/WALK_FORWARD_V3_EVIDENCE.md`）
 > 上级契约：`docs/STRATEGY_ROADMAP.md`（M5 退出链 O4/S-D2、前提探索预算）、
 > `docs/WALK_FORWARD_V2_DESIGN.md` / `docs/WALK_FORWARD_V2_EVIDENCE.md`（M5：三层
 > 门禁全不过）、`docs/BOARD_LADDER_V2_DESIGN.md`（v2 三层连板池）、

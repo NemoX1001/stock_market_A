@@ -4,6 +4,52 @@
 
 ## 2026-08-15
 
+### 连板清扫 S2 完整引擎实现（题材领涨 + T 日打板时点 + 弹性门禁，待 dry-run）
+
+- 依据 S2 离线预判（2026-08-15：打板时点把 v3 D+1 接力口径的明确负拉回接近零，
+  题材领涨是唯一显著正子集，母样本 n=319 +1.05% / PF 1.508，L1 n=248 +1.69% /
+  PF 2.06）实现完整引擎：契约 `schemas/walk_forward_s2.json`（frozen_binding 绑
+  v2 候选 `99cc8b8` + manifest `430742fc...b5279`；选择=题材领涨；执行=T 日
+  `up_limit` 排队买入 → T+1 卖；**对称 adj（U13 强制，禁止复制 v1–v3 单侧兜底）**；
+  弹性门禁 e1–e6；对照线 no_overheat / t1_open_exit）+ 计算模块
+  `scripts/walk_forward_s2.py`（过热过滤/题材领涨选择/双槽回放/弹性统计与门禁）
+  + 只读构建器 `scripts/run_walk_forward_s2_dry_run.py` + 独立验收器
+  `scripts/verify_walk_forward_s2_dry_run.py` + 34 项离线测试（24 核心 + 10 验收）。
+- 关键实现决策（S2-A/B/C 已拍板）：不截断——所有合格题材领涨全部进入 T 日排队，
+  双槽容量即上限；冻结候选内合格题材领涨 334 行（L1=262 / L2=49 / L3=23，
+  141 交易日）；过热日全池视角 75 日、题材领涨子集命中 24 日 / 56 行。
+- 验收器修复（实现期）：`BOOL_CSV_COLUMNS` 改用 `.get(filename, set())`；
+  `rank_in_day/is_top2` 计数括号；`VALID_EXIT_REASONS` 加入空串、`EXIT_BY_LINE`
+  检查限定已入场行、`market_state_skip` 不要求清空 `d1_trade_date`（sim 恒写）、
+  gross/net 勾稽限定 executable 行。
+- 设计/证据文档：`docs/WALK_FORWARD_S2_DESIGN.md`（完整）、
+  `docs/WALK_FORWARD_S2_EVIDENCE.md`（预判证据实锤，验收段待 dry-run 后回填）；
+  `docs/BOARD_LADDER_S2_TIMING_DESIGN.md` 状态更新、`docs/BOARD_LADDER_SWEEP_DESIGN.md`
+  拍板登记更新（S-S0/S-S1/S-S2）。dry-run 需用户执行（沙箱无法连 PostgreSQL）。
+
+### walk-forward v3 冻结件实现、全区间 dry-run 与独立验收（S-D2 最后一轮）
+
+- 提交 `08c5634` 落地 v3 全套冻结件：契约 `schemas/walk_forward_v3.json`
+  （frozen_binding 绑 v2 候选 `99cc8b8` + manifest `430742fc...b5279`、M5 基线
+  `253bb0e` + manifest `7950021d...6b6e`；新增 `filters.v1_4` 过热/分散过滤与
+  `control_lines.d2_open_exit` 描述性对照线）+ 计算模块 `scripts/walk_forward_v3.py`
+  （过滤/中性截断/双线模拟/滚动窗口/M5 基线引用）+ 只读构建器
+  `scripts/run_walk_forward_v3_dry_run.py` + 独立验收器
+  `scripts/verify_walk_forward_v3_dry_run.py` + 23 项离线测试。
+- 全区间 dry-run（366 交易日，数据库写入 0）：eligible 6,085→3,740（过热 1,328 行
+  /75 日、分散 1,270 行）→ top2 1,014 / 主交易 595 / 可成交 205（L1=99 L2=70
+  L3=36）；D+2 开盘对照线可成交 207；manifest SHA-256
+  `7f977c7a...05c4`。独立只读验收提交 `78cce3b` 通过（8 张产物逐行哈希/过滤与
+  中性截断/撮合与熔断/滚动窗口与分组/门禁与对照线/audit 勾稽全过）。
+- **结论：三层 g1/g2/g3 全不过（L2/L3 另加 g5 未过）**——v1.4 过滤只改善母样本
+  质量（L1 −0.14% / L2 −0.18% / L3 +0.44%），未传导到成交层（main 均值全负）；
+  D+2 开盘卖对照线全负且不优于 D+2 收盘卖（否定"M5 亏损来自 D+2 持有"）。按
+  设计 §6 / S-D2：**终止连板/竞价赛道，转 O3（龙虎榜/资金流）或换策略类型，不再
+  开 v4**；证据见 `docs/WALK_FORWARD_V3_EVIDENCE.md`。
+- 验收修复记录：提交 `78cce3b` 修正验收器 `overheat_days` 口径（原用
+  `excluded=="False" & filter_overheat` 恒为 0，改为按 `filter_overheat` 行去重
+  交易日，与构建器一致）+ 新增过热日回归测试（离线 54 项全过）。
+
 ### walk-forward v3 设计草案（S-D2 预算内最后一轮前提扩展，待实现）
 
 - 依据 M5 证据（三层门禁全不过）与 2026-08-15 离线预判起草
