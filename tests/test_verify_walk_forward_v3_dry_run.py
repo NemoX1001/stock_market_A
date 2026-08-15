@@ -733,6 +733,45 @@ class VerifyWalkForwardV3DryRunTests(unittest.TestCase):
             else:
                 self.assertIsNone(exp["rank_in_day"])
 
+    def test_survey_summary_overheat_days_matches_builder_semantics(self):
+        # 过热行过滤后 excluded=True，验收器必须按 filter_overheat 行统计
+        # 去重交易日，而不是按 excluded=="False"（否则过热日恒为 0）。
+        pool = pd.DataFrame([
+            {"layer": "L1", "trade_date": "20250116", "excluded": "True",
+             "is_top2": "False", "filtered": "True",
+             "filter_overheat": "True", "filter_dispersion": "False",
+             "exclude_reasons": "overheat_day_max_board_height_ge7",
+             "missing_reason": ""},
+            {"layer": "L2", "trade_date": "20250116", "excluded": "True",
+             "is_top2": "False", "filtered": "True",
+             "filter_overheat": "True", "filter_dispersion": "False",
+             "exclude_reasons": "overheat_day_max_board_height_ge7",
+             "missing_reason": ""},
+            {"layer": "L1", "trade_date": "20250120", "excluded": "True",
+             "is_top2": "False", "filtered": "True",
+             "filter_overheat": "True", "filter_dispersion": "False",
+             "exclude_reasons": "overheat_day_max_board_height_ge7",
+             "missing_reason": ""},
+            {"layer": "L1", "trade_date": "20250121", "excluded": "False",
+             "is_top2": "True", "filtered": "False",
+             "filter_overheat": "False", "filter_dispersion": "False",
+             "exclude_reasons": "", "missing_reason": ""},
+        ])
+        summary = verify_module.recompute_survey_summary(pool)
+        overheat_days = summary[
+            (summary["summary_type"] == "filter")
+            & (summary["summary_key"] == "overheat_days")
+        ]
+        self.assertEqual(len(overheat_days), 1)
+        self.assertEqual(overheat_days.iloc[0]["value"], "2")
+        l1_overheat = summary[
+            (summary["layer"] == "L1")
+            & (summary["summary_type"] == "filter")
+            & (summary["summary_key"] == "overheat_rows")
+        ]
+        self.assertEqual(l1_overheat.iloc[0]["value"], "2")
+        self.assertIn("20250116", summary["summary_key"].tolist())
+
 
 if __name__ == "__main__":
     unittest.main()

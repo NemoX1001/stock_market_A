@@ -995,6 +995,18 @@ def recompute_calmar(equity: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+def _count_overheat_days(pool: pd.DataFrame) -> int:
+    """过热日数，与构建器口径一致。
+
+    构建器在 v2 合格行上按 max_board_height>=7 判定过热日并把这些行标记
+    filter_overheat=True；过滤后这些行 excluded=True，因此不能再用
+    excluded=="False" 过滤，否则过热日恒为 0。
+    """
+    return int(
+        pool.loc[pool["filter_overheat"] == "True", "trade_date"].nunique()
+    )
+
+
 def recompute_survey_summary(pool: pd.DataFrame) -> pd.DataFrame:
     eligible = pool[pool["excluded"] == "False"]
     rows: list[dict[str, str]] = []
@@ -1042,10 +1054,7 @@ def recompute_survey_summary(pool: pd.DataFrame) -> pd.DataFrame:
             "summary_key": "filtered_rows",
             "value": str(int(layer_pool["filtered"].eq("True").sum())),
         })
-    overheat_days = pool.loc[
-        (pool["excluded"] == "False") & pool["filter_overheat"].eq("True"),
-        "trade_date",
-    ].nunique()
+    overheat_days = _count_overheat_days(pool)
     rows.append({
         "layer": "",
         "summary_type": "filter",
@@ -1514,13 +1523,7 @@ def verify_run_dir(
             (pool["filter_dispersion"] == "True").sum()
         ),
         "filtered_rows": int((pool["filtered"] == "True").sum()),
-        "overheat_days": int(
-            pool.loc[
-                (pool["excluded"] == "False")
-                & (pool["filter_overheat"] == "True"),
-                "trade_date",
-            ].nunique()
-        ),
+        "overheat_days": _count_overheat_days(pool),
         "eligible_final": int((pool["excluded"] == "False").sum()),
     }
     for key, value in expected_filter_counts.items():
