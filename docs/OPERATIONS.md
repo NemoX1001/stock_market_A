@@ -258,6 +258,10 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 和失败规则见
 `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
 
+发布链路自 2026-08-15 起支持每日增量：`prepare` 对无继承的 schema v5 运行按
+`incremental` 模式生成计划，只允许追加到已发布最大 `trade_date` 之后；步骤见
+`docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §5。
+
 提交 `f5dea55` 的第三次运行完整发出交易日历和 U/D/Z 共 4 次请求，但源行混合有效与空
 时间时触发 Pandas `int > None` 比较错误；分区落盘和数据库写入仍为 0。校验已改为先
 筛选两端均非空的行再比较。三个失败目录均须保留。

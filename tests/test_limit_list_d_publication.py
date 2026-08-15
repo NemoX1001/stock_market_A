@@ -34,7 +34,9 @@ from limit_list_d_publication import (  # noqa: E402
     RUN_TABLE,
     load_verified_run,
     partition_publication_totals,
+    publication_mode,
     read_plan,
+    require_incremental_append,
     require_initial_target_empty,
     sha256,
     verify_backup,
@@ -53,6 +55,7 @@ EMPTY_TARGET = {
     "overlapping_run_rows": 0,
     "same_manifest_rows": 0,
     "same_run_id_rows": 0,
+    "published_max_trade_date": None,
 }
 
 
@@ -161,6 +164,44 @@ def build_complete_run(root: Path) -> Path:
     return root
 
 
+def build_incremental_run(root: Path) -> Path:
+    script_hash = hashlib.sha256(BACKFILL_SCRIPT.read_bytes()).hexdigest()
+    config = create_run_config(
+        start_date="20260729",
+        end_date="20260730",
+        commit="a" * 40,
+        script_hash=script_hash,
+        dependencies={},
+        database={"database": "stock_db", "database_rows_modified": 0},
+        inheritance=None,
+    )
+    run_path = root / "run.json"
+    run_path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
+    run_path.chmod(0o600)
+    partitions = []
+    for trade_date in ("20260729", "20260730"):
+        metadata = write_partition(
+            root,
+            trade_date=trade_date,
+            frame=source_frame(trade_date),
+            type_rows={"U": 1, "D": 0, "Z": 0},
+            fetch_details=single_fetch_details(),
+            fetched_at="2026-08-02T00:00:00+08:00",
+            request_count=3,
+        )
+        partitions.append(metadata)
+    manifest, summary = build_manifest(
+        config=config,
+        trade_dates=["20260729", "20260730"],
+        partitions=partitions,
+        sessions=[{"request_count": 1, "status": "complete"}],
+        database={"transaction_read_only": "on", "target_rows_before": 0},
+        status="complete",
+    )
+    persist_manifest(root, manifest, summary)
+    return root
+
+
 def make_plan(run_dir: Path) -> dict:
     config, manifest, partitions = load_verified_run(run_dir)
     return {
@@ -169,6 +210,7 @@ def make_plan(run_dir: Path) -> dict:
         "status": "validated",
         "created_at": "2026-08-01T00:00:00+08:00",
         "target_database": "stock_db",
+        "publication_mode": publication_mode(manifest),
         "publication_run_id": "22222222-2222-2222-2222-222222222222",
         "publication_git_commit": "e" * 40,
         "script_sha256": {},
@@ -221,6 +263,53 @@ class LimitListDPublicationTests(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "继承证明不完整"):
                 load_verified_run(run_dir)
+
+    def test_incremental_run_without_inheritance_revalidates(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config, manifest, partitions = load_verified_run(
+                build_incremental_run(Path(temp_dir))
+            )
+            self.assertEqual(publication_mode(manifest), "incremental")
+            self.assertEqual(config["start_date"], "20260729")
+            self.assertEqual(manifest["rows"], 2)
+            self.assertEqual(len(partitions), 2)
+
+    def test_incremental_rejects_partition_provenance(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            run_dir = build_incremental_run(Path(temp_dir))
+            metadata_path = run_dir / "partitions/20260730.json"
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["inherited_from"] = {
+                "run_id": "11111111-1111-1111-1111-111111111111",
+                "schema_version": 4,
+                "git_commit": "b" * 40,
+                "source_manifest_sha256": "c" * 64,
+                "source_metadata_sha256": "d" * 64,
+                "source_file_sha256": metadata["file_sha256"],
+            }
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            metadata_path.chmod(0o600)
+            with self.assertRaisesRegex(RuntimeError, "不得携带"):
+                load_verified_run(run_dir)
+
+    def test_incremental_rejects_manifest_inherited_counts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            run_dir = build_incremental_run(Path(temp_dir))
+            manifest_path = run_dir / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["inherited_partition_count"] = 1
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "不接受继承分区"):
+                load_verified_run(run_dir)
+
+    def test_incremental_requires_tail_append_after_published_max(self):
+        state = dict(EMPTY_TARGET)
+        state["published_max_trade_date"] = "20260728"
+        require_incremental_append(state, "20260814")
+        with self.assertRaisesRegex(RuntimeError, "只允许追加"):
+            require_incremental_append(state, "20260728")
+        with self.assertRaisesRegex(RuntimeError, "只允许追加"):
+            require_incremental_append(state, "20250101")
 
     def test_publication_rejects_partition_provenance_drift(self):
         with tempfile.TemporaryDirectory() as temp_dir:

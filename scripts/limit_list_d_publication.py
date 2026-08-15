@@ -164,6 +164,11 @@ def partition_retry_count(item: dict[str, Any]) -> int:
     return retries
 
 
+def publication_mode(manifest: dict[str, Any]) -> str:
+    """首轮全量（带 schema v4 继承证明）或每日增量（无继承）发布模式。"""
+    return "initial" if isinstance(manifest.get("inheritance"), dict) else "incremental"
+
+
 def partition_publication_totals(
     partitions: list[dict[str, Any]],
 ) -> dict[str, int]:
@@ -234,31 +239,43 @@ def load_verified_run(
         raise RuntimeError("limit_list_d 可得性质量必须为 unknown")
     if manifest["source_quality_rules"] != SOURCE_QUALITY_RULES:
         raise RuntimeError("dry-run 源质量规则不是当前 schema v5 契约")
+    mode = publication_mode(manifest)
     inheritance = manifest["inheritance"]
-    if not isinstance(inheritance, dict):
-        raise RuntimeError("首轮发布只接受带完整继承证明的 schema v5 运行")
-    inheritance_expected = {
-        "source_schema_version": 4,
-        "source_status": "complete",
-        "inherited_partitions": total,
-        "inherited_rows": rows,
-        "database_rows_modified": 0,
-    }
-    inheritance_mismatches = {
-        key: {"expected": value, "actual": inheritance.get(key)}
-        for key, value in inheritance_expected.items()
-        if inheritance.get(key) != value
-    }
-    if inheritance_mismatches:
-        raise RuntimeError(
-            "schema v5 继承证明不完整: "
-            + json.dumps(inheritance_mismatches, ensure_ascii=False)
-        )
-    if (
-        int(manifest["inherited_partition_count"]) != total
-        or int(manifest["inherited_rows"]) != rows
-    ):
-        raise RuntimeError("schema v5 清单继承计数无法勾稽")
+    if mode == "initial":
+        if not isinstance(inheritance, dict):
+            raise RuntimeError("首轮发布只接受带完整继承证明的 schema v5 运行")
+        inheritance_expected = {
+            "source_schema_version": 4,
+            "source_status": "complete",
+            "inherited_partitions": total,
+            "inherited_rows": rows,
+            "database_rows_modified": 0,
+        }
+        inheritance_mismatches = {
+            key: {"expected": value, "actual": inheritance.get(key)}
+            for key, value in inheritance_expected.items()
+            if inheritance.get(key) != value
+        }
+        if inheritance_mismatches:
+            raise RuntimeError(
+                "schema v5 继承证明不完整: "
+                + json.dumps(inheritance_mismatches, ensure_ascii=False)
+            )
+        if (
+            int(manifest["inherited_partition_count"]) != total
+            or int(manifest["inherited_rows"]) != rows
+        ):
+            raise RuntimeError("schema v5 清单继承计数无法勾稽")
+        source_manifest_sha = str(inheritance.get("source_manifest_sha256", ""))
+        if not re.fullmatch(r"[0-9a-f]{64}", source_manifest_sha):
+            raise RuntimeError("schema v4 来源 manifest SHA-256 非法")
+    else:
+        if (
+            int(manifest["inherited_partition_count"]) != 0
+            or int(manifest["inherited_rows"]) != 0
+        ):
+            raise RuntimeError("增量发布不接受继承分区")
+        source_manifest_sha = ""
     source_script = PROJECT_ROOT / str(manifest["script"])
     if (
         not source_script.is_file()
@@ -317,36 +334,38 @@ def load_verified_run(
         raise RuntimeError("会话请求数合计与清单不一致")
     if _quality_totals(partitions) != manifest["source_quality_counts"]:
         raise RuntimeError("分区源质量计数合计与清单不一致")
-    source_manifest_sha = str(inheritance.get("source_manifest_sha256", ""))
-    if not re.fullmatch(r"[0-9a-f]{64}", source_manifest_sha):
-        raise RuntimeError("schema v4 来源 manifest SHA-256 非法")
     for item in partitions:
         date = str(item["trade_date"])
         inherited = item.get("inherited_from")
-        if not isinstance(inherited, dict):
-            raise RuntimeError(f"{date} 缺少逐分区继承证明")
-        expected_provenance = {
-            "run_id": inheritance.get("source_run_id"),
-            "schema_version": 4,
-            "git_commit": inheritance.get("source_git_commit"),
-            "source_manifest_sha256": source_manifest_sha,
-            "source_file_sha256": item["file_sha256"],
-        }
-        mismatches = {
-            key: {"expected": value, "actual": inherited.get(key)}
-            for key, value in expected_provenance.items()
-            if inherited.get(key) != value
-        }
-        if mismatches:
+        if mode == "initial":
+            if not isinstance(inherited, dict):
+                raise RuntimeError(f"{date} 缺少逐分区继承证明")
+            expected_provenance = {
+                "run_id": inheritance.get("source_run_id"),
+                "schema_version": 4,
+                "git_commit": inheritance.get("source_git_commit"),
+                "source_manifest_sha256": source_manifest_sha,
+                "source_file_sha256": item["file_sha256"],
+            }
+            mismatches = {
+                key: {"expected": value, "actual": inherited.get(key)}
+                for key, value in expected_provenance.items()
+                if inherited.get(key) != value
+            }
+            if mismatches:
+                raise RuntimeError(
+                    f"{date} 继承证明与根清单不一致: "
+                    + json.dumps(mismatches, ensure_ascii=False)
+                )
+            if not re.fullmatch(
+                r"[0-9a-f]{64}",
+                str(inherited.get("source_metadata_sha256", "")),
+            ):
+                raise RuntimeError(f"{date} 来源侧车 SHA-256 非法")
+        elif inherited is not None:
             raise RuntimeError(
-                f"{date} 继承证明与根清单不一致: "
-                + json.dumps(mismatches, ensure_ascii=False)
+                f"{date} 增量运行不得携带逐分区继承证明"
             )
-        if not re.fullmatch(
-            r"[0-9a-f]{64}",
-            str(inherited.get("source_metadata_sha256", "")),
-        ):
-            raise RuntimeError(f"{date} 来源侧车 SHA-256 非法")
         _require_mode(
             run_dir / "partitions" / str(item["file"]), 0o600
         )
@@ -359,13 +378,14 @@ def load_verified_run(
     for item in partitions:
         date = str(item["trade_date"])
         row = by_date[date]
+        expected_inherited = "True" if mode == "initial" else "False"
         checks = (
             int(row["rows"]) == int(item["rows"]),
             int(row["unique_keys"]) == int(item["unique_keys"]),
             int(row["request_count"]) == int(item["request_count"]),
             row["file_sha256"] == item["file_sha256"],
             row["history_quality"] == item["history_quality"],
-            row["inherited"] == "True",
+            row["inherited"] == expected_inherited,
             all(
                 int(row[key]) == int(item["source_quality_counts"][key])
                 for key in QUALITY_COUNT_KEYS
@@ -439,15 +459,33 @@ def target_state(
             "SELECT count(*) FROM limit_event_ingest_runs "
             "WHERE run_id=CAST(:run_id AS uuid)"
         ), values).scalar_one()),
+        "published_max_trade_date": conn.execute(text(
+            "SELECT max(trade_date) FROM raw_limit_list_d"
+        )).scalar_one(),
     }
 
 
 def require_initial_target_empty(state: dict[str, int]) -> None:
-    nonzero = {key: int(value) for key, value in state.items() if int(value) != 0}
+    nonzero = {
+        key: value
+        for key, value in state.items()
+        if key != "published_max_trade_date"
+        and value is not None
+        and int(value) != 0
+    }
     if nonzero:
         raise RuntimeError(
-            "首轮 limit_list_d 发布只允许完全空的目标区间: "
+            "limit_list_d 发布只允许完全空的目标区间: "
             + json.dumps(nonzero, ensure_ascii=False, sort_keys=True)
+        )
+
+
+def require_incremental_append(state: dict[str, Any], start_date: str) -> None:
+    published_max = state.get("published_max_trade_date")
+    if published_max is not None and start_date <= str(published_max):
+        raise RuntimeError(
+            "增量发布只允许追加到已发布区间之后: "
+            f"run start_date={start_date} 不晚于已发布 max={published_max}"
         )
 
 
@@ -517,6 +555,16 @@ def read_plan(
     if plan["expected_database_writes"] != expected_writes:
         raise RuntimeError("发布计划预计写入行数无法勾稽")
     require_initial_target_empty(plan["target_before"])
+    mode = publication_mode(manifest)
+    planned_mode = plan.get("publication_mode")
+    if planned_mode is not None and planned_mode != mode:
+        raise RuntimeError(
+            f"发布计划模式 {planned_mode} 与 dry-run 清单 {mode} 不一致"
+        )
+    if mode == "incremental":
+        require_incremental_append(
+            plan["target_before"], str(plan["start_date"])
+        )
     if verify_environment:
         require_clean_git(str(plan["publication_git_commit"]))
         if publication_script_hashes() != plan["script_sha256"]:
@@ -591,7 +639,7 @@ def verify_backup(
         if header != details["columns"] or rows != int(details["row_count"]):
             raise RuntimeError(f"{label} 备份表头或行数与清单不一致")
         if rows != 0:
-            raise RuntimeError("首轮发布的目标备份必须证明目标区间为空")
+            raise RuntimeError("发布前目标备份必须证明目标区间为空")
     return backup, sha256(path)
 
 

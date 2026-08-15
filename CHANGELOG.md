@@ -4,6 +4,22 @@
 
 ## 2026-08-15
 
+### 发布链路支持每日增量（无继承 schema v5 追加）
+
+- `limit_list_d_publication.py`：`load_verified_run` 接受无继承的完整 schema v5
+  运行（要求 `inherited_partition_count=0`、`inherited_rows=0`、逐分区无
+  `inherited_from`、summary `inherited=False`）；`target_state` 新增
+  `published_max_trade_date`；新增 `require_incremental_append`——增量计划只允许
+  追加到已发布最大 `trade_date` 之后。
+- `prepare_limit_list_d_publication.py`：自动识别 `publication_mode=incremental`
+  并写入计划；backup/publish/rollback 复用既有 run_id/区间约束，仅更新文案。
+- 测试新增 4 项（增量运行复验、拒绝携带继承证明、拒绝清单继承计数、尾部追加
+  不变量）；limit_list_d 相关 46 项回归全过。
+- 运行手册新增 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §5 每日增量步骤
+  （dry-run → prepare → backup → publish dry-run → --apply → 独立验收 SQL）。
+
+## 2026-08-15
+
 ### 回填 dry-run 数据库守卫改为目标区间计数（支持每日增量）
 
 - 提交 `793801d`：`backfill_limit_list_d_dry_run.py` 及三个同构脚本

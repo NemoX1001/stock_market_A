@@ -1,4 +1,4 @@
-"""Create a read-only proof that the initial limit_list_d target is empty."""
+"""Create a read-only proof that the limit_list_d target interval is empty."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from runtime import PROJECT_ROOT
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="只读备份 limit_list_d 首次发布前的空目标区间"
+        description="只读备份 limit_list_d 发布前的空目标区间"
     )
     parser.add_argument("plan_json", type=Path)
     args = parser.parse_args()

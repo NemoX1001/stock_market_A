@@ -138,7 +138,72 @@ python scripts/rollback_limit_list_d_publication.py 已提交发布回执.json \
   --confirm-run-id 发布运行UUID
 ```
 
-## 5. 事务与失败门禁
+## 5. 每日增量发布
+
+首轮全量发布（提交 `20a797c`，161,958 行 / 1,615 日）之后，新交易日通过无继承的
+schema v5 dry-run 追加到已发布区间之后：
+
+1. 单日回填 dry-run（工具只按目标区间检查是否已存在，不再要求全表为空）：
+
+```bash
+python scripts/backfill_limit_list_d_dry_run.py 20260814 20260814
+```
+
+2. 生成发布计划（只读，发布模式自动识别为 `incremental`）：
+
+```bash
+python scripts/prepare_limit_list_d_publication.py \
+  reports/limit_list_d_backfill_dry_run_20260814_20260814_<hash> \
+  --target-database stock_db
+```
+
+3. 备份空目标区间（只读）：
+
+```bash
+python scripts/backup_limit_list_d_target.py \
+  reports/limit_list_d_publication_plan_stock_db_<run_id>.json
+```
+
+4. 发布 dry-run（整事务回滚）：
+
+```bash
+python scripts/publish_limit_list_d.py 发布计划.json 备份目录/manifest.json
+```
+
+5. 正式追加，必须同时确认数据库名和目标行数：
+
+```bash
+python scripts/publish_limit_list_d.py 发布计划.json 备份目录/manifest.json \
+  --apply \
+  --confirm-target stock_db \
+  --confirm-rows <目标行数>
+```
+
+6. 独立只读验收（按 run_id 与区间，与首轮同一 SQL）：
+
+```bash
+psql -X -d stock_db \
+  -v run_id=发布运行UUID \
+  -v expected_rows=<目标行数> \
+  -v expected_partitions=<目标日数> \
+  -v start_date=20260814 \
+  -v end_date=20260814 \
+  -v expected_reversed=0 \
+  -v expected_zero_time=0 \
+  -v expected_zero_market=0 \
+  -v expected_fallback_partitions=<按 dry-run 侧车> \
+  -v expected_retries=<按 dry-run 侧车> \
+  -v expected_request_count=<按 dry-run 清单> \
+  -f sql/validate_limit_list_d_publication.sql
+```
+
+增量不变量：dry-run 无继承（`inherited_partition_count=0`、`inherited_rows=0`、
+summary `inherited=False`）；目标区间在 `raw_limit_list_d`/`limit_event_partitions`
+中必须为空且无重叠运行；`start_date` 必须严格晚于已发布最大 `trade_date`（只允许
+追加尾部，不允许在已发布区间中间插入）；计划记录 `publication_mode=incremental`，
+备份/publish/回滚仍按同一 run_id 区间约束执行。
+
+## 6. 事务与失败门禁
 
 - 发布和回滚均取得 endpoint 专用 `pg_advisory_xact_lock`；
 - 默认路径必须显式 `transaction.rollback()`；
@@ -149,7 +214,7 @@ python scripts/rollback_limit_list_d_publication.py 已提交发布回执.json \
 - 回滚只删除发布回执绑定的一个 `run_id`，发现区间内其他运行数据时拒绝继续；
 - 生产计划、生产备份、生产 dry-run 和生产 `--apply` 必须分别授权。
 
-## 6. 当前权限结论
+## 7. 当前权限结论
 
 隔离测试库演练和生产发布均已闭环。生产回滚未执行；若将来确需回滚，必须单独授权并在
 提交 `20a797c` 的干净目录中使用本次正式发布回执，精确确认生产数据库名和发布 `run_id`。

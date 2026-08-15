@@ -18,7 +18,9 @@ from limit_list_d_publication import (
     git_state,
     load_verified_run,
     partition_publication_totals,
+    publication_mode,
     publication_script_hashes,
+    require_incremental_append,
     require_initial_target_empty,
     require_read_only,
     sha256,
@@ -45,6 +47,7 @@ def main() -> None:
     if dirty:
         raise RuntimeError("工作树不干净，拒绝生成无法复现的发布计划")
     config, manifest, partitions = load_verified_run(args.run_dir)
+    mode = publication_mode(manifest)
     manifest_path = args.run_dir.resolve() / "manifest.json"
     manifest_sha = sha256(manifest_path)
     publication_run_id = str(uuid.uuid4())
@@ -67,6 +70,10 @@ def main() -> None:
                 publication_run_id=publication_run_id,
             )
             require_initial_target_empty(before)
+            if mode == "incremental":
+                require_incremental_append(
+                    before, str(config["start_date"])
+                )
             transaction.rollback()
     finally:
         engine.dispose()
@@ -83,6 +90,7 @@ def main() -> None:
         "target_database": target_database,
         "database_user": database_user,
         "transaction_read_only": "on",
+        "publication_mode": mode,
         "publication_run_id": publication_run_id,
         "publication_git_commit": commit,
         "git_dirty": False,
@@ -123,7 +131,7 @@ def main() -> None:
         os.umask(previous_umask)
     print(f"发布计划已生成：{output.resolve()}")
     print(
-        f"  预计写入 {plan['raw_rows']} 条原始行、"
+        f"  发布模式={mode} / 预计写入 {plan['raw_rows']} 条原始行、"
         f"{plan['trade_dates']} 条分区日志、1 条运行日志"
     )
     print("  数据库写入：0 行")
