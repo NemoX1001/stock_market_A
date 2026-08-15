@@ -4,6 +4,20 @@
 
 ## 2026-08-15
 
+### 回填 dry-run 数据库守卫改为目标区间计数（支持每日增量）
+
+- 提交 `793801d`：`backfill_limit_list_d_dry_run.py` 及三个同构脚本
+  （`backfill_kpl_list_dry_run.py` / `backfill_kpl_concept_cons_dry_run.py` /
+  `backfill_stk_auction_dry_run.py`）的 `database_state()` 由全表
+  `count(*)` 改为按 `trade_date BETWEEN :start_date AND :end_date` 计数；
+  生产库已有历史数据时不再误拦单日增量 dry-run，仅拒绝目标区间已存在的重复运行。
+- 20260814 单日 dry-run 通过：91 行 / 91 唯一键 / 4 次请求
+  （`reports/limit_list_d_backfill_dry_run_20260814_20260814_793801ddeef9`）。
+- 60 项离线回归（limit_list_d / kpl_list / kpl_concept_cons / stk_auction 四
+  个 backfill 模块）全部通过；`docs/OPERATIONS.md` 同步更新守卫语义。
+
+## 2026-08-15
+
 ### M6 每日信号工具落地（只读，从库复刻冻结语义）
 
 - 新增 `scripts/m6_daily_signal.py`（只读单日信号工具，T 收盘 → 次日信号清单）：
