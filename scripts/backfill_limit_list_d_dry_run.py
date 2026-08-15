@@ -971,7 +971,7 @@ def dependency_sha256() -> dict[str, str]:
     }
 
 
-def database_state() -> dict[str, Any]:
+def database_state(start_date: str, end_date: str) -> dict[str, Any]:
     engine = get_engine()
     try:
         with engine.connect() as conn:
@@ -985,8 +985,13 @@ def database_state() -> dict[str, Any]:
             )
             target_rows = int(
                 conn.execute(
-                    text("SELECT count(*) FROM raw_limit_list_d")
-                ).scalar_one()
+                    text("SELECT count(*) FROM raw_limit_list_d "
+                    "WHERE trade_date BETWEEN :start_date AND :end_date"),
+                {
+                    "start_date": start_date,
+                    "end_date": end_date,
+                },
+            ).scalar_one()
             )
             transaction.rollback()
         if read_only != "on":
@@ -996,8 +1001,8 @@ def database_state() -> dict[str, Any]:
             )
         if target_rows != 0:
             raise RuntimeError(
-                f"raw_limit_list_d 已有 {target_rows} 行，"
-                "当前初始 dry-run 拒绝继续"
+                f"raw_limit_list_d 目标区间 {start_date}..{end_date} "
+                f"已有 {target_rows} 行，拒绝重复 dry-run"
             )
         return {
             "database": database,
@@ -1295,7 +1300,7 @@ def main() -> None:
         raise RuntimeError("工作树不干净，拒绝生成无法精确复现的历史 dry-run")
     script_hash = file_sha256(SCRIPT_PATH)
     dependencies = dependency_sha256()
-    db_state = database_state()
+    db_state = database_state(start_date, end_date)
     pro = get_tushare_pro()
     reader = ApiReader(
         minimum_interval=60.0 / args.requests_per_minute,

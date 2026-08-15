@@ -253,8 +253,9 @@ python scripts/backfill_limit_list_d_dry_run.py 20260728 20260728 \
 的第二次运行观察到前导零被 Pandas 移除的 `93436`，同样在落盘前失败。两次运行均为
 数据库修改 0 行，失败目录禁止续跑。校验现接受 5–6 位纯数字紧凑时间和 `HH:MM:SS`，
 5 位值仅在校验副本中左补零，源文本不改写。再次重试仍需单独授权并使用新提交、新目录。
-工具会在 PostgreSQL 只读事务中确认 `raw_limit_list_d=0`，不会修改已经发布的
-`raw_kpl_list`。完整字段、质量分级、续跑和失败规则见
+工具会在 PostgreSQL 只读事务中确认目标区间在 `raw_limit_list_d` 无既有行（增量
+回填不要求全表为空），不会修改已经发布的 `raw_kpl_list`。完整字段、质量分级、续跑
+和失败规则见
 `docs/LIMIT_LIST_D_BACKFILL_RUNBOOK.md`。
 
 提交 `f5dea55` 的第三次运行完整发出交易日历和 U/D/Z 共 4 次请求，但源行混合有效与空
