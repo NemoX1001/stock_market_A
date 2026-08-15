@@ -4,12 +4,14 @@
 
 ## 2026-08-15
 
-### S2 验收器最后清理（FutureWarning 消除，待提交后干净验收）
+### S2 验收器最后清理（FutureWarning 消除，最终无警告验收提交 d5c86fc）
 
 - `survey_summary` 月份统计 `replace("", float("nan"))` 触发 pandas
   "Downcasting behavior in replace" 警告（`infer_objects` 无法抑制——警告在
   `replace` 内部降级时已发出）；改 `.replace("", None)`（object 列不降级）彻底
-  消除，38 项离线测试保持全过。
+  消除，38 项离线测试保持全过；提交 `d5c86fc` 后对全区间报告
+  `28a9403` 的独立只读验收无警告通过（`docs/WALK_FORWARD_S2_EVIDENCE.md` §1
+  回执已回填），S2 证据闭环完成。
 
 ### S2 dry-run 验收器真实数据修复（adj_symmetric_raw 口径 + 交叉核对优先顺序）
 
