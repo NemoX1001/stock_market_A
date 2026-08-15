@@ -412,6 +412,7 @@ def main() -> None:
     group_by_layer: dict[str, list[dict[str, Any]]] = {}
     mother_stats_by_layer: dict[str, dict[str, Any]] = {}
     executable_by_layer: dict[str, int] = {}
+    executable_by_line: dict[str, dict[str, int]] = {}
 
     for layer in LAYERS:
         layer_pool = pool[pool["layer"] == layer].reset_index(drop=True)
