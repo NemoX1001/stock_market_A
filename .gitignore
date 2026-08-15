@@ -16,3 +16,4 @@ rich_limit_data.csv
 复盘_*.csv
 run_backfill.py.txt
 .DS_Store
+m6/signals/

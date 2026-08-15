@@ -173,6 +173,14 @@
 | `docs/M6_FORWARD_SIM_DESIGN.md` | M6 前向模拟设计（2026-08-15，用户拍板冻结 **main × T+1 开盘卖** L1）：通过/失败判据（e1–e6 前向复算 + g6 实际成交偏差 ≤ 阈值）、每日流程（run_daily → v2 单日构建 → m6_daily_signal 信号清单 → 9:25 人工记录 → T+1 开盘卖）、记录表 schema（trades/daily_log/equity）、预算（≥2 个自然月，上限 6 个月）与退出纪律、U3 真实竞价价衔接 |
 | `reports/walk_forward_s2_2_report_20250116_20260728_5095c7834f39_20260815_182636/` | S2-2 全区间 dry-run 产物；manifest SHA-256 `8ab9d6a4...1f35`；独立只读验收（提交 `5095c78`）通过；证据见 `docs/WALK_FORWARD_S2_2_EVIDENCE.md` |
 | `reports/walk_forward_s2_2_report_20250116_20250127_5095c7834f39_20260815_182429/` | S2-2 短区间冒烟产物（8 交易日，L1 eligible=4/executable=4，sel_f6/sel_f4 各 3 笔；不纳入正式验收） |
+| `scripts/m6_daily_signal.py` | M6 每日信号工具（2026-08-15，只读）：T 收盘 → 次日信号清单；不复用冻结哈希绑定构建器，从生产库表复刻冻结语义（事件层 `limit_event_normalized_v1_source.sql` + 冻结 normalize_record；概念层 raw_kpl_concept_cons × raw_kpl_list + 冻结 kpl_concept_research；行情层 daily_price/stock_basic/index_daily）；输出 `m6/signals/T_YYYYMMDD.csv`（excluded/theme_leader/overheat/market_state_up/is_signal/up_limit/one_word_t_open + row_hash）与 m6/daily_log.csv 信号侧行；数据库写入 0 |
+| `scripts/verify_m6_daily_signal.py` | M6 每日信号独立验收器（2026-08-15，只读）：契约/行哈希/业务键、信号语义（is_signal == 合格 & 领涨 & 不过热 & 非 up）、数据库重算逐行比对、冻结候选交叉核对（--frozen-candidates，窗口内生效） |
+| `tests/test_m6_daily_signal.py` | 已通过；10 项离线测试：冻结真值回归（20260728 theme_leader 10/10、streak/layer 全一致、concept_day 指标逐值一致）+ 组装/过热/市场状态/一字板/行哈希单测 |
+| `tests/test_verify_m6_daily_signal.py` | 已通过；9 项验收器离线测试（契约/哈希/业务键/信号语义/冻结交叉核对 + 篡改拒绝） |
+| `templates/m6_trades.csv` | M6 记录表模板（人工）：signal_date/ts_code/name/layer/theme_leader/overheat/market_state_up/up_limit/auction_price/filled/fill_reason/exit_date/open_price/gross_return/net_return/notes（M6 §4） |
+| `templates/m6_daily_log.csv` | M6 每日记录模板：信号侧由工具写入（pool/eligible/theme_leaders/signals/overheat_skip/market_state/max_board_height）+ 人工字段（fillable/filled/exited/notes） |
+| `templates/m6_equity.csv` | M6 净值记录模板：与 dry-run 同构双槽净值/回撤日线（按真实成交价回放） |
+| `docs/M6_DAILY_SIGNAL.md` | M6 每日信号工具运行手册（2026-08-15）：职责与冻结语义、每日操作、试点验收命令、记录表人工部分、数据质量与边界 |
 | `docs/BOARD_LADDER_S2_TIMING_DESIGN.md` | 连板清扫 S2 打板时点预判设计（2026-08-15）：时点错配假设、主口径、两轮数据质量修复（adj_factor 单侧兜底漏洞 → 对称口径，登记 U13）、预判结果（题材领涨唯一显著正子集）；状态已更新为"预判完成 + 完整引擎已实现待跑" |
 | `docs/BOARD_LADDER_SWEEP_DESIGN.md` | 连板赛道可能性清扫设计（2026-08-15）：S0–S6 探索线总表、S1 择时降级为前置过滤、S2 题材领涨诊断、待拍板登记（S-S0/S-S1/S-S2 已拍板）、未探究方案登记簿 U1–U13（只增不减，复盘时必须拿出） |
 | `docs/WALK_FORWARD_V3_DESIGN.md` | walk-forward v3 设计草案（2026-08-15，S-D2 预算内最后一轮）：主口径 = v2 三层池 + v1.4 已验证过滤（过热/分散）+ 中性截断 + v1.2 执行冻结；D+2 开盘卖描述性对照；离线预判过滤后 `amount_yi` top1 母样本三层全转正（T+0 口径，待实测）；V3-A/V3-B 已拍板 |

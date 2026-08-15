@@ -4,6 +4,31 @@
 
 ## 2026-08-15
 
+### M6 每日信号工具落地（只读，从库复刻冻结语义）
+
+- 新增 `scripts/m6_daily_signal.py`（只读单日信号工具，T 收盘 → 次日信号清单）：
+  不复用绑定冻结哈希的 v2 构建器，直接从生产库表复刻冻结语义——事件层跑
+  `sql/limit_event_normalized_v1_source.sql`（raw_limit_list_d × raw_kpl_list）
+  + 冻结 `normalize_record`；概念层读 raw_kpl_concept_cons × raw_kpl_list +
+  冻结 `kpl_concept_research` 计算；行情层读 daily_price / stock_basic /
+  index_daily（000001.SH 近 20 日 cum20 → market_state，skip=["up"]）。
+  输出 `m6/signals/T_YYYYMMDD.csv`（候选池逐行 excluded/theme_leader/overheat/
+  market_state_up/is_signal/up_limit/one_word_t_open + row_hash）与
+  `m6/daily_log.csv` 当日信号侧记录；数据库写入 0，只读事务。
+- 新增 `scripts/verify_m6_daily_signal.py`（独立验收器）：契约/行哈希/业务键、
+  信号语义（is_signal == 合格 & 领涨 & 不过热 & 非 up）、数据库重算逐行比对、
+  冻结候选交叉核对（--frozen-candidates，窗口内生效）。
+- 新增记录表模板 `templates/m6_trades.csv` / `m6_daily_log.csv` / `m6_equity.csv`
+  （M6 §4 字段）与运行手册 `docs/M6_DAILY_SIGNAL.md`（每日操作/试点验收/数据质量）。
+- 离线测试 19 项新增（模块 10 + 验收器 9）：冻结真值回归——20260728 候选
+  `theme_leader` 10/10、`board_streak`/`layer` 全一致，概念日
+  u_member_count/u_market_share/market_u_count 与冻结 concept_day 逐值一致；
+  组装/过热/市场状态/一字板/行哈希/信号语义单测。
+- M6 待办推进：每日信号工具 + 记录表模板已落地，剩余首日试点（最近已发布交易日
+  全流程）需库上执行。
+
+## 2026-08-15
+
 ### 清扫 S2-2（退出口径升级：T+1 开盘卖主判定线，三线 e1-e6 全过）
 
 - 提交 `5095c78` 落地 S2-2 引擎：`schemas/walk_forward_s2_2.json`（`exit_policy=
