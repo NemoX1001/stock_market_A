@@ -479,6 +479,7 @@ class MiscTest(unittest.TestCase):
         self.assertEqual(row["pool"], 1)
         self.assertEqual(row["eligible"], 1)
         self.assertEqual(row["signals"], 1)
+        self.assertEqual(row["signals_sel_f4"], 1)
         self.assertEqual(row["market_state"], "range")
         self.assertEqual(row["overheat_skip"], 0)
 

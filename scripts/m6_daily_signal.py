@@ -109,8 +109,8 @@ BUSINESS_KEYS = ["trade_date", "ts_code"]
 
 DAILY_LOG_COLUMNS = [
     "trade_date", "pool", "eligible", "theme_leaders", "signals",
-    "overheat_skip", "market_state", "market_state_up", "max_board_height",
-    "fillable", "filled", "exited", "notes",
+    "signals_sel_f4", "overheat_skip", "market_state", "market_state_up",
+    "max_board_height", "fillable", "filled", "exited", "notes",
 ]
 
 ONE_WORD_TOLERANCE = 0.01
@@ -393,6 +393,13 @@ def daily_log_row(
     row["eligible"] = int((~frame["excluded"]).sum())
     row["theme_leaders"] = int(frame["theme_leader"].sum())
     row["signals"] = int(frame["is_signal"].sum())
+    row["signals_sel_f4"] = int((
+        (~frame["excluded"])
+        & frame["theme_leader"]
+        & (~frame["overheat"])
+        & (~frame["market_state_up"])
+        & frame["is_sel_f4"]
+    ).sum())
     row["overheat_skip"] = int(overheat_skip)
     row["market_state"] = market_state_value
     row["market_state_up"] = int(market_state_value == "up")

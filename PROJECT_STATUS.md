@@ -28,9 +28,12 @@
   `docs/M6_DAILY_SIGNAL.md` 已落地（2026-08-15，25 项离线测试通过：冻结
   20260728 候选 theme_leader 10/10、streak/layer 全一致）；信号工具支持
   `--selection main|sel_f4`（默认 main=冻结线，sel_f4 阈值 111039.0 冻结自
-  S2_1 契约）。**首日试点 20260814 已完成**（四源全部补齐到当日：pool=61 /
+  S2_1 契约）。**判定线=main，sel_f4 并行记账**（2026-08-15 拍板：
+  `daily_log.signals_sel_f4` 逐日同录，M6 结束时按证据决定是否升级）。
+  **首日试点 20260814 已完成**（四源全部补齐到当日：pool=61 /
   eligible=14 / theme_leaders=1 / signals=0，market_state=up 空仓日符合设计；
-  main 与 sel_f4 两线均生成并独立验收通过，`m6/daily_log.csv` 已追加）。
+  main 与 sel_f4 两线均生成并独立验收通过，`m6/daily_log.csv` 已记录
+  signals=0 / signals_sel_f4=0）。
 - **v3 ✅（S-D2 预算内最后一轮，2026-08-15 已执行并独立验收，报告 `08c5634`/
   验收 `78cce3b`）**：v2 三层池 + v1.4 过滤（过热 75 日空仓 + 分散 1,270 行）+
   中性截断 + v1.2 执行冻结，D+2 开盘卖仅作描述性对照；eligible 6,085→3,740、

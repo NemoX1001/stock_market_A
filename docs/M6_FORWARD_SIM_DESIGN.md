@@ -11,8 +11,10 @@
 > 每日信号工具 `scripts/m6_daily_signal.py` 已支持 `--selection main|sel_f4`
 > （默认 main=冻结线；sel_f4=题材领涨且 ll_first_time<=冻结中位 111039.0，
 > S2_1 契约 `selection_layers.medians_anchor`，冻结阈值复现自
-> `schemas/walk_forward_s2_1.json`）。切换 sel_f4 为 M6 冻结线需用户拍板，改一行
-> 参数即可，本设计文档同步更新后生效。
+> `schemas/walk_forward_s2_1.json`）。**判定线=main，sel_f4 并行记账**
+> （2026-08-15 拍板）：前向只对 main 判门禁，但 sel_f4 的 9:25 竞价/成交数据
+> 逐日同录，M6 结束时若 main 通过，sel_f4 记录作为升级候选证据；若 main 失败而
+> sel_f4 记录稳定，再单独评审是否以其开新版本。
 
 ## 1. 冻结配置（拍板项，M6 期间只读不改）
 
@@ -29,7 +31,8 @@
 - M6 是**纯纸上模拟**：不涉及真实资金；每日人工记录，数据回填本地 CSV 资产，
   不写生产库、不接入 `run_daily.py` 的正式产物链。
 - 选择线现状：冻结 **main**；sel_f4 是 S2-2 证据最强的替代线（PF 4.583 /
-  回撤 −2.4%），工具已就绪但未冻结，切换需拍板（见上方状态行）。
+  回撤 −2.4%），**不冻结为判定线**，仅并行记账（`daily_log.signals_sel_f4` +
+  `trades.csv` 每笔 `is_sel_f4` 标志），升级需 M6 结束后按证据评审。
 - 与 U3 的衔接：前向记录的真实 9:25 竞价价就是 U3（真实竞价价替代 open 近似）
   需要的第一手数据；M6 结束后用前向样本复测执行口径。
 
