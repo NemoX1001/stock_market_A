@@ -1,7 +1,7 @@
 # walk-forward S2 设计（连板清扫 S2：题材领涨 + T 日打板时点 + 弹性门禁）
 
-> 状态：完整引擎已实现（2026-08-15），离线测试 34 项通过（24 核心 + 10 验收），
-> 待用户执行短区间/全区间 dry-run 与独立只读验收；验收后证据见
+> 状态：完整引擎已实现并跑完全区间 dry-run（2026-08-15，报告 `28a9403`），
+> 验收器真实数据修复后离线测试 38 项通过；正式独立只读验收与证据见
 > `docs/WALK_FORWARD_S2_EVIDENCE.md`
 > 上级契约：`docs/BOARD_LADDER_SWEEP_DESIGN.md`（连板赛道清扫，S2 为信息增量
 > 最大线）、`docs/BOARD_LADDER_S2_TIMING_DESIGN.md`（S2 时点预判与修复记录）、

@@ -4,6 +4,22 @@
 
 ## 2026-08-15
 
+### S2 dry-run 验收器真实数据修复（adj_symmetric_raw 口径 + 交叉核对优先顺序）
+
+- 全区间 dry-run 完成（报告 `28a9403`，manifest `d20b3a2f...b7a6`）：pool 1,198 /
+  eligible 334 / 过热 56 行 24 日 / eligible_final 278 / 主交易 278 / 可成交 139
+  （L1=107 L2=24 L3=8）/ 交易日 366 / 数据库写入 0；短区间冒烟 L1 eligible=4 /
+  executable=4。
+- 验收器真实数据触发 3 处修复：① `adj_symmetric_raw` 移出 trades disqualifying
+  列表（U13 对称兜底是数据质量标记而非不可成交原因，原误报 331 笔）；② trades×
+  pool 决策标志交叉核对按 v1.2 冻结优先顺序（熔断 lockout 先于价格检查、mskip
+  占位记录不评估价格类标志）；③ survey_summary 月份统计消除 FutureWarning。
+- 新增 3 项回归测试（executable 容忍 adj_symmetric_raw、cb-skip/mskip 优先顺序），
+  离线测试 35 → 38 项全过；验收结果与判定已回填
+  `docs/WALK_FORWARD_S2_EVIDENCE.md`（L1 主口径可成交层首次转正：均值 +0.63%、
+  PF 1.34、胜率 57.9%，弹性门禁 5/6，唯一未过 e3 盈亏比 0.972；L2/L3 负且样本
+  不足 → 不冻结 M6，触发 U1 条件改写）。
+
 ### S2 dry-run 真实数据修复（短区间/全区间两处构建器 bug，未提交验收）
 
 - 短区间 `KeyError: 'excluded'`：`simulate_s2_account` 的 up 空仓分支在**线候选为

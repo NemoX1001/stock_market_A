@@ -481,6 +481,65 @@ class VerifyWalkForwardS2DryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "trades 撮合/熔断不变量"):
             verify_module.verify_run_dir(run_dir, check_environment=False)
 
+    def test_executable_adj_symmetric_raw_tolerated(self):
+        # U13：adj_symmetric_raw 是对称兜底的数据质量标记，不是不可成交原因
+        run_dir = self.build_valid_run()
+        frame = self.read_file("trades.csv.gz")
+        executable = frame["executable"].eq("True")
+        frame.loc[executable, "adj_symmetric_raw"] = "True"
+        self.rebuild_file("trades.csv.gz", frame)
+        self.assertEqual(
+            verify_module.check_trades(
+                self.read_file("trades.csv.gz"), copy.deepcopy(self._contract)
+            ),
+            0,
+        )
+
+    def test_trades_vs_pool_cb_skip_precedence(self):
+        # 熔断 lockout 先于价格检查（v1.2 冻结顺序）：cb-skip 行不与 pool 逐标志比对
+        pool = pd.DataFrame([{
+            "layer": "L1", "trade_date": "20250102", "ts_code": "600001.SH",
+            "eligible_final": "True", "excluded": "False",
+            "no_up_limit": "False", "one_word_limit_up_unbuyable": "False",
+            "no_t1_trading_day": "False", "no_t1_price": "False",
+            "corporate_action_unresolved": "True",
+            "market_state_skip": "False", "adj_symmetric_raw": "False",
+        }])
+        trades = pd.DataFrame([{
+            "layer": "L1", "line": "main", "trade_date": "20250102",
+            "ts_code": "600001.SH",
+            "no_up_limit": "False", "one_word_limit_up_unbuyable": "False",
+            "no_t1_trading_day": "False", "no_t1_price": "False",
+            "corporate_action_unresolved": "False",
+            "market_state_skip": "False", "circuit_breaker_skip": "True",
+            "adj_symmetric_raw": "False",
+        }])
+        self.assertEqual(verify_module.check_trades_vs_pool(trades, pool), 0)
+
+    def test_trades_vs_pool_mskip_precedence(self):
+        # 市场状态空仓占位记录不评估价格类标志；pool 的 adj_symmetric_raw 是母样本
+        # 质量标记（mskip 日仍计算），与交易层入口路径语义不同，不做逐标志比对
+        pool = pd.DataFrame([{
+            "layer": "L1", "trade_date": "20250102", "ts_code": "600001.SH",
+            "eligible_final": "True", "excluded": "False",
+            "no_up_limit": "False", "one_word_limit_up_unbuyable": "False",
+            "no_t1_trading_day": "False", "no_t1_price": "False",
+            "corporate_action_unresolved": "False",
+            "market_state_skip": "True", "adj_symmetric_raw": "True",
+        }])
+        trades = pd.DataFrame([{
+            "layer": "L1", "line": "main", "trade_date": "20250102",
+            "ts_code": "600001.SH",
+            "no_up_limit": "False", "one_word_limit_up_unbuyable": "False",
+            "no_t1_trading_day": "False", "no_t1_price": "False",
+            "corporate_action_unresolved": "True",
+            "market_state_skip": "True", "circuit_breaker_skip": "False",
+            "adj_symmetric_raw": "False",
+        }])
+        self.assertEqual(verify_module.check_trades_vs_pool(trades, pool), 0)
+        trades.loc[0, "market_state_skip"] = "False"
+        self.assertGreater(verify_module.check_trades_vs_pool(trades, pool), 0)
+
     def test_rejects_equity_invariant_violation(self):
         run_dir = self.build_valid_run()
         frame = self.read_file("equity.csv.gz")

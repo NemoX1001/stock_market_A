@@ -366,7 +366,7 @@ def check_trades(frame: pd.DataFrame, contract: dict[str, Any]) -> int:
     flags = BOOL_CSV_COLUMNS["trades.csv.gz"]
     disqualifying = [
         column for column in flags
-        if column not in ("executable",)
+        if column not in ("executable", "adj_symmetric_raw")
     ]
     for column in flags:
         bad += int(frame[column].isin(["True", "False"]).eq(False).sum())
@@ -713,7 +713,8 @@ def check_survey_summary(frame: pd.DataFrame,
             ]
             mother_values = pd.to_numeric(
                 month_pool["mother_net_return"].replace(
-                    "", float("nan")), errors="coerce"
+                    "", float("nan")
+                ).infer_objects(copy=False), errors="coerce"
             ).dropna().tolist()
             expected.append({
                 "layer": layer,
@@ -760,9 +761,20 @@ def check_trades_vs_pool(trades: pd.DataFrame, pool: pd.DataFrame) -> int:
         if pool_row is None:
             bad += 1
             continue
-        for flag in POOL_DECISION_FLAGS:
-            bad += int((row._asdict().get(flag, "") == "True")
-                       != (pool_row._asdict().get(flag, "") == "True"))
+        row_dict = row._asdict()
+        preempted = row_dict.get("circuit_breaker_skip", "") == "True"
+        mskip = row_dict.get("market_state_skip", "") == "True"
+        if mskip and not preempted:
+            bad += int(
+                (row_dict.get("market_state_skip", "") == "True")
+                != (pool_row._asdict().get("market_state_skip", "") == "True")
+            )
+        elif not preempted:
+            for flag in POOL_DECISION_FLAGS:
+                bad += int((row_dict.get(flag, "") == "True")
+                           != (pool_row._asdict().get(flag, "") == "True"))
+        # circuit_breaker_skip 优先（熔断先于价格/市场状态检查，v1.2 冻结顺序）；
+        # market_state_skip 占位记录不评估价格类标志，只核对市场状态本身
         if str(row.line) in ("main", "t1_open_exit"):
             bad += int(pool_row.eligible_final != "True")
         else:

@@ -4,9 +4,9 @@
 > `docs/STRATEGY_ROADMAP.md`（O4/S-D2 重新开放）、`docs/WALK_FORWARD_V3_EVIDENCE.md`
 > （v3：D+1 接力口径成交层全负、右尾被 2 天持有期斩断，最大单笔 +21%）、
 > `docs/BOARD_LADDER_V2_DESIGN.md`（v2 三层连板池，冻结 `99cc8b8`）。
-> 状态：离线预判完成 + 完整引擎已实现（2026-08-15），待 dry-run 与独立验收；
-> 完整引擎设计见 `docs/WALK_FORWARD_S2_DESIGN.md`，证据见
-> `docs/WALK_FORWARD_S2_EVIDENCE.md`。
+> 状态：离线预判完成 + 完整引擎已实现并跑完全区间 dry-run（2026-08-15，报告
+> `28a9403`）；独立只读验收通过后证据见 `docs/WALK_FORWARD_S2_EVIDENCE.md`；
+> 完整引擎设计见 `docs/WALK_FORWARD_S2_DESIGN.md`。
 
 ## 1. 定位：为什么测打板时点
 
