@@ -4,6 +4,28 @@
 
 ## 2026-08-15
 
+### 清扫 S2+选择层（U1 正式引擎：S2 线内叠加 A 级选择特征，全区间验收通过）
+
+- 提交 `e008643` 落地正式 U1 引擎：`schemas/walk_forward_s2_1.json`（冻结绑定
+  v2 候选 `99cc8b8`，与 S2 完全一致）、`scripts/walk_forward_s2_1.py`（薄封装
+  S2 执行 + 选择层）、`scripts/run_walk_forward_s2_1_dry_run.py`（只读构建器）、
+  `scripts/verify_walk_forward_s2_1_dry_run.py`（独立验收，25 项离线测试全过）。
+- 选择线：main（S2 基线）/ sel_f6（封单强 `limit_amount_ratio>=0.055595`）/
+  sel_f4（首封早 `ll_first_time<=111039.0`），阈值 = v2 冻结合格行（n=6,085）
+  中位、验收器从冻结 CSV 重算交叉核对；sel_f2（top3）登记为退化线（题材领涨
+  334/334 蕴含 top3）。
+- 全区间 dry-run（报告 `fd50df1`，manifest `46626feb...d1d3`，报告提交
+  `fd50df1`，独立验收提交 `7bce807`）：pool 1,198 / eligible 334 / 可成交
+  main 139（L1=107 L2=24 L3=8）、sel_f6 62（53/6/3）、sel_f4 93（71/16/6），
+  数据库写入 0。
+- **结论：L1 sel_f4（首封早）e1–e6 全过**——71 笔，均值 +1.14%（main 基线
+  +0.63%）、PF 1.618（基线 1.339）、盈亏比 1.054（基线 0.972，e3 缺口补齐）、
+  胜率 60.6%、最大回撤 −17.6% → **清扫以来首个可冻结 M6 前向模拟的配置**；
+  sel_f6（封单强）5/6（盈亏比 0.674、均值 +0.06%）→ 母样本最强特征 F6 在
+  可成交层不成立，否定/弱化登记；L2/L3 样本不足不判。
+- 修复记录：`fd50df1` 补 `executable_by_line` 初始化；`7bce807` 验收器路径
+  改指 S2_1 文件（报告无需重跑）。证据见 `docs/WALK_FORWARD_S2_1_EVIDENCE.md`。
+
 ### U1 情绪×特征交互诊断（打板时点口径，预判已实锤）
 
 - 提交 `5c4836e` 落地设计 `docs/S2_INTERACTION_U1_DESIGN.md` 与只读预判
