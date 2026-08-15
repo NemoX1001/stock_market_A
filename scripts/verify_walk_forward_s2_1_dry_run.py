@@ -163,11 +163,11 @@ def verify_environment(manifest: dict[str, Any]) -> tuple[str, str]:
         if exists.returncode != 0:
             raise RuntimeError(f"清单 {label} {value} 不存在于仓库")
     for relative, expected, label in (
-        ("scripts/run_walk_forward_s2_dry_run.py",
+        ("scripts/run_walk_forward_s2_1_dry_run.py",
          manifest.get("script_sha256"), "构建脚本"),
-        ("scripts/walk_forward_s2.py",
+        ("scripts/walk_forward_s2_1.py",
          manifest.get("core_sha256"), "计算模块"),
-        ("schemas/walk_forward_s2.json",
+        ("schemas/walk_forward_s2_1.json",
          manifest.get("contract_sha256"), "研究契约"),
     ):
         if _blob_sha(git_commit, relative) != expected:
