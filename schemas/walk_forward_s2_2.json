@@ -1,0 +1,354 @@
+{
+ "schema_version": 1,
+ "dataset": "walk_forward_s2_2",
+ "title": "连板清扫 S2+选择层×退出口径升级（T+1 开盘卖主判定线）",
+ "description": "在 S2+选择层（题材领涨 + T 日 up_limit 买入）上按用户拍板把退出口径升级：主判定线 main/sel_f6/sel_f4/no_overheat 全部改为 T+1 开盘卖（无盘中止损，S2-B 升级），弹性门禁 e1-e6 每层每门禁线独立判定；t1_close_exit 描述性对照线复现原 S2 主口径（T+1 收盘卖 + 3% 盘中止损）。sel_f6 封单强、sel_f4 首封早阈值沿用 U1 冻结中位；sel_f2 top3 退化不实现。输出只读研究资产，不写库。",
+ "frozen_binding": {
+  "candidate_builder_commit": "99cc8b86122609149fbb7a96feb742f1094bb160",
+  "candidates_manifest_sha256": "430742fc5bf52d5e414af1f3a3bffef0c47a72ea4039d32c9b45c90603eb5279",
+  "u1_evidence": "docs/S2_INTERACTION_U1_EVIDENCE.md（A 级 5 特征）+ docs/WALK_FORWARD_S2_1_EVIDENCE.md（S2+选择层：sel_f4 e1-e6 全过、sel_f6 成交层否定；退出口径升级依据）"
+ },
+ "selection": {
+  "signal": "theme_leader",
+  "note": "S2 基线选择不变：每日全市场市值占比最大题材内 concept_u_rank==1（v2 冻结字段，T 日概念数据，无前视）。选择层在其上按单变量叠加。"
+ },
+ "selection_layers": {
+  "note": "U1 A 级特征冻结为选择维度；阈值锚点=冻结 v2 候选合格行（excluded=False，n=6,085）中位，可在冻结 candidates.csv.gz 上复现（无需数据库）；F6/F4 为相对强度切分（当日封单/成交比、首封时间），常数冻结避免时点外推争议，验收器会从冻结 CSV 重算中位并交叉核对。",
+  "medians_anchor": {
+   "population": "v2 候选合格行（excluded=False，n=6085）",
+   "ll_first_time_median": 111039.0,
+   "limit_amount_ratio_median": 0.055595,
+   "amount_yi_median": 11.7268
+  },
+  "sel_f6": {
+   "name": "封单强度（U1 F6，A 级）",
+   "condition": "theme_leader 且 limit_amount_ratio >= 0.055595",
+   "gate": true
+  },
+  "sel_f4": {
+   "name": "首封早（U1 F4，A 级）",
+   "condition": "theme_leader 且 ll_first_time <= 111039.0",
+   "gate": true
+  },
+  "sel_f2": {
+   "name": "top3 成员（U1 F2，A 级）",
+   "condition": "theme_leader 且 max_is_top3_u_member=True",
+   "gate": false,
+   "note": "退化线：冻结候选 theme_leader 合格行 334/334 全部为 top3（题材领涨蕴含 top3），与基线完全重合，不实现为独立线；此事实本身登记（U1 证据 §3）"
+  }
+ },
+ "window": {
+  "length_trading_days": 60,
+  "step_trading_days": 20
+ },
+ "execution": {
+  "initial_capital": 1000000.0,
+  "sleeves": 2,
+  "cost_bps": 20.0,
+  "buy_price_source": "t_up_limit",
+  "stop_anchor_source": "t_up_limit",
+  "stop_loss_pct": 0.03,
+  "stop_slippage": 0.005,
+  "one_word_tolerance": 0.01,
+  "corporate_action_continuity_tolerance": 0.005,
+  "consecutive_stop_breaker": 3,
+  "breaker_trading_days": 5,
+  "drawdown_breaker_pct": 0.12,
+  "drawdown_lookback_days": 20,
+  "replay_assumption": "t_day_up_limit_queue_fill_at_t_close",
+  "decision_point": "t_close",
+  "market_state_anchor": "t_close_sh_cum20",
+  "market_state_skip": [
+   "up"
+  ],
+  "adj_policy": "symmetric_raw_fallback",
+  "adj_policy_note": "U13 强制：T 或 T+1 任一 adj_factor 缺失/非正 → 两侧按原始价；禁止 v1-v3 单侧兜底。",
+  "exit_policy": "t1_open",
+  "exit_policy_note": "主判定线 T+1 开盘直接卖（无盘中止损，S2-B 升级为正式口径）；stop_loss_pct/stop_slippage 仅 t1_close_exit 描述性对照线使用（复现原 S2 主口径）。"
+ },
+ "benchmarks": {
+  "index_codes": [
+   "000001.SH",
+   "399001.SZ",
+   "399006.SZ"
+  ],
+  "market_state_up_threshold_pct": 2.0,
+  "market_state_down_threshold_pct": -2.0
+ },
+ "gates": {
+  "elastic": {
+   "e1_mean_positive": {
+    "threshold": "mean_net > 0",
+    "name": "弹性正期望：成本后平均单笔净收益大于 0（不要求中位>0）"
+   },
+   "e2_profit_factor": {
+    "threshold": "profit_factor >= 1.0",
+    "name": "利润因子（总盈利÷总亏损）不低于 1.0"
+   },
+   "e3_payoff_ratio": {
+    "threshold": "payoff_ratio >= 1.0",
+    "name": "盈亏比（平均盈利÷平均亏损绝对值）不低于 1.0"
+   },
+   "e4_max_drawdown": {
+    "threshold": 0.3,
+    "name": "弹性观察线：双槽主账户最大回撤不深于 -30%（S0 放宽，非稳健门禁）"
+   },
+   "e5_min_executable_trades": {
+    "threshold": 30,
+    "name": "可成交笔数不少于 30（M6 前向模拟最少样本）"
+   },
+   "e6_min_trading_days": {
+    "threshold": 40,
+    "name": "回放交易日不少于 40（M6 前向模拟最少日历）"
+   }
+  }
+ },
+ "filters": {
+  "s2_overheat": {
+   "column": "max_board_height",
+   "threshold": 7,
+   "scope": "day",
+   "reason": "overheat_day_max_board_height_ge7",
+   "note": "S1 降级后的前置过滤：当日市场最高板 max_board_height>=7 → 该日空仓（语义同 S2/v1.4 过热）"
+  }
+ },
+ "control_lines": {
+  "no_overheat": {
+   "enabled": true,
+   "gate": false,
+   "note": "同 main（T+1 开盘卖）但不过热过滤，隔离过热过滤边际影响（描述性，不判门禁）"
+  },
+  "t1_close_exit": {
+   "enabled": true,
+   "gate": false,
+   "note": "原 S2 主口径复现：T+1 收盘卖 + 3% 盘中止损（描述性对照，不判门禁）"
+  }
+ },
+ "lines": {
+  "main": {
+   "layer": "each",
+   "condition": "题材领涨 + 过热日空仓 + T 日 up_limit 排队买入 → T+1 卖（v1.2 冻结纪律）+ 对称 adj（U13）",
+   "gate": true,
+   "note": "S2-2 主判定基线：题材领涨 + 过热空仓 + T+1 开盘卖（无盘中止损，判弹性门禁 e1-e6）"
+  },
+  "sel_f6": {
+   "layer": "each",
+   "condition": "main 候选 + limit_amount_ratio >= 0.055595（U1 F6 封单强，A 级，冻结阈值；T+1 开盘卖，判弹性门禁 e1-e6）",
+   "gate": true
+  },
+  "sel_f4": {
+   "layer": "each",
+   "condition": "main 候选 + ll_first_time <= 111039.0（U1 F4 首封早，A 级，冻结阈值；T+1 开盘卖，判弹性门禁 e1-e6）",
+   "gate": true
+  },
+  "no_overheat": {
+   "layer": "each",
+   "condition": "题材领涨无过热过滤 + T 日 up_limit 买入 → T+1 开盘卖（其余同 main）",
+   "gate": false
+  },
+  "t1_close_exit": {
+   "layer": "each",
+   "condition": "main 候选 + T 日 up_limit 买入 → T+1 收盘卖 + 3% 盘中止损（原 S2 主口径复现）",
+   "gate": false
+  }
+ },
+ "outputs": {
+  "pool_survey": {
+   "grain": [
+    "layer",
+    "trade_date",
+    "ts_code"
+   ],
+   "output_columns": [
+    "layer",
+    "trade_date",
+    "ts_code",
+    "name",
+    "board_streak",
+    "primary_source",
+    "event_conflict",
+    "source_gap",
+    "ll_first_time",
+    "ll_open_times",
+    "limit_amount_ratio",
+    "amount_yi",
+    "vol_ratio",
+    "circ_mv_yi",
+    "turnover_rate",
+    "prev_first_board_count",
+    "broken_rate",
+    "max_board_height",
+    "promotion_rate",
+    "sh_index_pct",
+    "market_amount_yi",
+    "u_concept_count",
+    "broad_u_concept_count",
+    "max_u_member_count",
+    "max_u_market_share",
+    "max_is_top3_u_member",
+    "theme_diffusion_ge3",
+    "height_gap",
+    "d1_gap_pct",
+    "d1_pct_chg",
+    "missing_reason",
+    "exclude_reasons",
+    "excluded",
+    "rank_in_day",
+    "is_top2",
+    "sel_f6",
+    "sel_f4",
+    "filter_overheat",
+    "eligible_final",
+    "market_state",
+    "market_state_skip",
+    "no_up_limit",
+    "one_word_limit_up_unbuyable",
+    "no_t1_trading_day",
+    "no_t1_price",
+    "corporate_action_unresolved",
+    "adj_symmetric_raw",
+    "has_entry",
+    "mother_net_return",
+    "row_hash"
+   ]
+  },
+  "survey_summary": {
+   "grain": [
+    "layer",
+    "summary_type",
+    "summary_key"
+   ],
+   "output_columns": [
+    "layer",
+    "summary_type",
+    "summary_key",
+    "value",
+    "row_hash"
+   ]
+  },
+  "group_performance": {
+   "grain": [
+    "layer",
+    "dim",
+    "group"
+   ],
+   "output_columns": [
+    "layer",
+    "dim",
+    "group",
+    "n_trades",
+    "mean_net",
+    "median_net",
+    "sum_net",
+    "share_of_total",
+    "row_hash"
+   ]
+  },
+  "trades": {
+   "grain": [
+    "layer",
+    "line",
+    "trade_date",
+    "ts_code"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "trade_date",
+    "ts_code",
+    "name",
+    "rank_in_day",
+    "sleeve",
+    "entry_date",
+    "d1_trade_date",
+    "entry_price",
+    "stop_trigger_price",
+    "exit_date",
+    "exit_price",
+    "exit_reason",
+    "gross_return",
+    "net_return",
+    "adj_t",
+    "adj_d1",
+    "one_word_limit_up_unbuyable",
+    "no_up_limit",
+    "no_t1_trading_day",
+    "no_t1_price",
+    "corporate_action_unresolved",
+    "market_state_skip",
+    "circuit_breaker_skip",
+    "held_over",
+    "executable",
+    "skipped_reason",
+    "adj_symmetric_raw",
+    "row_hash"
+   ]
+  },
+  "equity": {
+   "grain": [
+    "layer",
+    "line",
+    "trade_date"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "trade_date",
+    "sleeve0_value",
+    "sleeve1_value",
+    "account_equity",
+    "daily_return",
+    "drawdown",
+    "n_open_positions",
+    "circuit_breaker_active",
+    "circuit_breaker_reason",
+    "row_hash"
+   ]
+  },
+  "gates": {
+   "grain": [
+    "layer",
+    "line",
+    "gate_id"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "gate_id",
+    "name",
+    "threshold",
+    "value",
+    "passed",
+    "evidence",
+    "row_hash"
+   ]
+  },
+  "hypothesis_lines": {
+   "grain": [
+    "layer",
+    "line"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "n_candidate_days",
+    "n_trades",
+    "n_executable",
+    "mean_net",
+    "median_net",
+    "sum_net",
+    "win_rate",
+    "profit_factor",
+    "payoff_ratio",
+    "geometric_growth",
+    "annualized_geometric",
+    "tail_share",
+    "max_single",
+    "final_equity",
+    "max_drawdown",
+    "note",
+    "row_hash"
+   ]
+  }
+ }
+}
