@@ -712,9 +712,8 @@ def check_survey_summary(frame: pd.DataFrame,
                 layer_pool["trade_date"].str[:6] == month
             ]
             mother_values = pd.to_numeric(
-                month_pool["mother_net_return"].replace(
-                    "", float("nan")
-                ).infer_objects(copy=False), errors="coerce"
+                month_pool["mother_net_return"].replace("", None),
+                errors="coerce",
             ).dropna().tolist()
             expected.append({
                 "layer": layer,

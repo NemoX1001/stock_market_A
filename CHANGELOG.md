@@ -4,6 +4,13 @@
 
 ## 2026-08-15
 
+### S2 验收器最后清理（FutureWarning 消除，待提交后干净验收）
+
+- `survey_summary` 月份统计 `replace("", float("nan"))` 触发 pandas
+  "Downcasting behavior in replace" 警告（`infer_objects` 无法抑制——警告在
+  `replace` 内部降级时已发出）；改 `.replace("", None)`（object 列不降级）彻底
+  消除，38 项离线测试保持全过。
+
 ### S2 dry-run 验收器真实数据修复（adj_symmetric_raw 口径 + 交叉核对优先顺序）
 
 - 全区间 dry-run 完成（报告 `28a9403`，manifest `d20b3a2f...b7a6`）：pool 1,198 /

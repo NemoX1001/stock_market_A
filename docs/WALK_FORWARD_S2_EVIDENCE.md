@@ -12,8 +12,9 @@
 >
 > 全区间报告：`reports/walk_forward_s2_report_20250116_20260728_28a9403f3c3b_20260815_143250`
 > manifest SHA-256：`d20b3a2fce2715bace55bbd6b276178240de687b49ec16521654b51801dcb7a6`
-> 报告提交：`28a9403`；独立只读验收：提交 `<验收提交>`（验收器真实数据修复后通过，
-> 见 §4 修复记录）
+> 报告提交：`28a9403`；独立只读验收：提交 `8bc345c`（验收器真实数据修复后通过，
+> 见 §4 修复记录；`survey_summary` 月份统计的 FutureWarning 以 `.replace("", None)`
+> 消除，最终无警告验收提交 `<最终验收提交>`）
 > 短区间冒烟：`reports/walk_forward_s2_report_20250116_20250127_28a9403f3c3b_20260815_143011`
 > （8 交易日，L1 eligible=4/executable=4，候选绑定全区间 v2 池按日期过滤，不纳入
 > 正式验收）
@@ -111,7 +112,8 @@
   列表移除（U13 对称兜底是数据质量标记，不是不可成交原因；331 笔可成交误报）；
   ② trades×pool 交叉核对按 v1.2 冻结优先顺序：熔断 lockout 先于价格检查、
   market_state_skip 占位记录不评估价格类标志，只核对对应标志本身（修复后 0 违规）；
-  ③ `survey_summary` 月份统计 `replace` 加 `infer_objects` 消除 FutureWarning。
+  ③ `survey_summary` 月份统计 `replace("", float("nan"))` 触发 pandas 降级警告，
+  改 `.replace("", None)`（object 列不降级）彻底消除。
   - 新增回归测试 3 项（executable 容忍 adj_symmetric_raw、cb-skip/mskip 优先顺序），
     离线测试 35 → 38 项全过。
 
