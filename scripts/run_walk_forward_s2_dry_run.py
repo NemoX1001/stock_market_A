@@ -590,7 +590,8 @@ def main() -> None:
                         pool.loc[pool["layer"] == layer, "filter_overheat"].sum()
                     ),
                     "eligible_final": int(
-                        pool.loc[pool["layer"] == layer, "eligible_final"].sum()
+                        survey.loc[survey["layer"] == layer,
+                                   "eligible_final"].sum()
                     ),
                     "mother": mother_stats_by_layer[layer]["n"],
                     "executable_main": executable_by_layer[layer],

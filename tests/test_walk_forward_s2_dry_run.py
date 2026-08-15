@@ -339,6 +339,16 @@ class WalkForwardS2Tests(unittest.TestCase):
         self.assertEqual(trades[0]["skipped_reason"], "market_state_up")
         self.assertEqual(trades[0]["executable"], False)
 
+    def test_simulate_empty_candidates_with_skip_branch(self):
+        cal = calendar_days(4)
+        day_map = {}
+        cum20 = {"20250101": 3.0, "20250102": 0.0, "20250103": 0.0}
+        rows = mark_selection(pd.DataFrame([cand("20250102", "600001.SH")]))
+        empty = rows.iloc[0:0]
+        trades, equity = self._account(empty, day_map, cal, cum20=cum20)
+        self.assertEqual(trades, [])
+        self.assertEqual(len(equity), len(cal))
+
     def test_simulate_circuit_breaker_lockout(self):
         cal = calendar_days(10)
         day_map = {}

@@ -4,6 +4,19 @@
 
 ## 2026-08-15
 
+### S2 dry-run 真实数据修复（短区间/全区间两处构建器 bug，未提交验收）
+
+- 短区间 `KeyError: 'excluded'`：`simulate_s2_account` 的 up 空仓分支在**线候选为
+  空表**（该层区间内 0 行）时 `candidates[[]]` 被 pandas 解释为"选 0 列"，导致
+  `keep` 丢失全部列。修复为 `candidates.loc[keep_mask]`（空列表选 0 行但保留列）；
+  新增回归测试 `test_simulate_empty_candidates_with_skip_branch`（离线 35 项全过）。
+- 全区间 `KeyError: 'eligible_final'`：audit `by_layer` 用 `pool` 取
+  `eligible_final`，但该列只在 `build_pool_survey` 输出（survey）上；改为
+  `survey.loc[...]`（与验收测试夹具口径一致）。
+- 修复后冻结候选基线（本地复算）：全区间 pool=1198 / eligible=334（L1=262 L2=49
+  L3=23）/ 过热 56 行 24 日 / eligible_final=278；短区间 pool=24 / eligible=4 /
+  过热 0 / eligible_final=4。
+
 ### 连板清扫 S2 完整引擎实现（题材领涨 + T 日打板时点 + 弹性门禁，待 dry-run）
 
 - 依据 S2 离线预判（2026-08-15：打板时点把 v3 D+1 接力口径的明确负拉回接近零，

@@ -531,7 +531,7 @@ def simulate_s2_account(
             keep_mask.append(False)
         else:
             keep_mask.append(True)
-    keep = candidates[keep_mask].reset_index(drop=True)
+    keep = candidates.loc[keep_mask].reset_index(drop=True)
     trades, equity = _simulate_s2_account_v1(
         keep, line, day_map, calendar, contract
     )
