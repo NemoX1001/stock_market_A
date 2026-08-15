@@ -341,6 +341,61 @@ class AssembleDaySignalTest(unittest.TestCase):
         self.assertTrue(bool(frame["market_state_up"].iloc[0]))
         self.assertFalse(bool(frame["is_signal"].iloc[0]))
 
+    def test_sel_f4_column_semantics(self) -> None:
+        date = FROZEN_TEST_DATE
+        theme_map = {(date, "000001.SZ"): True}
+        early = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=100000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range",
+        )
+        late = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=120000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range",
+        )
+        self.assertTrue(bool(early["is_sel_f4"].iloc[0]))
+        self.assertFalse(bool(late["is_sel_f4"].iloc[0]))
+
+    def test_sel_f4_selection_filters_signal(self) -> None:
+        date = FROZEN_TEST_DATE
+        theme_map = {(date, "000001.SZ"): True}
+        late = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=120000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range", selection="sel_f4",
+        )
+        self.assertTrue(bool(late["theme_leader"].iloc[0]))
+        self.assertFalse(bool(late["is_sel_f4"].iloc[0]))
+        self.assertFalse(bool(late["is_signal"].iloc[0]))
+        early = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=100000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range", selection="sel_f4",
+        )
+        self.assertTrue(bool(early["is_signal"].iloc[0]))
+
+    def test_main_selection_keeps_frozen_semantics(self) -> None:
+        date = FROZEN_TEST_DATE
+        theme_map = {(date, "000001.SZ"): True}
+        frame = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=120000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range",
+        )
+        self.assertFalse(bool(frame["is_sel_f4"].iloc[0]))
+        self.assertTrue(bool(frame["is_signal"].iloc[0]))
+
     def test_one_word_t_open_flagged(self) -> None:
         date = FROZEN_TEST_DATE
         events = pd.DataFrame([self._event("000001.SZ")])

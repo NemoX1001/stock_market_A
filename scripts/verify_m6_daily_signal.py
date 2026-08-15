@@ -7,7 +7,8 @@
    逐行比对 excluded / exclude_reasons / theme_leader / layer /
    board_streak / up_limit / one_word_t_open / overheat / market_state /
    market_state_up / is_signal；
-3. 信号语义：is_signal == ~excluded & theme_leader & ~overheat & ~market_state_up；
+3. 信号语义：is_signal == ~excluded & theme_leader & ~overheat & ~market_state_up
+   （--selection sel_f4 时再 & is_sel_f4），is_sel_f4 == ll_first_time<=冻结中位；
 4. 冻结交叉核对（可选，--frozen-candidates）：当信号日在冻结 v2 候选窗口
    （20250116..20260728）内时，与冻结 candidates.csv.gz 逐行比对 excluded /
    theme_leader / layer / board_streak。
@@ -38,6 +39,7 @@ from m6_daily_signal import (  # noqa: E402
     BOOL_COLUMNS,
     BUSINESS_KEYS,
     OVERHEAT_THRESHOLD,
+    SEL_F4_FIRST_TIME_MEDIAN,
     SIGNAL_COLUMNS,
     assemble_day_signal,
     concept_theme_features,
@@ -81,15 +83,21 @@ def check_schema(frame: pd.DataFrame) -> None:
             raise RuntimeError(f"信号 CSV 布尔列 {column} 含非布尔值")
 
 
-def check_signal_semantics(frame: pd.DataFrame) -> None:
+def check_signal_semantics(frame: pd.DataFrame, selection: str = "main") -> None:
     expected = (
         (~frame["excluded"])
         & frame["theme_leader"]
         & (~frame["overheat"])
         & (~frame["market_state_up"])
     )
+    if selection == "sel_f4":
+        expected = expected & frame["is_sel_f4"]
     if not (expected == frame["is_signal"]).all():
         raise RuntimeError("is_signal 语义不合规（非 合格 & 领涨 & 不过热 & 非 up）")
+    first_time = pd.to_numeric(frame["ll_first_time"], errors="coerce")
+    expected_f4 = first_time.notna() & (first_time <= SEL_F4_FIRST_TIME_MEDIAN)
+    if not (expected_f4 == frame["is_sel_f4"]).all():
+        raise RuntimeError("is_sel_f4 语义不合规（非 ll_first_time<=冻结中位）")
     overheat_days = frame.loc[frame["overheat"], "trade_date"].unique()
     for date in overheat_days:
         heights = frame.loc[frame["trade_date"] == date, "max_board_height"]
@@ -137,10 +145,11 @@ def verify_signal_csv(
     signal_path: Path,
     database: str,
     frozen_path: Path | None,
+    selection: str = "main",
 ) -> dict[str, Any]:
     frame = pd.read_csv(signal_path, dtype={"trade_date": str, "ts_code": str})
     check_schema(frame)
-    check_signal_semantics(frame)
+    check_signal_semantics(frame, selection)
     dates = sorted(frame["trade_date"].unique())
     if len(dates) != 1:
         raise RuntimeError("信号 CSV 必须只含单个交易日")
@@ -204,7 +213,7 @@ def verify_signal_csv(
         rebuilt = assemble_day_signal(
             day_events, prev_first_board_codes, promotion_count,
             theme_leader_map, csd_group, day_prices, basic_info,
-            sh_index_pct, market_state_value,
+            sh_index_pct, market_state_value, selection=selection,
         )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
@@ -217,7 +226,7 @@ def verify_signal_csv(
     compare_columns = [
         "excluded", "theme_leader", "board_streak", "layer", "up_limit",
         "one_word_t_open", "overheat", "market_state", "market_state_up",
-        "is_signal",
+        "is_sel_f4", "is_signal",
     ]
     left = frame.set_index(["trade_date", "ts_code"])
     right = rebuilt.set_index(["trade_date", "ts_code"])
@@ -264,12 +273,16 @@ def main() -> None:
     parser.add_argument("signal_csv", type=Path)
     parser.add_argument("--database", default="stock_db")
     parser.add_argument("--frozen-candidates", type=Path)
+    parser.add_argument("--selection", choices=("main", "sel_f4"),
+                        default="main")
     args = parser.parse_args()
     database = validate_database_name(args.database)
 
     if not args.signal_csv.is_file():
         raise RuntimeError(f"信号 CSV 不存在: {args.signal_csv}")
-    result = verify_signal_csv(args.signal_csv, database, args.frozen_candidates)
+    result = verify_signal_csv(
+        args.signal_csv, database, args.frozen_candidates, args.selection
+    )
     print(f"M6 每日信号独立验收通过：{args.signal_csv}")
     print(f"  trade_date={result['trade_date']} / pool={result['pool']} / "
           f"eligible={result['eligible']} / theme_leaders={result['theme_leaders']} / "

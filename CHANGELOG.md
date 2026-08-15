@@ -4,6 +4,25 @@
 
 ## 2026-08-15
 
+### 四源每日数据管线闭环到 20260814 + M6 选择线工具化
+
+- 增量回填并生产发布三个滞后源（复用既有按区间守卫与无继承增量发布）：
+  `kpl_list` 20260729–20260814（5,005 行 / 13 日，run `7e78ead5`）、
+  `kpl_concept_cons` 20260807–20260814（80,092 行 / 6 日，run `87ee03c8`）、
+  `stk_auction` 20260807–20260814（47,339 行 / 6 日，run `f84f271f`）；
+  三者发布 dry-run 均回滚验证，正式 `--apply` 后各自独立 SQL 验收通过。
+  至此 `raw_limit_list_d` / `raw_kpl_list` / `raw_kpl_concept_cons` /
+  `raw_stk_auction` 四张源表生产最新交易日全部为 20260814。
+- M6 信号工具新增选择线参数：`m6_daily_signal.py --selection main|sel_f4`
+  （默认 main=冻结线；sel_f4 阈值 111039.0 从 `schemas/walk_forward_s2_1.json`
+  冻结中位读取），新增 `is_sel_f4` 列；验收器同步支持
+  `verify_m6_daily_signal.py --selection`，M6 相关测试 25 项全过。
+- M6 试点首日 20260814（全量数据重跑）：pool=61 / eligible=14 /
+  theme_leaders=1 / signals=0（market_state=up 空仓日，符合设计）；
+  main 与 sel_f4 两线信号文件与独立验收均通过，`m6/daily_log.csv` 已追加。
+
+## 2026-08-15
+
 ### 首个每日增量发布落地（20260814，91 行入生产库）
 
 - 提交 `224a277` 的增量发布链路全流程执行：dry-run（91 行）→ prepare

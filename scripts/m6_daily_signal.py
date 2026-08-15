@@ -17,8 +17,10 @@ theme_leader + 过热日空仓 + 市场状态空仓 skip=["up"]）。
 
 输出：
 - m6/signals/T_YYYYMMDD.csv：当日 v2 候选池（U 事件 N∈[1,4]）逐行标记
-  excluded / theme_leader / overheat / market_state_up / is_signal，
-  含 up_limit（应挂单价）与 T 日一字板预标记。
+  excluded / theme_leader / overheat / market_state_up / is_sel_f4 /
+  is_signal，含 up_limit（应挂单价）与 T 日一字板预标记。
+- 选择线：--selection main（冻结，题材领涨；M6 设计 §1）或 sel_f4（题材领涨
+  且 ll_first_time <= 冻结中位 111039.0，S2_1 契约 selection_layers）。
 - m6/daily_log.csv：当日信号侧记录（signals/pool/eligible/theme_leaders/
   overheat_skip/market_state/max_board_height），人工字段留空待填。
 
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import sys
 from pathlib import Path
 from typing import Any, Mapping
@@ -71,6 +74,18 @@ S2_CONTRACT = load_s2_contract()
 CONCEPT_CONTRACT = load_concept_contract()
 EVENT_CONTRACT = load_event_contract()
 
+S2_1_CONTRACT = json.loads(
+    (PROJECT_ROOT / "schemas" / "walk_forward_s2_1.json").read_text(
+        encoding="utf-8"
+    )
+)
+SEL_F4_FIRST_TIME_MEDIAN = float(
+    S2_1_CONTRACT["selection_layers"]["medians_anchor"][
+        "ll_first_time_median"
+    ]
+)
+SELECTION_CHOICES = ("main", "sel_f4")
+
 SIGNAL_COLUMNS = [
     "trade_date", "ts_code", "name", "primary_source", "event_conflict",
     "source_gap", "board_streak", "layer",
@@ -82,13 +97,13 @@ SIGNAL_COLUMNS = [
     "max_hot_num", "max_is_top3_u_member", "theme_leader",
     "theme_diffusion_ge3", "height_gap",
     "up_limit", "one_word_t_open", "market_state", "market_state_up",
-    "overheat", "excluded", "exclude_reasons", "is_signal",
+    "overheat", "excluded", "exclude_reasons", "is_sel_f4", "is_signal",
     "decision_time_scope", "auction_scope", "row_hash",
 ]
 BOOL_COLUMNS = [
     "event_conflict", "source_gap", "max_is_top3_u_member", "theme_leader",
     "theme_diffusion_ge3", "one_word_t_open", "market_state_up", "overheat",
-    "excluded", "is_signal",
+    "excluded", "is_sel_f4", "is_signal",
 ]
 BUSINESS_KEYS = ["trade_date", "ts_code"]
 
@@ -210,15 +225,20 @@ def assemble_day_signal(
     basic_info: pd.DataFrame,
     sh_index_pct: float | None,
     market_state_value: str,
+    selection: str = "main",
 ) -> pd.DataFrame:
     """组装单日候选池 → 信号标记（与冻结 v2 构建器单日口径一致）。
 
+    selection：main=题材领涨（M6 冻结）；sel_f4=题材领涨且 ll_first_time <=
+    冻结中位（S2_1 契约 selection_layers.medians_anchor）。
     events_day：D 日规范化事件行（已含 board_streak）。
     day_prices：D 日 daily_price（需有 ts_code / amount / open / high / low /
     pre_close / up_limit / limit_times）。
     basic_info：stock_basic，index 为 ts_code。
     返回按 ts_code 排序、含 row_hash 的信号行。
     """
+    if selection not in SELECTION_CHOICES:
+        raise ValueError(f"未知选择线: {selection}")
     day_prices = day_prices.set_index("ts_code")
     day_dp = day_prices.copy()
     events_day = events_day.copy()
@@ -292,6 +312,11 @@ def assemble_day_signal(
         diffusion = to_float(rec["max_u_member_count"])
         rec["theme_diffusion_ge3"] = diffusion is not None and diffusion >= 3
         rec["height_gap"] = round(max_board_height - int(streak), 2)
+        first_time = to_float(rec["ll_first_time"])
+        rec["is_sel_f4"] = (
+            first_time is not None
+            and first_time <= SEL_F4_FIRST_TIME_MEDIAN
+        )
 
         rec["up_limit"] = up_limit
         rec["one_word_t_open"] = one_word_t_open
@@ -320,9 +345,11 @@ def assemble_day_signal(
         )
         rec["excluded"] = not eligible
         rec["exclude_reasons"] = ";".join(reasons)
+        selection_ok = selection == "main" or bool(rec["is_sel_f4"])
         rec["is_signal"] = bool(
             eligible and rec["theme_leader"]
             and not overheat and market_state_value != "up"
+            and selection_ok
         )
         rec["decision_time_scope"] = "post_close"
         rec["auction_scope"] = "post_close_only"
@@ -488,6 +515,9 @@ def main() -> None:
                         default=PROJECT_ROOT / "m6" / "signals")
     parser.add_argument("--log-path", type=Path,
                         default=PROJECT_ROOT / "m6" / "daily_log.csv")
+    parser.add_argument("--selection", choices=SELECTION_CHOICES,
+                        default="main",
+                        help="M6 冻结选择线（默认 main=题材领涨）")
     args = parser.parse_args()
     database_name = validate_database_name(args.database)
 
@@ -557,7 +587,7 @@ def main() -> None:
         frame = assemble_day_signal(
             day_events, prev_first_board_codes, promotion_count,
             theme_leader_map, csd_group, day_prices, basic_info,
-            sh_index_pct, market_state_value,
+            sh_index_pct, market_state_value, selection=args.selection,
         )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
@@ -578,7 +608,8 @@ def main() -> None:
     print(f"M6 每日信号（{trade_date}）完成：{out_path}")
     print(f"  pool={len(frame)} / eligible={int((~frame['excluded']).sum())} / "
           f"theme_leaders={int(frame['theme_leader'].sum())} / "
-          f"signals={int(frame['is_signal'].sum())}")
+          f"signals={int(frame['is_signal'].sum())} / "
+          f"selection={args.selection}")
     print(f"  max_board_height={max_board_height} / "
           f"market_state={market_state_value} / overheat_skip={int(overheat_skip)}")
     print(f"  数据库写入：0 行 / transaction_read_only={read_only}")
