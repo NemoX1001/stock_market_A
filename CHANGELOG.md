@@ -4,6 +4,17 @@
 
 ## 2026-08-15
 
+### 首个每日增量发布落地（20260814，91 行入生产库）
+
+- 提交 `224a277` 的增量发布链路全流程执行：dry-run（91 行）→ prepare
+  （`publication_mode=incremental`）→ 空目标备份 → 发布 dry-run 回滚 → 正式
+  `--apply`（raw 91 / 分区 1 / 运行 1，run_id `dbc3ffb9-…`）。
+- 独立 SQL 17 项只读验收通过；M6 每日信号 `20260814` 打通（pool=60 /
+  market_state=up / signals=0），`m6/daily_log.csv` 追加当日记录。
+- 运行手册记录见 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §10。
+
+## 2026-08-15
+
 ### 发布链路支持每日增量（无继承 schema v5 追加）
 
 - `limit_list_d_publication.py`：`load_verified_run` 接受无继承的完整 schema v5

@@ -219,7 +219,7 @@ summary `inherited=False`）；目标区间在 `raw_limit_list_d`/`limit_event_p
 隔离测试库演练和生产发布均已闭环。生产回滚未执行；若将来确需回滚，必须单独授权并在
 提交 `20a797c` 的干净目录中使用本次正式发布回执，精确确认生产数据库名和发布 `run_id`。
 
-## 7. 2026-08-01/02 隔离测试库执行记录
+## 8. 2026-08-01/02 隔离测试库执行记录
 
 演练使用发布资产提交 `925365e5815f1a362136a819c0f661d2355dea61` 和全新数据库：
 
@@ -260,7 +260,7 @@ stock_db_limit_list_d_publish_test_20260801
 
 测试库当前保留供审计；删除数据库属于破坏性操作，不包含在本次授权内。
 
-## 8. 2026-08-02 生产发布执行记录
+## 9. 2026-08-02 生产发布执行记录
 
 生产计划绑定提交 `20a797c16fc2bc0f117c659dd4c144344c96f07d`，发布 `run_id` 为：
 
@@ -288,3 +288,33 @@ stock_db_limit_list_d_publish_test_20260801
    分区请求、失败分区 0、外来运行 0。
 5. 最终生产只读基线为 `raw_limit_list_d=161958`、`limit_list_d` 分区 1,615、运行 1、
    `raw_kpl_list=578056`。本次未接入规范化研究层或 `run_daily.py`。
+
+## 10. 2026-08-15 每日增量发布执行记录
+
+首个增量发布绑定提交 `224a277a9f7fa4e52c4a4b728509f4f71942a06bc`，追加
+`20260814` 一个交易日，发布 `run_id` 为：
+
+```text
+dbc3ffb9-3c7c-480b-953f-b33e7a5789b1
+```
+
+生产证据位于本机 Git 忽略目录：
+
+| 证据 | 值 |
+|---|---|
+| dry-run | `reports/limit_list_d_backfill_dry_run_20260814_20260814_793801ddeef9/`（91 行 / 91 唯一键 / 4 次请求） |
+| 发布计划 | `reports/limit_list_d_publication_plan_stock_db_dbc3ffb9-3c7c-480b-953f-b33e7a5789b1.json`（`publication_mode=incremental`） |
+| 发布前备份 | `backups/before_limit_list_d_publish_stock_db_20260814_20260814_20260815_222735/` |
+| 发布 dry-run 回执 | `reports/limit_list_d_publication_stock_db_dbc3ffb93c7c_20260815_222916.json` |
+| 正式发布回执 | `reports/limit_list_d_publication_stock_db_dbc3ffb93c7c_20260815_222929.json` |
+
+执行结果：
+
+1. 计划与备份均在生产只读事务中确认目标区间为空（`published_max_trade_date=
+   20260728`，run `start_date=20260814` 通过尾部追加不变量）。
+2. 发布 dry-run 事务内完整写入 91 行后强制回滚。
+3. 正式发布提交原始 91 行、分区 1 行、运行 1 行，共 93 行。
+4. 独立 SQL 17 项只读验收全部通过：U/D/Z=63/9/19、质量计数 0/0/0、
+   交易所回退 0、重试 0、分区请求 3、外来运行 0。
+5. M6 每日信号 `20260814` 打通：pool=60 / eligible=0 / signals=0 /
+   market_state=up（此前因事件层无当日数据报错）。
