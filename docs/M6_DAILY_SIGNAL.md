@@ -130,5 +130,9 @@ venv/bin/python scripts/verify_m6_trades_fill.py --database stock_db \
 - 输入依赖当日 `raw_limit_list_d` / `raw_kpl_list` / `raw_kpl_concept_cons`
   已入库且可得性质量符合各表画像（事件层源 SQL 口径）。数据缺失日按登记簿记录，
   不计入 M6 样本。
+- 已知限制（2026-08-15 登记）：`limit_list_d` 缺日时事件层退化为 kpl 单源，
+  `market_metrics_day`（冻结代码）会因空 `ll_limit_times` 报错——`m6_daily_signal.py`
+  对该日无法生成信号 CSV（按设计人工在 `daily_log` 登记缺口日）；窗口重放工具
+  `fill_m6_trades.py --window` 已做源缺失预检，缺口日记 `data_gap` 不崩溃。
 - 本工具产出的是**决策清单**，不是交易指令；真实成交以次日 9:25 竞价为准。
 - 不调参、不事后挑线；M6 期间冻结配置只读（`docs/M6_FORWARD_SIM_DESIGN.md` §1）。
