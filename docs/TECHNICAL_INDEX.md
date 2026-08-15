@@ -162,6 +162,17 @@
 | `reports/walk_forward_s2_report_20250116_20250127_28a9403f3c3b_20260815_143011/` | 连板清扫 S2 短区间冒烟产物（8 交易日，L1 eligible=4/executable=4；候选绑定全区间，不纳入正式验收） |
 | `reports/walk_forward_s2_1_report_20250116_20260728_fd50df186cc1_20260815_174840/` | S2+选择层全区间 dry-run 产物；manifest SHA-256 `46626feb...d1d3`；独立只读验收（提交 `7bce807`）通过；证据见 `docs/WALK_FORWARD_S2_1_EVIDENCE.md` |
 | `reports/walk_forward_s2_1_report_20250116_20250127_fd50df186cc1_20260815_174504/` | S2+选择层短区间冒烟产物（8 交易日，L1 eligible=4/executable=4，sel_f6/sel_f4 各 3 笔；不纳入正式验收） |
+| `schemas/walk_forward_s2_2.json` | S2-2 退出口径升级契约（2026-08-15）：绑定与 S2/S2_1 同源（v2 候选 `99cc8b8` + manifest `430742fc...b5279`）；`execution.exit_policy=t1_open`（主判定线 T+1 开盘卖无盘中止损）；`control_lines.t1_close_exit`（原 S2 主口径复现，描述性对照）；选择层/门禁/过滤复用 S2_1 |
+| `scripts/walk_forward_s2_2.py` | S2-2 计算模块：`_simulate_s2_account_v2`（拷贝 v1 仅反置出口分支：`t1_close_exit`→止损/收盘卖，其余→开盘卖）、`simulate_s2_account`（市场状态空仓封装）、`hypothesis_lines_stats_s2_2`；S2/S2_1 冻结件不改一字 |
+| `scripts/run_walk_forward_s2_2_dry_run.py` | S2-2 只读构建器：干净工作树校验 + 冻结绑定；输出 7 张 CSV 与 S2_1 同构（`t1_close_exit` 线取代 `t1_open_exit`）；audit/manifest 0 写库 |
+| `scripts/verify_walk_forward_s2_2_dry_run.py` | S2-2 独立只读验收：逐行哈希/业务键/选择层重放（冻结 CSV 中位交叉核对）/撮合熔断（出口不变量：main/sel_f6/sel_f4/no_overheat 可成交行必须 `d1_open`，t1_close_exit 必须 `d1_close`/`stop_loss`）/净值/门禁重算/trades×pool 交叉核对 |
+| `tests/test_walk_forward_s2_2_dry_run.py` | 已通过；11 项离线测试（契约 exit_policy、线登记、阈值复现、选择层、**主判定线 d1_open vs t1_close_exit 止损对照**等） |
+| `tests/test_verify_walk_forward_s2_2_dry_run.py` | 已通过；15 项验收器离线测试（合法运行 + 篡改/违规拒绝 + 出口不变量） |
+| `docs/WALK_FORWARD_S2_2_DESIGN.md` | S2-2 设计（2026-08-15）：出口升级动机（S2_1 §5 待拍板②）、线结构（三线开盘卖判门禁 + t1_close_exit 对照）、判定/退出、诚实边界（事后选择 → M6 唯一样本外验证） |
+| `docs/WALK_FORWARD_S2_2_EVIDENCE.md` | S2-2 证据（2026-08-15）：全区间 dry-run（报告 `5095c78`，manifest `8ab9d6a4...1f35`）；**L1 三线 e1-e6 全过**（main +1.44%/PF 3.682、sel_f6 +1.44%/PF 3.266、sel_f4 +1.65%/PF 4.583/回撤 −2.4%）；**sel_f6 成交层否定撤销（出口依赖）**；t1_close_exit 与 S2 主基线逐值一致；M6 候选更新为 sel_f4×开盘卖 或 main×开盘卖 |
+| `docs/M6_FORWARD_SIM_DESIGN.md` | M6 前向模拟设计（2026-08-15，用户拍板冻结 **main × T+1 开盘卖** L1）：通过/失败判据（e1–e6 前向复算 + g6 实际成交偏差 ≤ 阈值）、每日流程（run_daily → v2 单日构建 → m6_daily_signal 信号清单 → 9:25 人工记录 → T+1 开盘卖）、记录表 schema（trades/daily_log/equity）、预算（≥2 个自然月，上限 6 个月）与退出纪律、U3 真实竞价价衔接 |
+| `reports/walk_forward_s2_2_report_20250116_20260728_5095c7834f39_20260815_182636/` | S2-2 全区间 dry-run 产物；manifest SHA-256 `8ab9d6a4...1f35`；独立只读验收（提交 `5095c78`）通过；证据见 `docs/WALK_FORWARD_S2_2_EVIDENCE.md` |
+| `reports/walk_forward_s2_2_report_20250116_20250127_5095c7834f39_20260815_182429/` | S2-2 短区间冒烟产物（8 交易日，L1 eligible=4/executable=4，sel_f6/sel_f4 各 3 笔；不纳入正式验收） |
 | `docs/BOARD_LADDER_S2_TIMING_DESIGN.md` | 连板清扫 S2 打板时点预判设计（2026-08-15）：时点错配假设、主口径、两轮数据质量修复（adj_factor 单侧兜底漏洞 → 对称口径，登记 U13）、预判结果（题材领涨唯一显著正子集）；状态已更新为"预判完成 + 完整引擎已实现待跑" |
 | `docs/BOARD_LADDER_SWEEP_DESIGN.md` | 连板赛道可能性清扫设计（2026-08-15）：S0–S6 探索线总表、S1 择时降级为前置过滤、S2 题材领涨诊断、待拍板登记（S-S0/S-S1/S-S2 已拍板）、未探究方案登记簿 U1–U13（只增不减，复盘时必须拿出） |
 | `docs/WALK_FORWARD_V3_DESIGN.md` | walk-forward v3 设计草案（2026-08-15，S-D2 预算内最后一轮）：主口径 = v2 三层池 + v1.4 已验证过滤（过热/分散）+ 中性截断 + v1.2 执行冻结；D+2 开盘卖描述性对照；离线预判过滤后 `amount_yi` top1 母样本三层全转正（T+0 口径，待实测）；V3-A/V3-B 已拍板 |
