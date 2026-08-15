@@ -1,0 +1,306 @@
+{
+ "schema_version": 1,
+ "dataset": "walk_forward_v3",
+ "frozen_binding": {
+  "candidate_builder_commit": "99cc8b86122609149fbb7a96feb742f1094bb160",
+  "candidates_manifest_sha256": "430742fc5bf52d5e414af1f3a3bffef0c47a72ea4039d32c9b45c90603eb5279",
+  "baseline_report_commit": "253bb0e9ff9a27f41e85faa332c97caca0dde7a5",
+  "baseline_report_manifest_sha256": "7950021d69a1d9a0321d95547b7717195ef14430d2588c044975b561d71a6b6e"
+ },
+ "window": {
+  "length_trading_days": 60,
+  "step_trading_days": 20
+ },
+ "execution": {
+  "initial_capital": 1000000.0,
+  "sleeves": 2,
+  "cost_bps": 20.0,
+  "min_total_score": 0.5,
+  "buy_price_source": "d1_open",
+  "stop_anchor_source": "d1_open",
+  "stop_loss_pct": 0.03,
+  "stop_slippage": 0.005,
+  "one_word_tolerance": 0.01,
+  "corporate_action_continuity_tolerance": 0.005,
+  "consecutive_stop_breaker": 3,
+  "breaker_trading_days": 5,
+  "drawdown_breaker_pct": 0.12,
+  "drawdown_lookback_days": 20,
+  "replay_assumption": "d1_open_proxy_for_auction",
+  "market_state_skip": [
+   "up"
+  ]
+ },
+ "benchmarks": {
+  "index_codes": [
+   "000001.SH",
+   "399001.SZ",
+   "399006.SZ"
+  ],
+  "market_state_up_threshold_pct": 2.0,
+  "market_state_down_threshold_pct": -2.0
+ },
+ "gates": {
+  "max_drawdown_pct": 0.15,
+  "worst_decile_threshold": -0.06,
+  "group_share_threshold": 0.9,
+  "min_executable_trades": 30,
+  "min_trading_days": 40
+ },
+ "filters": {
+  "v1_4": {
+   "overheat": {
+    "column": "max_board_height",
+    "threshold": 7,
+    "scope": "day",
+    "reason": "overheat_day_max_board_height_ge7",
+    "note": "当日市场最高板 max_board_height>=7 → 全天空仓（语义同 v1.4，A 级负向特征硬过滤）"
+   },
+   "dispersion": {
+    "column": "broad_u_concept_count",
+    "threshold": 3,
+    "scope": "row",
+    "missing_fill": false,
+    "reason": "dispersion_broad_u_concept_count_ge3",
+    "note": "行级剔除，缺失不填充（语义同 v1.4，A 级负向特征硬过滤）"
+   }
+  }
+ },
+ "control_lines": {
+  "d2_open_exit": {
+   "enabled": true,
+   "gate": false,
+   "note": "D+2 开盘卖出（T+1 合规），针对 M5 亏损来源推断的唯一未测出口前提，仅描述性对照不判门禁"
+  }
+ },
+ "lines": {
+  "main": {
+   "layer": "each",
+   "condition": "v2 三层连板池 + v1.4 过滤（过热日空仓 + 分散剔除） + amount_yi top1 中性截断 + v1.2 冻结执行（D+2 收盘卖）",
+   "gate": true
+  },
+  "m5_baseline": {
+   "layer": "each",
+   "condition": "v2 池无过滤 + amount_yi top1 + v1.2 执行（数字已验收于 walk_forward_v2，不重跑，仅对照）",
+   "gate": false
+  },
+  "d2_open_exit": {
+   "layer": "each",
+   "condition": "v2 池 + v1.4 过滤 + amount_yi top1，执行仅出口改 D+2 开盘（T+1 合规）",
+   "gate": false
+  }
+ },
+ "outputs": {
+  "pool_survey": {
+   "grain": [
+    "layer",
+    "trade_date",
+    "ts_code"
+   ],
+   "output_columns": [
+    "layer",
+    "trade_date",
+    "ts_code",
+    "name",
+    "primary_source",
+    "event_conflict",
+    "source_gap",
+    "board_streak",
+    "ll_first_time",
+    "ll_open_times",
+    "limit_amount_ratio",
+    "amount_yi",
+    "vol_ratio",
+    "circ_mv_yi",
+    "turnover_rate",
+    "prev_first_board_count",
+    "broken_rate",
+    "max_board_height",
+    "promotion_rate",
+    "sh_index_pct",
+    "market_amount_yi",
+    "u_concept_count",
+    "broad_u_concept_count",
+    "max_u_member_count",
+    "max_u_market_share",
+    "max_is_top3_u_member",
+    "theme_leader",
+    "theme_diffusion_ge3",
+    "height_gap",
+    "d1_gap_pct",
+    "d1_auction_amount",
+    "d1_pct_chg",
+    "missing_reason",
+    "excluded",
+    "exclude_reasons",
+    "filter_overheat",
+    "filter_dispersion",
+    "filtered",
+    "eligible_final",
+    "rank_in_day",
+    "is_top2",
+    "has_d1_price",
+    "d1_one_word_up",
+    "d1_one_word_down",
+    "corporate_action_unresolved",
+    "mother_net_return",
+    "row_hash"
+   ]
+  },
+  "survey_summary": {
+   "grain": [
+    "layer",
+    "summary_type",
+    "summary_key"
+   ],
+   "output_columns": [
+    "layer",
+    "summary_type",
+    "summary_key",
+    "value",
+    "row_hash"
+   ]
+  },
+  "rolling_windows": {
+   "grain": [
+    "layer",
+    "window_id"
+   ],
+   "output_columns": [
+    "layer",
+    "window_id",
+    "start_date",
+    "end_date",
+    "n_trading_days",
+    "n_eligible",
+    "n_top2",
+    "n_mother_executable",
+    "n_top1_executable",
+    "n_market_state_skipped",
+    "n_filter_overheat",
+    "n_filter_dispersion",
+    "n_filtered",
+    "mother_mean_net",
+    "mother_median_net",
+    "top2_mean_net",
+    "discrimination_gap",
+    "corr_amount_yi",
+    "row_hash"
+   ]
+  },
+  "group_performance": {
+   "grain": [
+    "layer",
+    "dim",
+    "group"
+   ],
+   "output_columns": [
+    "layer",
+    "dim",
+    "group",
+    "n_trades",
+    "mean_net",
+    "median_net",
+    "sum_net",
+    "share_of_total",
+    "row_hash"
+   ]
+  },
+  "trades": {
+   "grain": [
+    "layer",
+    "line",
+    "trade_date",
+    "ts_code"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "trade_date",
+    "ts_code",
+    "name",
+    "rank_in_day",
+    "total_score",
+    "sleeve",
+    "d1_trade_date",
+    "d1_open",
+    "d1_low",
+    "entry_price",
+    "stop_trigger_price",
+    "exit_date",
+    "exit_price",
+    "exit_reason",
+    "gross_return",
+    "net_return",
+    "one_word_limit_up_unbuyable",
+    "one_word_limit_down_unsellable",
+    "no_d1_price",
+    "corporate_action_unresolved",
+    "held_over",
+    "executable",
+    "circuit_breaker_skip",
+    "market_state_skip",
+    "skipped_reason",
+    "row_hash"
+   ]
+  },
+  "equity": {
+   "grain": [
+    "layer",
+    "line",
+    "trade_date"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "trade_date",
+    "sleeve0_value",
+    "sleeve1_value",
+    "account_equity",
+    "daily_return",
+    "drawdown",
+    "n_open_positions",
+    "circuit_breaker_active",
+    "circuit_breaker_reason",
+    "row_hash"
+   ]
+  },
+  "gates": {
+   "grain": [
+    "layer",
+    "gate_id"
+   ],
+   "output_columns": [
+    "layer",
+    "gate_id",
+    "name",
+    "threshold",
+    "value",
+    "passed",
+    "evidence",
+    "row_hash"
+   ]
+  },
+  "hypothesis_lines": {
+   "grain": [
+    "layer",
+    "line"
+   ],
+   "output_columns": [
+    "layer",
+    "line",
+    "n_candidate_days",
+    "n_trades",
+    "n_executable",
+    "mean_net",
+    "median_net",
+    "sum_net",
+    "win_rate",
+    "final_equity",
+    "max_drawdown",
+    "note",
+    "row_hash"
+   ]
+  }
+ }
+}
