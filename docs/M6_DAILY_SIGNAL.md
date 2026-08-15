@@ -69,6 +69,50 @@ board_streak / up_limit / 信号语义），契约与行哈希全查；`--frozen
   `m6/daily_log.csv` / `m6/trades.csv` / `m6/equity.csv` 含人工 9:25 记录
   （不可复现的第一手证据）→ 纳入 git 跟踪，随 M6 逐日提交。
 
+## 4. trades 预填与窗口外重放工具（2026-08-15 新增）
+
+人工字段从 3 项进一步收敛：`auction_price`（T+1 09:25 真实竞价）/
+`filled`/`fill_reason` 均改为**库预填默认 + 9:25 人工复核**，减少手工录入。
+
+```bash
+# 主模式：读取 m6/signals/T_*.csv 信号清单 + 库，预填/重建 m6/trades.csv
+venv/bin/python scripts/fill_m6_trades.py --database stock_db
+# 窗口外重放（冻结研究样本外补充证据，输出 reports/m6_window_evidence_*/）
+venv/bin/python scripts/fill_m6_trades.py --database stock_db --window START END
+# 独立验收（trades.csv 与窗口证据资产）
+venv/bin/python scripts/verify_m6_trades_fill.py --database stock_db \
+  [--window-dir reports/m6_window_evidence_*/]
+```
+
+- 预填口径（与 S2-2 回测可比，M6 设计 §1/§3 冻结字段）：
+  `auction_price`=`raw_stk_auction(T+1)` 09:25 竞价价；`exit_date`/`open_price`
+  =`daily_price(T+1)`；`gross_return`=`open_price/up_limit(T)−1`，
+  `net_return`=`gross−20bp`；`filled` 默认 = 竞价价 ≤ `up_limit(T)` 且 T 非
+  一字板（开盘不高于挂单价的限价买单必成交）；实际竞价低于挂单价属有利成交，
+  在 `notes` 标注，M6 结束按预登记 g6 判据评估偏差。
+- 人工列（`filled`/`fill_reason`/`notes`）仅填空，已有值保留；其余列由信号
+  清单/库确定性重建。`daily_log` 的 `fillable`/`filled`/`exited` 由预填结果
+  回填（仅填空）。
+- `--window` 重放逐日从库复刻 v2+S2 语义（与 `m6_daily_signal` 同源），按
+  同一口径回放并输出本地证据资产（`frozen=False`，非 M6 前向判门禁样本）；
+  事件层源缺失日（如 `limit_list_d` 缺日 → U 事件全 `source_gap`）记为
+  `data_gap` 日，不崩溃、不计入样本（登记簿语义）。
+
+### 窗口外补充回测记录（20260729–20260814，13 交易日）
+
+- **12 个交易日（20260729–20260813）数据缺口**：`raw_limit_list_d` 仅覆盖
+  20260728 与 20260814，中间 12 日未回补 → 事件层退化为 kpl 单源，U 事件
+  全部 `source_gap=True`，冻结口径无可合格候选 → 无信号。
+- **20260814**：`market_state=up`（近 20 日上证累计 ≥2%），按冻结
+  `skip=["up"]` 整日空仓 → 无信号（与 20260814 当日 M6 信号日志一致）。
+- 窗口内 S2-2 主口径（main × T+1 开盘卖）无可交易信号，`main`/`sel_f4`
+  两线均无样本；证据资产 `reports/m6_window_evidence_20260729_20260814_*/`
+  （manifest `frozen=False`）。
+- **待办（登记簿）**：回补 20260729–20260813 `limit_list_d` 需在
+  `20260814` 增量之后“插入缺口”，当前发布工具只允许追加到已发布最大交易日
+  之后——需拍板：①回滚 20260814 增量后整段 20260729–0814 一次追加重发，或
+  ②扩展发布工具支持缺口插入；在此之前该区间不回补、不发布。
+
 ## 5. 试点验收记录
 
 - 2026-08-15（信号日 20260728，冻结窗口末日）：`m6_daily_signal.py` + 独立验收

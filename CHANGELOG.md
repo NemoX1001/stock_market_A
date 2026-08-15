@@ -4,6 +4,36 @@
 
 ## 2026-08-15
 
+### M6 trades 自动预填工具 + 窗口外补充回测（数据缺口登记）
+
+- 新增 `scripts/fill_m6_trades.py`（只读库，不写生产）：主模式从
+  `m6/signals/T_*.csv` 信号清单 + 库预填 `m6/trades.csv`——`auction_price`=
+  `raw_stk_auction(T+1)` 09:25 竞价价、`exit_date`/`open_price`=
+  `daily_price(T+1)`、`gross_return`=`open_price/up_limit(T)−1`（S2-2 可比
+  口径）、`net_return`=`gross−20bp`；`filled` 默认 = 竞价 ≤ 挂单价且 T 非一字板，
+  人工列（`filled`/`fill_reason`/`notes`）仅填空、保留已有值；`daily_log`
+  `fillable`/`filled`/`exited` 回填。试点：20260728 信号 600775.SH（L2，
+  记录不判）预填完成（竞价 9.90 ≤ 挂单价 10.35 → 可买，T+1 开 9.90，
+  gross −4.3478% / net −4.5478%）。
+- `--window START END` 窗口外重放：逐日从库复刻 v2+S2 语义（与
+  `m6_daily_signal` 同源）按同一口径回放，输出
+  `reports/m6_window_evidence_*/`（`frozen=False` 非冻结补充证据）；
+  事件层源缺失日（`limit_list_d` 缺日 → U 事件全 `source_gap`）记为
+  `data_gap` 日不崩溃。配套验收器 `scripts/verify_m6_trades_fill.py`
+  （独立从库重算：契约列/唯一键/竞价与开盘/退出口径/公式/filled 语义/
+  manifest 只读声明），离线单测 16 项全过，trades.csv 与窗口证据资产
+  独立验收通过（数据库写入 0）。
+- `templates/m6_trades.csv` 增加 `is_sel_f4` 列（M6 设计 §1 并行记账字段）。
+- **窗口外回测结论（20260729–20260814，13 交易日）**：12 日
+  （20260729–20260813）`raw_limit_list_d` 数据缺口（仅覆盖 20260728 与
+  20260814）→ 事件层 kpl 单源、全部 `source_gap`，冻结口径无可合格候选；
+  20260814 `market_state=up` 按冻结 `skip=["up"]` 空仓 → 窗口内
+  main/sel_f4 两线均无信号、无可交易样本。**登记簿待办**：缺口插入需
+  20260814 增量回滚后整段追加重发，或扩展发布工具支持缺口插入
+  （`docs/M6_DAILY_SIGNAL.md` §4 记录）；不调参、不改冻结口径。
+
+## 2026-08-15
+
 ### M6 判定线拍板：main 判门禁、sel_f4 并行记账
 
 - 冻结线维持 **main × T+1 开盘卖**（用户先前拍板，不引入冻结后变更）；sel_f4

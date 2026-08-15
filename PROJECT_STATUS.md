@@ -89,6 +89,19 @@
   不是选择特征。**M6 前向模拟候选更新：sel_f4 × 开盘卖 或 main × 开盘卖（用户
   拍板选哪条冻结）**。设计见 `docs/WALK_FORWARD_S2_2_DESIGN.md`，证据见
   `docs/WALK_FORWARD_S2_2_EVIDENCE.md`。
+- **M6 操作件落地（2026-08-15）**：新增 `scripts/fill_m6_trades.py`
+  （只读库）把 `m6/trades.csv` 人工录入收敛为“库预填默认 + 9:25 人工复核”：
+  `auction_price`=T+1 竞价、`exit_date`/`open_price`=T+1 行情、`gross`=
+  `open/up_limit(T)−1`（S2-2 可比）、`net`=gross−20bp、`filled` 默认=
+  竞价≤挂单价且非一字板；`--window` 模式做冻结样本外重放并输出
+  `reports/m6_window_evidence_*/`（`frozen=False`）；配套独立验收器
+  `scripts/verify_m6_trades_fill.py` 通过（数据库写入 0），离线单测 16 项。
+  **窗口外补充回测（20260729–20260814，13 交易日）**：12 日
+  `raw_limit_list_d` 数据缺口（未回补 → 事件层 kpl 单源、U 事件全
+  `source_gap`，冻结口径无合格候选）+ 20260814 `market_state=up` 空仓 →
+  main/sel_f4 两线均无信号。**登记簿待办**：缺口插入需回滚 20260814 增量后
+  整段追加重发，或扩展发布工具支持缺口插入；`limit_list_d` 每日增量自
+  20260814 起正常，M6 前向期间若单日缺源按登记簿记录、工具不崩溃。
 - **赛道状态（2026-08-15）**：M1–M5 + v3 前提扩展全链路走完，连板/竞价赛道在
   S-D2 预算内未产出正期望证据（v1.4 过滤、D+2 开盘出口、题材联合维度均已测）；
   按清扫设计（S0–S6 逐线探完）重新开放：S1 择时降级为前置过滤（并入 S2），
