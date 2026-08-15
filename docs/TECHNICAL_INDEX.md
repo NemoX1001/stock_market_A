@@ -130,6 +130,7 @@
 | `reports/walk_forward_v2_report_20250116_20260728_253bb0e9ff9a_20260814_115955/` | walk-forward v2 全区间 dry-run 产物；manifest SHA-256 `7950021d...6b6e`；独立只读验收通过（报告提交 `253bb0e`、验收提交 `527d131`）；结论：三层 g1/g2/g3/g5 全不过 → O4/S-D2 回前提审查或转 O3；证据见 `docs/WALK_FORWARD_V2_EVIDENCE.md` |
 | `docs/WALK_FORWARD_V2_DESIGN.md` | walk-forward v2 报告层设计（2026-08-14）：候选基线切换 v2 三层连板池、执行层沿用 v1.2 冻结参数、对照线预登记（中性基线主 + L1 H3 / L2 H4 描述）、输出契约与数据质量披露 |
 | `docs/WALK_FORWARD_V2_EVIDENCE.md` | walk-forward v2 dry-run 与独立验收证据（2026-08-14）：三层门禁 g1/g2/g3/g5 全不过（可成交 202 均值为负、最大回撤 −48% ~ −60%、p10 −7.57% ~ −12.52%）、对照线同为负、实现/验收修复记录；下一步 O4/S-D2 |
+| `docs/WALK_FORWARD_V3_DESIGN.md` | walk-forward v3 设计草案（2026-08-15，S-D2 预算内最后一轮）：主口径 = v2 三层池 + v1.4 已验证过滤（过热/分散）+ 中性截断 + v1.2 执行冻结；D+2 开盘卖描述性对照；离线预判过滤后 `amount_yi` top1 母样本三层全转正（T+0 口径，待实测）；V3-A/V3-B 已拍板 |
 | `docs/STRATEGY_ROADMAP.md` | 策略路线图评审版（2026-08-14）：主目标指标化（回撤上限内几何增长最大化，待拍板 S-D1）、里程碑 M1–M6（含判据/预算/退出）、H1–H4 诊断前置与前提探索预算建议（B2-D8/B2-D9/S-D2 待拍板）、已知风险与预期管理；M4 已执行（2026-08-14，无 robust 正信号，B2-D9 未触发） |
 | `docs/FIRST_BOARD_SCORING_V1_1_DESIGN.md` | 首板评分 v1.1 特征集版本设计（2026-08-11）：激活竞价分（D+1 盘前 9:29 选股）+ 概念缺失惩罚；V1.1-D6–D8 已拍板（高开硬过滤 `max_d1_gap_pct=8.0`、竞价四子分断点、`concept_missing_penalty=0.10`），工具已实现（26 项测试通过，dry-run 待执行） |
 | `docs/STK_AUCTION_AVAILABILITY_BACKFILL_DESIGN.md` | D6 竞价 `available_at` 历史回填设计（2026-08-10，v1.1 数据能力版本，D6 显式修订）：`raw_stk_auction` 2,908,410 行回填 `documented`/`09:29:00+08`、发布链路（计划/备份/发布/回滚/独立验收）、研究层断言放宽与 `decision_time_policy` 更新；D6-1–D6-4 已拍板（2026-08-10，按建议全部 A） |
