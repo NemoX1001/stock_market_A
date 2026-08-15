@@ -147,6 +147,9 @@
 | `tests/test_verify_walk_forward_s2_dry_run.py` | 已通过；13 项验收器离线测试（合法运行 + 篡改/违规拒绝 + 候选重放回归 + executable 容忍 adj_symmetric_raw + cb-skip/mskip 优先顺序） |
 | `docs/WALK_FORWARD_S2_DESIGN.md` | 连板清扫 S2 完整引擎设计（2026-08-15）：主口径 vs v3/M5、离线预判（题材领涨母样本 +1.05%/PF 1.508，L1 +1.69%/PF 2.06）、对照线预登记、工具链、弹性门禁 e1–e6 与退出（全不过 → 强化 S-D2 / 改写 U1）、S2-A/B/C 拍板登记、执行计划（已跑 dry-run） |
 | `docs/WALK_FORWARD_S2_EVIDENCE.md` | 连板清扫 S2 证据（2026-08-15）：全区间 dry-run（报告 `28a9403`，manifest `d20b3a2f...b7a6`）；**L1 主口径可成交层首次转正**（107 笔，+0.63%/PF 1.34/胜率 57.9%，弹性门禁 5/6，唯一未过 e3 盈亏比 0.972），L2/L3 负且样本不足 → 不冻结 M6、触发 U1 改写；t1_open_exit 描述性对照 L1 +1.44%/PF 3.68；验收器真实数据修复记录 §4 |
+| `docs/S2_INTERACTION_U1_DESIGN.md` | U1 情绪×特征交互诊断设计（2026-08-15）：打板时点口径 8 个预登记特征 F1–F8（题材领涨/top3/扩散/首封早/开板0次/封单强/板层L1/成交额大），主效应 Welch z + BH-FDR q=0.1，情绪 3 档条件效应网格（探索性），判定 A/B/无证据 |
+| `docs/S2_INTERACTION_U1_EVIDENCE.md` | U1 证据（2026-08-15）：BH-FDR 通过 6/8；**A 级 5 特征**（题材领涨 +1.25%/top3 +0.63%/首封早 +0.68%/封单强 +1.02%/板层 L1 +1.30%，情绪 3 档同号），最强 F6 封单强/F7 板层 L1（三档全显著全正）；B 级 F3 扩散；无证据 F5 开板/F8 成交额；下一步=S2 线内叠加选择层正式引擎 |
+| `scripts/s2_interaction_precheck.py` | U1 只读离线预判：复用 S2 打板时点 simulate + v2 候选后联 `ll_open_times/limit_amount_ratio/amount_yi`；主效应表 + 交互网格 + 不过热敏感性；纯函数（Welch z/BH-FDR）离线验证通过 |
 | `reports/walk_forward_s2_report_20250116_20260728_28a9403f3c3b_20260815_143250/` | 连板清扫 S2 全区间 dry-run 产物；manifest SHA-256 `d20b3a2f...b7a6`；独立只读验收（提交 `8bc345c`）通过；证据见 `docs/WALK_FORWARD_S2_EVIDENCE.md` |
 | `reports/walk_forward_s2_report_20250116_20250127_28a9403f3c3b_20260815_143011/` | 连板清扫 S2 短区间冒烟产物（8 交易日，L1 eligible=4/executable=4；候选绑定全区间，不纳入正式验收） |
 | `docs/BOARD_LADDER_S2_TIMING_DESIGN.md` | 连板清扫 S2 打板时点预判设计（2026-08-15）：时点错配假设、主口径、两轮数据质量修复（adj_factor 单侧兜底漏洞 → 对称口径，登记 U13）、预判结果（题材领涨唯一显著正子集）；状态已更新为"预判完成 + 完整引擎已实现待跑" |
