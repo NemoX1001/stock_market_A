@@ -312,9 +312,11 @@ def main() -> None:
     ]
 
     for name, pred in lines:
-        sub = [r for r in rows if apply(r) and pred(r)]
-        same = [r for r in sub if not r["one_word"]]
-        print(f"\n== {name}（n={len(sub)} / 非一字板同批 n={len(same)}）==")
+        sub_all = [r for r in rows if v2_skip(r) and pred(r)]
+        same = [r for r in sub_all if not r["one_word"]]
+        ow = len(sub_all) - len(same)
+        print(f"\n== {name}（n={len(sub_all)} / 非一字板同批 n={len(same)}"
+              f" / T日一字板 {ow}）==")
         print("  -- 非一字板同批（3 买点 × T+1 收盘卖，同一行集横比）--")
         best = None
         for key, desc in BUY_POINTS[:3]:
@@ -340,16 +342,15 @@ def main() -> None:
             print(f"  -- 月度一致性（base 线，非一字板同批）--")
             for key, desc in BUY_POINTS[:3]:
                 print(f"  {desc:<18} {monthly_consistency(same, key)}")
-        # 全样本（含 T 日一字板事件）：b1/b2 的可解锁样本
-        ow = sum(1 for r in sub if r["one_word"])
-        print(f"  -- 全样本（含 T 日一字板事件 {ow}/{len(sub)}）--")
+        # 全样本（含 T 日一字板事件，不过一字板过滤）：b1/b2 的可解锁样本
+        print(f"  -- 全样本（含 T 日一字板事件 {ow}）b1/b2（b0 对一字板不可买）--")
         for key in ("b1_close", "b2_close"):
-            nets = pd.Series([r[key] for r in sub if r[key] is not None])
+            nets = pd.Series([r[key] for r in sub_all if r[key] is not None])
             if len(nets) == 0:
                 print(f"  {key:<18} n=0")
                 continue
             st = elastic_stats(nets)
-            print(f"  {key:<18} {fmt(st, max_drawdown(sub, key))}")
+            print(f"  {key:<18} {fmt(st, max_drawdown(sub_all, key))}")
         discs = [r["auc_disc"] for r in same if r["auc_disc"] is not None]
         if discs:
             print(f"  -- 观察：竞价价相对开盘价折价 auction/open−1 "
@@ -364,8 +365,8 @@ def main() -> None:
     header = "  " + "".join(f"{k:>12}" for k, _ in BUY_POINTS[:3])
     print(header)
     for name, pred in lines:
-        sub = [r for r in rows if apply(r) and pred(r)]
-        same = [r for r in sub if not r["one_word"]]
+        sub_all = [r for r in rows if v2_skip(r) and pred(r)]
+        same = [r for r in sub_all if not r["one_word"]]
         cells = []
         for key, _ in BUY_POINTS[:3]:
             nets = pd.Series([r[key] for r in same if r[key] is not None])
