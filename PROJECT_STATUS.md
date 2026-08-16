@@ -33,7 +33,14 @@
   **首日试点 20260814 已完成**（四源全部补齐到当日：pool=61 /
   eligible=14 / theme_leaders=1 / signals=0，market_state=up 空仓日符合设计；
   main 与 sel_f4 两线均生成并独立验收通过，`m6/daily_log.csv` 已记录
-  signals=0 / signals_sel_f4=0）。
+  signals=0 / signals_sel_f4=0）。**每日编排 `scripts/run_m6_daily.py` +
+  独立验收器 `scripts/verify_run_m6_daily.py` 已落地**（2026-08-16，运行手册
+  `docs/M6_RUN_DAILY_RUNBOOK.md`）：run_daily 之后一键产出明日策略 +
+  9:25 预案（信号清单 + trades 预登记 + 复盘 Excel 追加 `🎯明日策略`/
+  `⏰9：25预案` 另存 + `m6/plans/next_day_<T+1>.md` 速览卡）；数据新鲜度
+  自检缺则停；20260814 空仓日（market_state=up、signals=0）编排 + 独立验收
+  通过（数据库写入 0）；9:25 预案表已落 `docs/M6_FORWARD_SIM_DESIGN.md`
+  §3.5（分支→动作→记录，卖出口径维持 A）。
 - **v3 ✅（S-D2 预算内最后一轮，2026-08-15 已执行并独立验收，报告 `08c5634`/
   验收 `78cce3b`）**：v2 三层池 + v1.4 过滤（过热 75 日空仓 + 分散 1,270 行）+
   中性截断 + v1.2 执行冻结，D+2 开盘卖仅作描述性对照；eligible 6,085→3,740、

@@ -57,6 +57,7 @@ class PrefillTradeRowTest(unittest.TestCase):
         self.assertEqual(row["exit_date"], "20260729")
         self.assertEqual(row["open_price"], "9.9")
         self.assertIn("低于挂单价", row["notes"])
+        self.assertIn("预案：竞价≤挂单价，按挂单价买入", row["notes"])
         # gross = 9.9 / 10.35 - 1
         self.assertEqual(row["gross_return"], "-0.043478")
         self.assertEqual(
@@ -73,6 +74,7 @@ class PrefillTradeRowTest(unittest.TestCase):
         row = prefill_trade_row(base_signal(), "20260729", 11.39, 11.39)
         self.assertEqual(row["filled"], "0")
         self.assertIn("高于挂单价", row["fill_reason"])
+        self.assertIn("预案：不追价", row["notes"])
         self.assertEqual(row["gross_return"], "")
         self.assertEqual(row["net_return"], "")
 
@@ -82,11 +84,13 @@ class PrefillTradeRowTest(unittest.TestCase):
         )
         self.assertEqual(row["filled"], "0")
         self.assertIn("一字板", row["fill_reason"])
+        self.assertIn("预案：一字板不追价", row["notes"])
 
     def test_missing_auction_pending(self) -> None:
         row = prefill_trade_row(base_signal(), "20260729", None, 9.9)
         self.assertEqual(row["filled"], "")
         self.assertIn("竞价缺失", row["fill_reason"])
+        self.assertIn("预案：9:25 记录竞价后按分支复核", row["notes"])
         self.assertEqual(row["gross_return"], "")
 
     def test_no_t1_trading_day_pending(self) -> None:

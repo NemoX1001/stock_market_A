@@ -56,17 +56,41 @@
 
 1. **T 收盘后（约 15:30–17:00）**：跑 `run_daily.py` 收当日涨停事件/题材数据
    （四源已发布生产表，`limit_list_d`/`kpl_list`/`kpl_concept_cons`）。
-2. **生成次日信号清单**：复用冻结 v2 构建器按单日区间
-   （`build_board_ladder_v2_dry_run.py --start-date T --end-date T`）产出当日候选，
-   再用 S2 选择（题材领涨 + 过热过滤）得到信号清单：`ts_code / name / layer /
-   up_limit(T) / 应挂单价 / 市场状态(up?空仓) / 是否过热日`。
-   工具：新只读脚本 `scripts/m6_daily_signal.py`（下一轮实现，只读库 + 输出
-   `m6/signals/T_YYYYMMDD.csv`）。
-3. **T+1 09:15–09:25**：人工核对信号清单；09:25 记录每只票的**真实竞价撮合价**与
-   可买性（一字板/排队未成交 → 记为不可成交）。
+2. **生成明日策略 + 9:25 预案（一键）**：只读编排脚本
+   `scripts/run_m6_daily.py`（2026-08-16 落地，运行手册
+   `docs/M6_RUN_DAILY_RUNBOOK.md`）——数据新鲜度自检（四源 +
+   `daily_price`/`index_daily` 有 T 日数据，缺则停）→ 信号清单
+   `m6/signals/T_YYYYMMDD.csv`（`m6_daily_signal` 同源，main 判定线）→
+   trades 预登记 → 复盘 Excel 追加两 sheet 另存 → `m6/plans/next_day_<T+1>.md`
+   速览卡。卖出口径维持 A（买=理论挂单价 `up_limit(T)`、卖=T+1 开盘），
+   9:25 竞价只作成交率/g6 校验，不做真实成交路径（2026-08-16 拍板）。
+3. **T+1 09:15–09:25**：人工核对信号清单与 9:25 预案表（见 §3.5）；
+   09:25 记录每只票的**真实竞价撮合价**与可买性（一字板/排队未成交 →
+   记为不可成交）。
 4. **T+1 开盘后**：对已成交票记录开盘价（卖出价）；未成交票记录原因。
-5. **回填**：每日写入 `m6/trades.csv`（追加）与 `m6/daily_log.csv`（信号数/可买数/
-   成交数/空仓原因）。周末/节假日无操作。
+5. **回填**：T+1 收盘后再次运行 `run_m6_daily.py`（或
+   `scripts/fill_m6_trades.py`），自动把 T 信号的 `auction_price`/`open_price`/
+   `gross`/`net` 从库回填；人工列（`filled`/`fill_reason`/`notes`）仅填空保留。
+   周末/节假日无操作。
+
+## 3.5 9:25 预案表（分支 → 动作 → 记录，2026-08-16 拍板）
+
+9:25 竞价是**校验点**不是成交路径：卖出/收益口径固定为
+`gross = open(T+1)/up_limit(T) − 1`（口径 A，与 S2-2 回测可比），竞价价只用于
+判断成交率与 g6 偏差。`run_m6_daily` 已把下表写进复盘 Excel 的 `⏰9：25预案`
+sheet 与速览卡；`fill_m6_trades` 预填时在 `notes` 自动标注对应预案提示。
+
+| 分支（T+1 09:25 竞价后） | 动作 | 记录 |
+|---|---|---|
+| 市场状态 up | 空仓，不挂单 | `daily_log.market_state_up=1` |
+| 过热日（最高板 ≥7） | 空仓 | `daily_log.overheat_skip=1` |
+| 无信号 | 空仓，无操作 | `daily_log.signals=0` |
+| 竞价价 ≤ 挂单价 且 T 非一字板 | 按挂单价买入（预填 `filled=1`） | `trades.filled=1`；`auction_price`=竞价价 |
+| 竞价价 > 挂单价（跳空/一字板） | 不追价（预填 `filled=0`） | `trades.fill_reason`=开盘高于挂单价 |
+| T 日一字板 | 冻结口径不可买，不挂单 | `trades.filled=0`；`fill_reason`=一字板 |
+| 竞价缺失/停牌等 | 9:25 人工记录后复核 | `trades.auction_price` 待人工 |
+
+注：Excel sheet 名用全角冒号 `⏰9：25预案`（Excel 不允许 sheet 名含半角 `:`）。
 
 ## 4. 记录表 schema（模板，下一轮落 `templates/m6_*`）
 
@@ -113,7 +137,11 @@ overheat_skip / notes。
 
 ## 7. 待办（下一轮）
 
-1. `scripts/m6_daily_signal.py`（只读每日信号工具）+ `templates/m6_*` 记录表模板
-   + 数据校验器（逐行哈希/唯一键，沿用研究层资产规范）。
-2. 首日试点：用最近一个已发布交易日走一遍 §3 全流程，验证信号清单与记录表可用。
-3. M6 开始后按 §2 节奏汇报（10 交易日/次）。
+1. ✅ `scripts/m6_daily_signal.py` + `templates/m6_*` 模板 + 数据校验器
+   （2026-08-15 落地）。
+2. ✅ 每日编排 `scripts/run_m6_daily.py` + 独立验收器
+   `scripts/verify_run_m6_daily.py` + 9:25 预案表（2026-08-16 落地，
+   20260814 空仓日冒烟通过）。
+3. M6 开始后按 §2 节奏汇报（10 交易日/次）；`limit_list_d` 缺口
+   （20260729–20260813）发布方式待拍板（回滚 0814 增量整段重发，或扩展发布
+   工具支持缺口插入）。

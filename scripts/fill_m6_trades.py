@@ -132,21 +132,27 @@ def prefill_trade_row(
     if one_word_t:
         row["filled"] = "0"
         row["fill_reason"] = "T 日一字板（冻结口径不可买）"
+        notes.append("预案：一字板不追价（冻结口径不可买）")
     elif up_limit is None:
         row["fill_reason"] = "无 T 日涨停价（数据异常，待人工确认）"
+        notes.append("预案：数据异常，待人工确认后决定")
     elif t1_date is None:
         row["fill_reason"] = "无 T+1 交易日（待补充）"
+        notes.append("预案：待确认 T+1 交易日")
     elif t1_auction is None:
         row["fill_reason"] = "T+1 竞价缺失（待人工 9:25 记录）"
+        notes.append("预案：9:25 记录竞价后按分支复核")
     elif t1_auction <= up_limit + 1e-9:
         row["filled"] = "1"
         if t1_auction < up_limit - 1e-9:
             notes.append(
                 f"实际竞价 {t1_auction:.2f} 低于挂单价 {up_limit:.2f}（有利成交）"
             )
+        notes.append("预案：竞价≤挂单价，按挂单价买入")
     else:
         row["filled"] = "0"
         row["fill_reason"] = "开盘高于挂单价（一字板/未成交）"
+        notes.append("预案：不追价")
 
     if t1_date is not None:
         row["exit_date"] = t1_date
@@ -221,12 +227,22 @@ def load_open_prices(
 
 
 def prefilled_rows_from_signals(
-    conn: Any, signals: pd.DataFrame
+    conn: Any,
+    signals: pd.DataFrame,
+    t1_overrides: Mapping[str, str] | None = None,
 ) -> list[dict[str, str]]:
-    """按信号日分组批量取 T+1 行情/竞价并生成预填行。"""
+    """按信号日分组批量取 T+1 行情/竞价并生成预填行。
+
+    t1_overrides：signal_date → T+1 交易日。用于 T 为库内最新交易日（T+1 尚无
+    行情数据但交易日已确定）的场景，如 run_m6_daily 每日编排；缺省时仍从库
+    的下一交易日推导。
+    """
+    t1_overrides = t1_overrides or {}
     rows: list[dict[str, str]] = []
     for trade_date, group in signals.groupby("trade_date", sort=True):
-        t1_date = next_trading_day(conn, str(trade_date))
+        t1_date = t1_overrides.get(str(trade_date))
+        if t1_date is None:
+            t1_date = next_trading_day(conn, str(trade_date))
         codes = [str(c) for c in group["ts_code"]]
         auctions: dict[str, float] = {}
         opens: dict[str, float] = {}

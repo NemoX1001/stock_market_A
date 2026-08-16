@@ -170,10 +170,14 @@
 | `tests/test_verify_walk_forward_s2_2_dry_run.py` | 已通过；15 项验收器离线测试（合法运行 + 篡改/违规拒绝 + 出口不变量） |
 | `docs/WALK_FORWARD_S2_2_DESIGN.md` | S2-2 设计（2026-08-15）：出口升级动机（S2_1 §5 待拍板②）、线结构（三线开盘卖判门禁 + t1_close_exit 对照）、判定/退出、诚实边界（事后选择 → M6 唯一样本外验证） |
 | `docs/WALK_FORWARD_S2_2_EVIDENCE.md` | S2-2 证据（2026-08-15）：全区间 dry-run（报告 `5095c78`，manifest `8ab9d6a4...1f35`）；**L1 三线 e1-e6 全过**（main +1.44%/PF 3.682、sel_f6 +1.44%/PF 3.266、sel_f4 +1.65%/PF 4.583/回撤 −2.4%）；**sel_f6 成交层否定撤销（出口依赖）**；t1_close_exit 与 S2 主基线逐值一致；M6 候选更新为 sel_f4×开盘卖 或 main×开盘卖 |
-| `docs/M6_FORWARD_SIM_DESIGN.md` | M6 前向模拟设计（2026-08-15，用户拍板冻结 **main × T+1 开盘卖** L1）：通过/失败判据（e1–e6 前向复算 + g6 实际成交偏差 ≤ 阈值）、每日流程（run_daily → v2 单日构建 → m6_daily_signal 信号清单 → 9:25 人工记录 → T+1 开盘卖）、记录表 schema（trades/daily_log/equity）、预算（≥2 个自然月，上限 6 个月）与退出纪律、U3 真实竞价价衔接 |
+| `docs/M6_FORWARD_SIM_DESIGN.md` | M6 前向模拟设计（2026-08-15，用户拍板冻结 **main × T+1 开盘卖** L1）：通过/失败判据（e1–e6 前向复算 + g6 实际成交偏差 ≤ 阈值）、每日流程（run_daily → run_m6_daily 一键明日策略 → 9:25 预案 → T+1 开盘卖）、§3.5 9:25 预案表（分支→动作→记录）、记录表 schema（trades/daily_log/equity）、预算（≥2 个自然月，上限 6 个月）与退出纪律、U3 真实竞价价衔接 |
 | `reports/walk_forward_s2_2_report_20250116_20260728_5095c7834f39_20260815_182636/` | S2-2 全区间 dry-run 产物；manifest SHA-256 `8ab9d6a4...1f35`；独立只读验收（提交 `5095c78`）通过；证据见 `docs/WALK_FORWARD_S2_2_EVIDENCE.md` |
 | `reports/walk_forward_s2_2_report_20250116_20250127_5095c7834f39_20260815_182429/` | S2-2 短区间冒烟产物（8 交易日，L1 eligible=4/executable=4，sel_f6/sel_f4 各 3 笔；不纳入正式验收） |
 | `scripts/m6_daily_signal.py` | M6 每日信号工具（2026-08-15，只读）：T 收盘 → 次日信号清单；不复用冻结哈希绑定构建器，从生产库表复刻冻结语义（事件层 `limit_event_normalized_v1_source.sql` + 冻结 normalize_record；概念层 raw_kpl_concept_cons × raw_kpl_list + 冻结 kpl_concept_research；行情层 daily_price/stock_basic/index_daily）；输出 `m6/signals/T_YYYYMMDD.csv`（excluded/theme_leader/overheat/market_state_up/is_signal/up_limit/one_word_t_open + row_hash）与 m6/daily_log.csv 信号侧行；数据库写入 0 |
+| `scripts/run_m6_daily.py` | M6 每日编排（2026-08-16，只读）：run_daily 之后一键产出明日策略 + 9:25 预案——数据新鲜度自检（四源 + daily_price/index_daily 有 T 日数据，缺则停）→ 信号清单 + trades 预登记（T 信号行 exit_date=T+1）→ 复盘 Excel 追加 `🎯明日策略`/`⏰9：25预案` 另存新文件（不覆盖原复盘）→ `m6/plans/next_day_<T+1>.md` 速览卡（T+1 来源：库/Tushare 日历/周历回退）；数据库写入 0 |
+| `scripts/verify_run_m6_daily.py` | run_m6_daily 独立验收器（2026-08-16，只读）：库重算信号与 Excel/速览卡/trades/daily_log 逐项核对、原复盘未被覆盖、read-only 声明 |
+| `tests/test_run_m6_daily.py` | 已通过；9 项离线测试：周历回退、策略/预案行构建、Excel 追加（含幂等与原文件不覆盖）、速览卡（信号日/空仓日）、信号 CSV 聚合 |
+| `docs/M6_RUN_DAILY_RUNBOOK.md` | M6 每日编排运行手册（2026-08-16）：一键命令、数据新鲜度自检（缺则停）、T+1 9:25 人工步骤、Excel 融合说明（追加不覆盖、sheet 全角冒号）、速览卡、边界声明 |
 | `scripts/verify_m6_daily_signal.py` | M6 每日信号独立验收器（2026-08-15，只读）：契约/行哈希/业务键、信号语义（is_signal == 合格 & 领涨 & 不过热 & 非 up）、数据库重算逐行比对、冻结候选交叉核对（--frozen-candidates，窗口内生效） |
 | `tests/test_m6_daily_signal.py` | 已通过；10 项离线测试：冻结真值回归（20260728 theme_leader 10/10、streak/layer 全一致、concept_day 指标逐值一致）+ 组装/过热/市场状态/一字板/行哈希单测 |
 | `tests/test_verify_m6_daily_signal.py` | 已通过；9 项验收器离线测试（契约/哈希/业务键/信号语义/冻结交叉核对 + 篡改拒绝） |

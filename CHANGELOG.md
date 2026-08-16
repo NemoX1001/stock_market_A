@@ -2,6 +2,41 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
+## 2026-08-16
+
+### M6 每日编排 run_m6_daily：run_daily 之后一键产出明日策略 + 9:25 预案
+
+- 新增 `scripts/run_m6_daily.py`（只读库，不写生产，不接入 run_daily 正式
+  产物链）：数据新鲜度自检（`daily_price`/`index_daily`/四源
+  `raw_limit_list_d`/`raw_kpl_list`/`raw_kpl_concept_cons`/`raw_stk_auction`
+  均有 T 日数据，缺则停）→ 信号清单 `m6/signals/T_<T>.csv`（与
+  `m6_daily_signal` 同源，main 判定线）→ `m6/trades.csv` 全部信号日预登记
+  （T 信号行 `exit_date=T+1`，竞价/开盘待 T+1 收盘后自动回填）→ 复盘 Excel
+  `reports/复盘_<T>_专业版.xlsx` 追加 `🎯明日策略`/`⏰9：25预案` 两 sheet
+  另存为 `复盘_<T>_专业版_明日策略.xlsx`（**不覆盖**原复盘，幂等重跑）→
+  `m6/plans/next_day_<T+1>.md` 速览卡（T+1 来源：库下一交易日 / Tushare
+  交易日历 / 周历估算回退）。
+- **9:25 预案表拍板**（`docs/M6_FORWARD_SIM_DESIGN.md` §3.5）：卖出口径维持
+  A（买=理论挂单价 `up_limit(T)`、卖=T+1 开盘），9:25 竞价只作成交率/g6
+  校验，不做真实成交路径；分支表（市场 up/过热/无信号 → 空仓；竞价≤挂单价
+  且非一字板 → 按挂单价买入；竞价>挂单价 → 不追价；T 日一字板 → 不挂单）已
+  写入 Excel 预案 sheet 与速览卡；`fill_m6_trades.prefill_trade_row` 的
+  `notes` 自动标注预案提示（如“预案：不追价”）。
+- `fill_m6_trades.prefilled_rows_from_signals` 支持 `t1_overrides`
+  （T 为库内最新交易日时，T+1 交易日由日历/估算确定，竞价/开盘留待回填）。
+- 独立验收器 `scripts/verify_run_m6_daily.py`（库重算核对 Excel/速览卡/
+  trades/daily_log + 原复盘未被覆盖 + read-only 声明）；离线单测
+  `tests/test_run_m6_daily.py` 9 项 + `test_fill_m6_trades` 预案提示断言
+  扩充，M6 相关 50 项离线测试全过。
+- **20260814 空仓日冒烟 + 独立验收通过**：market_state=up（近 20 日上证
+  累计 ≥2%）、signals=0 → Excel 两 sheet 与速览卡均按“空仓：市场状态 up”
+  输出，`daily_log` 记 0 信号，`trades.csv` 无 T 日行（无信号不预登记）；
+  数据库写入 0。
+- 版本管理：`m6/plans/`（可复现速览卡）随 `m6/signals/` 入 `.gitignore`；
+  `m6/trades.csv`/`m6/daily_log.csv` 含人工 9:25 记录仍纳 git 跟踪。
+- 运行手册：`docs/M6_RUN_DAILY_RUNBOOK.md`（一键命令、新鲜度自检、9:25
+  人工步骤、Excel 融合说明、边界声明）。
+
 ## 2026-08-15
 
 ### M6 trades 自动预填工具 + 窗口外补充回测（数据缺口登记）
