@@ -233,8 +233,8 @@
 | `scripts/backup_limit_list_d_target.py` | 隔离库和生产库均已执行；生产空目标备份已验收 |
 | `scripts/publish_limit_list_d.py` | 隔离库和生产库 dry-run/正式发布均通过；生产提交 163,574 行 |
 | `sql/validate_limit_list_d_publication.sql` | 隔离库和生产库均已执行；生产 17 项独立只读验收全部通过 |
-| `scripts/rollback_limit_list_d_publication.py` | 隔离测试库回滚已验证；生产未回滚，未来执行需使用提交 `20a797c` 和正式回执 |
-| `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` | schema v5 命令、冻结值、失败门禁及 2026-08-01/02 隔离库完整执行证据 |
+| `scripts/rollback_limit_list_d_publication.py` | 隔离测试库回滚已验证；**2026-08-16 生产首次回滚已执行**（0814 增量 run `dbc3ffb9`，93 行，detached 检出绑定提交 `224a277` 执行后切回 main） |
+| `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` | schema v5 命令、冻结值、失败门禁及 2026-08-01/02 隔离库完整执行证据；§11 生产首次回滚 + 整段重发（20260729–20260814，run `a5062328`，1,547 行，17 项验收通过） |
 | `docs/LIMIT_EVENT_NORMALIZED_V1.md` | 双源规范化粒度、主源/回退、冲突、未来信息和 dry-run 契约 |
 | `docs/LIMIT_EVENT_NORMALIZED_V1_DECISIONS.md` | v1 口径决策备忘：UNRESOLVED、ST 单边、事件类型分歧等决策点与选项 |
 | `docs/KPL_CONCEPT_CONS_BACKFILL_DESIGN.md` | `kpl_concept_cons` 回补 dry-run 工具设计（字段、分页、门禁、验收） |

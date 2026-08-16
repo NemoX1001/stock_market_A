@@ -98,24 +98,20 @@ venv/bin/python scripts/verify_m6_trades_fill.py --database stock_db \
   事件层源缺失日（如 `limit_list_d` 缺日 → U 事件全 `source_gap`）记为
   `data_gap` 日，不崩溃、不计入样本（登记簿语义）。
 
-### 窗口外补充回测记录（20260729–20260814，13 交易日）
+### 窗口外补充回测记录（20260729–20260814，13 交易日）— 2026-08-16 缺口已闭合
 
-- **12 个交易日（20260729–20260813）数据缺口**：`raw_limit_list_d` 仅覆盖
-  20260728 与 20260814，中间 12 日未回补 → 事件层退化为 kpl 单源，U 事件
-  全部 `source_gap=True`，冻结口径无可合格候选 → 无信号。
+- **2026-08-16 缺口闭合（拍板方案①）**：生产首次回滚 0814 增量
+  （run `dbc3ffb9`，93 行）后，整段 20260729–20260814 一次追加重发
+  （run `a5062328`，1,547 行 / 13 分区，17 项独立 SQL 验收通过）；
+  `raw_limit_list_d` 现 163,505 行，详见
+  `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11。
+- **复跑窗口外重放（20260729–20260814）**：数据缺口日=0；2 个题材领涨信号
+  （20260803 利欧股份 002131.SZ L2、20260807 方正科技 600601.SH L2）T+1 竞价
+  均高于挂单价 → 默认不可买（预案：不追价），main/sel_f4 可成交均 0 笔；
+  证据 `reports/m6_window_evidence_20260729_20260814_68d83b716cd8_20260816_093603/`
+  （manifest `frozen=False`）独立验收通过。
 - **20260814**：`market_state=up`（近 20 日上证累计 ≥2%），按冻结
   `skip=["up"]` 整日空仓 → 无信号（与 20260814 当日 M6 信号日志一致）。
-- 窗口内 S2-2 主口径（main × T+1 开盘卖）无可交易信号，`main`/`sel_f4`
-  两线均无样本；证据资产 `reports/m6_window_evidence_20260729_20260814_*/`
-  （manifest `frozen=False`）。
-- **待办（登记簿）**：缺口期 `limit_list_d` 本地 dry-run 已预取完成
-  （`reports/limit_list_d_backfill_dry_run_20260729_20260813_78b1ac68abc6/`，
-  12 交易日 / 1,456 行 / 37 次请求 / manifest
-  `665b87b0...7396e7`，数据库 0 写入），但**发布**被工具约束阻断：增量
-  `require_incremental_append` 只允许追加到已发布最大交易日（20260814）之后，
-  缺口 20260729–0813 在其之前。需拍板：①回滚 20260814 增量（run_id
-  `dbc3ffb9-…`，生产首次回滚，runbook 独立权限边界）后整段 20260729–0814
-  一次追加重发，或②扩展发布工具支持缺口插入；拍板前不回补发布。
 
 ## 5. 试点验收记录
 
@@ -130,9 +126,12 @@ venv/bin/python scripts/verify_m6_trades_fill.py --database stock_db \
 - 输入依赖当日 `raw_limit_list_d` / `raw_kpl_list` / `raw_kpl_concept_cons`
   已入库且可得性质量符合各表画像（事件层源 SQL 口径）。数据缺失日按登记簿记录，
   不计入 M6 样本。
-- 已知限制（2026-08-15 登记）：`limit_list_d` 缺日时事件层退化为 kpl 单源，
-  `market_metrics_day`（冻结代码）会因空 `ll_limit_times` 报错——`m6_daily_signal.py`
-  对该日无法生成信号 CSV（按设计人工在 `daily_log` 登记缺口日）；窗口重放工具
-  `fill_m6_trades.py --window` 已做源缺失预检，缺口日记 `data_gap` 不崩溃。
+- 已知限制（2026-08-15 登记，**2026-08-16 已闭合**）：`limit_list_d` 缺日时
+  事件层退化为 kpl 单源，`market_metrics_day`（冻结代码）会因空 `ll_limit_times`
+  报错——`m6_daily_signal.py` 对该日无法生成信号 CSV（按设计人工在 `daily_log`
+  登记缺口日）；窗口重放工具 `fill_m6_trades.py --window` 已做源缺失预检，
+  缺口日记 `data_gap` 不崩溃。缺口已通过回滚 0814 增量 + 整段重发闭合
+  （见 §4 与 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11），此后单日缺源
+  仍按登记簿记录、工具不崩溃。
 - 本工具产出的是**决策清单**，不是交易指令；真实成交以次日 9:25 竞价为准。
 - 不调参、不事后挑线；M6 期间冻结配置只读（`docs/M6_FORWARD_SIM_DESIGN.md` §1）。

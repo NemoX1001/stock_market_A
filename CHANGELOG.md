@@ -41,6 +41,28 @@
   可自动先跑 `run_daily.py`（生产正式入口，需显式 `--date`），`--skip-verify`
   可跳过验收；离线测试 `tests/test_run_m6_daily_flow.py` 4 项。
 
+### limit_list_d 缺口闭合：生产首次回滚 + 整段重发（20260729–20260814）
+
+- **拍板方案①执行**（2026-08-16）：回滚 0814 增量 run `dbc3ffb9`（91 行 raw
+  + 1 分区 + 1 运行台账，共 93 行；生产首次回滚，按 runbook 独立权限边界——
+  回滚工具绑定计划提交 `224a277`，临时 detached 检出执行后切回 `main`
+  `68d83b7`），随后整段 `20260729–20260814` 一次回补 dry-run
+  （`reports/limit_list_d_backfill_dry_run_20260729_20260814_68d83b716cd8/`，
+  13 日 / 1,547 行 / 40 次请求）并追加重发（run `a5062328`，发布前备份
+  `backups/before_limit_list_d_publish_stock_db_20260729_20260814_20260816_091441/`，
+  正式发布回执 `reports/limit_list_d_publication_stock_db_a50623282500_20260816_092454.json`）。
+- 独立 SQL 17 项只读验收全部通过；最终 `raw_limit_list_d=163505`
+  （161,958 + 1,456 + 91）、max=20260814，运行台账仅 `0e99c3c6` 全量 +
+  `a5062328` 缺口段两段，`dbc3ffb9` 已清除。
+- **M6 窗口外重放复跑**（20260729–20260814）：数据缺口日=0；2 个题材领涨信号
+  （20260803 利欧股份 L2、20260807 方正科技 L2）T+1 竞价均高于挂单价 → 默认
+  不可买（预案：不追价），main/sel_f4 可成交均 0 笔；证据
+  `reports/m6_window_evidence_20260729_20260814_68d83b716cd8_20260816_093603/`
+  独立验收通过。
+- 证据登记：`docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11（回滚/重发完整
+  证据与结果）、`docs/M6_DAILY_SIGNAL.md` §4（缺口闭合 + 复跑记录）、
+  `docs/M6_FORWARD_SIM_DESIGN.md` §7（待办清零）。
+
 ## 2026-08-15
 
 ### M6 trades 自动预填工具 + 窗口外补充回测（数据缺口登记）
