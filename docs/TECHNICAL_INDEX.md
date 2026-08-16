@@ -203,6 +203,12 @@
 | `tests/test_run_m6_daily.py` | 已通过；9 项离线测试：周历回退、策略/预案行构建、Excel 追加（含幂等与原文件不覆盖）、速览卡（信号日/空仓日）、信号 CSV 聚合 |
 | `tests/test_run_m6_daily_flow.py` | 已通过；4 项离线测试：build_flow_plan 步骤组合（默认 / --with-run-daily / --skip-verify / 组合）与参数透传 |
 | `docs/M6_RUN_DAILY_RUNBOOK.md` | M6 每日编排运行手册（2026-08-16）：一键命令、数据新鲜度自检（缺则停）、T+1 9:25 人工步骤、Excel 融合说明（追加不覆盖、sheet 全角冒号）、速览卡、边界声明 |
+| `scripts/s2_6_daily_signal.py` | S2-6 A 线每日信号工具（2026-08-16，只读 0 写库）：复用 m6_daily_signal 冻结语义复刻，选择层换 A 线——a1=封单强(当日 eligible 中位)×题材扩散≥3×首封早(≤111039.0) 全环境判定；a2/a3/a4/b1 并行记账（题材领涨/情绪热/大盘up/弱市对照）；情绪 冷≤11/热≥20（冻结锚点）；可成交=eligible∧线∧非一字板；退出 T+1 开盘卖（封口）；输出 s26/signals/T_YYYYMMDD.csv（fmt 规范化单元格==哈希 token）+ s26/daily_log.csv；首跑 20260814：a1=1/信号 1，独立验收全过 |
+| `scripts/verify_s2_6_daily_signal.py` | S2-6 独立验收器（2026-08-16，只读）：契约/行哈希/业务键、数据库重算（数值列 float + fmt 归一比对）、信号语义（a1 判定线=合格&封单强&扩散≥3&首封早&非一字板） |
+| `scripts/run_s2_6_daily.py` | S2-6 每日编排（2026-08-16，只读）：run_daily + s2_6_daily_signal 之后一键产出 A 线明日策略 + 9:25 预案——数据新鲜度自检（复用 M6 口径，缺则停）→ 读 s26/signals/T_<T>.csv（a1 判定线）→ 复盘 Excel 追加 `🎯明日策略·A线速翻倍`/`⏰9：25预案·A线速翻倍` 两 sheet 另存 `复盘_<T>_专业版_明日策略_A线.xlsx`（不覆盖原复盘与 M6 产物）→ s26/plans/next_day_<T+1>.md 速览卡；sheet 顶部【策略差异对照】明确 M6 v2 vs S2-6 A线差异；并行记账 a2/a3/a4/b1 逐日记录 |
+| `tests/test_run_s2_6_daily.py` | 已通过；10 项离线测试：信号 CSV 装载（fmt 单元格 bool/数值）、a1 可成交掩码、并行记账计数、策略/预案行构建、Excel 追加（幂等与原文件不覆盖 + 差异标注存在）、速览卡（信号日/无信号日） |
+| `docs/S2_6_RUN_DAILY_RUNBOOK.md` | S2-6 每日编排运行手册（2026-08-16）：每日操作（s2_6_daily_signal → verify → run_s2_6_daily）、数据新鲜度自检、9:25 人工步骤、Excel 融合说明、与 M6 并行关系表、边界声明 |
+| `docs/S2_6_FORWARD_DESIGN.md` | S2-6 A 线前向模拟设计（2026-08-16）：A 线语义冻结（首封早/扩散/封单强/情绪档）、a1–b1 线定义与角色、工具与记录、前向判据（≥40 交易日/≥30 笔可成交/9:25 人工记录）、20260814 首跑与哈希修复记录、§8 每日编排（run_s2_6_daily + 策略差异标注） |
 | `docs/M6_DAILY_CHECKLIST.md` | M6 每日操作清单（2026-08-16）：冻结配置、T 收盘四源/run_daily/一键编排+验收、T+1 9:25 人工分支表与记录、T+1 收盘回填、周末/节假日、10 交易日汇报节奏与判据、每日验收红线、快捷命令与记录文件一览 |
 | `scripts/verify_m6_daily_signal.py` | M6 每日信号独立验收器（2026-08-15，只读；2026-08-16 双契约兼容）：契约/行哈希/业务键（full 含位置观察列；legacy 旧 CSV 按旧列集复算哈希继续可验）、信号语义（is_signal == 合格 & 领涨 & 不过热 & 非 up；low_pos_weak == price_pct_60<=1/3）、数据库重算逐行比对（full 含位置列）、冻结候选交叉核对（--frozen-candidates，窗口内生效） |
 | `tests/test_m6_daily_signal.py` | 已通过；10 项离线测试：冻结真值回归（20260728 theme_leader 10/10、streak/layer 全一致、concept_day 指标逐值一致）+ 组装/过热/市场状态/一字板/行哈希单测 |
