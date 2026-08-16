@@ -18,3 +18,5 @@ run_backfill.py.txt
 .DS_Store
 m6/signals/
 m6/plans/
+s26/signals/
+s26/plans/

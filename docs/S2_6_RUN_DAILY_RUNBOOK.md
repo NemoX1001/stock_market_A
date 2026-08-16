@@ -16,6 +16,8 @@
 |---|---|
 | `reports/复盘_<T>_专业版_明日策略_A线.xlsx` | 原复盘追加 `🎯明日策略·A线速翻倍` / `⏰9：25预案·A线速翻倍` 两 sheet 另存；**不覆盖**原复盘，也与 M6 的 `_明日策略.xlsx` 分开 |
 | `s26/plans/next_day_<T+1>.md` | A 线速览卡（T+1=下一交易日；来源：库 / Tushare 交易日历 / 周历估算回退） |
+| `s26/trades.csv` | A 线信号日预登记/回填（T 收盘编排时生成 T 行，`exit_date=T+1`；T+1 收盘后重跑自动回填竞价/开盘/收益） |
+| `s26/daily_log.csv` | T 日信号侧记录 + 回填 fillable/filled/exited（人工字段仅填空保留） |
 
 ## 2. 每日操作
 
@@ -28,7 +30,10 @@ venv/bin/python scripts/s2_6_daily_signal.py --database stock_db
 venv/bin/python scripts/verify_s2_6_daily_signal.py s26/signals/T_<T>.csv \
   --database stock_db --selection a1
 # ④ 一键编排：A 线明日策略 + 9:25 预案写入 Excel（另存 _明日策略_A线.xlsx）
+#    同时生成 s26/trades.csv 预登记行（T 信号 exit_date=T+1）
 venv/bin/python scripts/run_s2_6_daily.py --database stock_db
+# ⑤ T+1 收盘后（数据补齐）：回填竞价/开盘/收益（可随时幂等重跑）
+venv/bin/python scripts/fill_s2_6_trades.py --database stock_db
 ```
 
 - `--date YYYYMMDD`：指定信号日（默认最新交易日；历史日重跑/补跑可用）。
@@ -48,8 +53,13 @@ venv/bin/python scripts/run_s2_6_daily.py --database stock_db
   `⏰9：25预案·A线速翻倍` sheet 或 `s26/plans/next_day_<T+1>.md`。
 - 逐笔按执行分支：竞价价 ≤ 挂单价且非一字板 → 按挂单价买入；
   竞价价 > 挂单价 → 不追价；T 日一字板 → 不挂单。
-- 竞价价填入 `s26/trades.csv` 的 `auction_price`（人工记录；次日 T+1 开盘卖出
-  后回填 `exit_price`/`net_return`）。
+- 9:25 人工确认动作：在 `s26/trades.csv` 对应行填写 `filled`/`fill_reason`/
+  `notes`（仅填空保留，已有值不覆盖）；`auction_price` 由库 `raw_stk_auction`
+  在 T+1 数据到位后自动回填（就是当日真实竞价价）。
+- T+1 收盘后重跑 `fill_s2_6_trades.py`（或重跑 `run_s2_6_daily.py`）：自动回填
+  `auction_price`/`open_price`/`exit_price`（T+1 开盘价，T+1 开盘卖封口）/
+  `gross_return`/`net_return`（net 扣 20bp），并回填 `s26/daily_log.csv` 的
+  `fillable`/`filled`/`exited`。
 
 ## 5. Excel 融合说明
 
@@ -63,6 +73,15 @@ venv/bin/python scripts/run_s2_6_daily.py --database stock_db
   封单中位）、【信号清单】。
 - `⏰9：25预案·A线速翻倍`：总纲（与 M6 同一撮合口径；A线无空仓规则）+ 单笔
   执行分支 + 信号速查表。
+
+## 5.5 trades 预登记与回填（fill_s2_6_trades）
+
+- 列：`trade_date/ts_code/name/layer/board_streak/theme_leader/up_limit/`
+  `one_word_t_open/selection/line/auction_price/filled/fill_reason/`
+  `exit_date/open_price/exit_price/gross_return/net_return/notes`。
+- `filled` 默认 = 竞价价 ≤ up_limit(T) 且 T 非一字板；T 日一字板置 0；竞价/行情
+  缺失留空待人工。人工列（filled/fill_reason/notes）仅填空，重复运行不覆盖。
+- 幂等：`merge_existing` 只增不删，历史行原样保留；派生列每次重算。
 
 ## 6. 与 M6 的关系（并行，不互相覆盖）
 

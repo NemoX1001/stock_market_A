@@ -52,8 +52,11 @@
   独立验收。
 - 输出：`s26/signals/T_YYYYMMDD.csv`、`s26/daily_log.csv`（信号侧计数，人工
   字段 fillable/filled/exited 留空）；模板 `templates/s26_*.csv`。
-- 人工记录（9:25 竞价后）：`s26/trades.csv`（auction_price/open_price/
-  exit_price/net_return）、`s26/equity.csv`——沿用 M6 前向手册口径。
+- 记录（trades/equity）：`s26/trades.csv` 由 `fill_s2_6_trades.py`（或每日编排
+  `run_s2_6_daily.py`）从库预填/回填——`auction_price`=raw_stk_auction(T+1)
+  竞价、`exit_date/open_price/exit_price`=daily_price(T+1) 开盘、gross/net=
+  open(T+1)/up_limit(T)−1（net 扣 20bp）；`filled` 默认=竞价≤挂单价且非一字板，
+  人工列 filled/fill_reason/notes 仅填空保留；`s26/equity.csv` 仍人工记录。
 
 ## 4. 前向判据（与 M6 一致）
 
@@ -63,7 +66,10 @@
 3. 每 10 个回放交易日生成一次进度汇报（复用 `m6_progress_report.py` 模式，
    若需要可扩展 s26 版）；
 4. 并行记账 a2/a3/a4/b1 只记账不判定，用于环境方向的对撞观测；
-5. 与 M6 冻结线完全并行，互不影响。
+5. 与 M6 冻结线完全并行，互不影响；
+6. 记录链：T 收盘 `run_s2_6_daily` 生成 trades 预登记行（exit_date=T+1）→
+   T+1 9:25 人工填 filled/fill_reason/notes → T+1 收盘后 `fill_s2_6_trades.py`
+   回填竞价/开盘/收益并更新 daily_log（可随时幂等重跑）。
 
 ## 5. 离线一致性校验（2026-08-16）
 
@@ -110,8 +116,11 @@ venv/bin/python scripts/verify_s2_6_daily_signal.py s26/signals/T_<实际日期>
   一字板 / 状态上的不同；差异文本为单一事实来源（`DIFF_LINES`），速览卡复用。
 - 并行记账：a2/a3/a4/b1 当日计数随【今日概况】逐日记录，只记账不判定；
   a1 判定线信号（可成交 = eligible ∧ a1 ∧ 非一字板）进【信号清单】。
+- trades 预登记：编排同时重建 `s26/trades.csv`（全部 A 线信号日，T 的行
+  exit_date=T+1，auction/open 待 T+1 收盘后回填）并回填 daily_log 人工列。
 - 配套运行手册 `docs/S2_6_RUN_DAILY_RUNBOOK.md`；离线测试
-  `tests/test_run_s2_6_daily.py`（10 项）。
+  `tests/test_run_s2_6_daily.py`（10 项）+ `tests/test_fill_s2_6_trades.py`
+  （12 项）。
 - 首次离线冒烟（20260814 真实信号 CSV + 真实复盘 Excel）：a1 信号 1 笔
   （601609.SH 金田股份 L1，应挂单价 10.95），两 sheet 插入「总览」之后，
   原复盘与 M6 产物均未改动。

@@ -3,6 +3,26 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-16
+### S2-6 trades 预填/回填流程落地（2026-08-16，fill_s2_6_trades + 编排接入）
+
+- 背景：S2-6 A 线前向模拟需要与 M6 一致的记录链——T 收盘预登记、9:25 人工
+  确认、T+1 收盘后回填竞价/开盘/收益。
+- 落地：`scripts/fill_s2_6_trades.py`（只读 0 写库）：读 s26/signals/T_*.csv
+  （a1 判定线）→ 从库预填/回填 s26/trades.csv——auction_price=raw_stk_auction
+  (T+1)、exit_date/open_price/exit_price=daily_price(T+1) 开盘（T+1 开盘卖
+  封口）、gross/net=open(T+1)/up_limit(T)−1（net 扣 20bp）；filled 默认=竞价≤
+  挂单价且非一字板；人工列 filled/fill_reason/notes 仅填空保留；同步回填
+  s26/daily_log.csv 的 fillable/filled/exited。
+- `run_s2_6_daily.py` 编排接入：T 收盘即重建 s26/trades.csv 预登记行
+  （exit_date=T+1），与 run_m6_daily 行为一致。
+- 模板：`templates/s26_trades.csv` 增加 filled/fill_reason/exit_date/
+  gross_return 列（与 M6 同构）。
+- `.gitignore`：`s26/signals/`、`s26/plans/` 加入（可复现产物，与 m6 一致；
+  s26/daily_log.csv、s26/trades.csv、s26/equity.csv 继续纳入 git 跟踪）。
+- 校验：`tests/test_fill_s2_6_trades.py` 12 项离线测试通过（prefill 全部分支 /
+  gross-net 公式 / merge 保留人工列 / a1 聚合 / daily_log 回填）；
+  既有 run_s2_6_daily 10 项保持通过；共享纯函数抽到 `scripts/s26_common.py`
+  消除循环导入。
 ### S2-6 每日编排落地（2026-08-16，run_s2_6_daily）
 
 - 背景：S2-6 A 线进入前向模拟后，需要与 M6 一样的"T 收盘 → 明日策略 +

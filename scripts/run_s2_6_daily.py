@@ -13,6 +13,9 @@
    （速翻倍研究线）在定位 / 空仓规则 / 判定线 / 买卖点 / 状态上的不同。
 5. 速览卡：s26/plans/next_day_<T+1>.md（T+1 来源：库下一交易日 / Tushare
    交易日历 / 周历估算回退）。
+6. trades 预登记：s26/trades.csv 重建（全部 A 线信号日；T 的信号行
+   exit_date=T+1，auction_price/open_price 待 T+1 收盘后由 fill_s2_6_trades
+   自动回填），并回填 s26/daily_log.csv 的 fillable/filled/exited。
 
 数据库写入：0 行；只读事务。不接入 run_daily.py 正式产物链；不改动 M6 冻结
 工具与产物。
@@ -31,6 +34,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
 from sqlalchemy import text  # noqa: E402
+from s26_common import (  # noqa: E402（与 fill_s2_6_trades 共用）
+    BOOL_COLUMNS,
+    REQUIRED_COLUMNS,
+    a1_signal_mask,
+    load_a_line_signal_csv,
+    parallel_counts,
+)
+
 
 from openpyxl import load_workbook  # noqa: E402
 from openpyxl.styles import Font  # noqa: E402
@@ -40,6 +51,11 @@ from limit_list_d_publication import (  # noqa: E402
     engine_for_database,
     require_read_only,
     validate_database_name,
+)
+from fill_s2_6_trades import (  # noqa: E402
+    merge_existing,
+    prefilled_rows_from_signals,
+    update_daily_log_prefill,
 )
 from m6_daily_signal import (  # noqa: E402
     fmt,
@@ -65,14 +81,6 @@ PLAN_HEADERS = [
     "9:25 动作", "记录",
 ]
 
-REQUIRED_COLUMNS = [
-    "trade_date", "ts_code", "name", "layer", "board_streak", "up_limit",
-    "one_word_t_open", "excluded", "market_state", "sentiment", "seal_med",
-    "max_board_height", "is_a1", "is_a2", "is_a3", "is_a4", "is_b1",
-]
-BOOL_COLUMNS = [
-    "one_word_t_open", "excluded", "is_a1", "is_a2", "is_a3", "is_a4", "is_b1",
-]
 
 # 策略差异对照（M6 v2 冻结线 vs S2-6 A线研究线）：sheet 与速览卡共用，作为
 # “标注清楚策略有什么不同”的单一事实来源。
@@ -93,43 +101,6 @@ DIFF_LINES = [
 
 # ---------------------------------------------------------------------------
 # 信号 CSV 装载（纯函数，可离线测试）
-# ---------------------------------------------------------------------------
-
-def load_a_line_signal_csv(path: Path) -> pd.DataFrame:
-    """读取 s2_6_daily_signal 产出的信号 CSV（fmt 规范化单元格）。"""
-    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
-    missing = [column for column in REQUIRED_COLUMNS
-               if column not in frame.columns]
-    if missing:
-        raise RuntimeError(f"信号 CSV 缺少列: {', '.join(missing)}")
-    for column in BOOL_COLUMNS:
-        frame[column] = frame[column].astype(str).eq("1")
-    frame["up_limit"] = pd.to_numeric(frame["up_limit"], errors="coerce")
-    return frame
-
-
-def a1_signal_mask(frame: pd.DataFrame) -> pd.Series:
-    """A 线判定线 a1 的可成交掩码（eligible ∧ a1 ∧ 非一字板，与 S2-5 一致）。"""
-    return (
-        (~frame["excluded"].astype(bool))
-        & frame["is_a1"].astype(bool)
-        & (~frame["one_word_t_open"].astype(bool))
-    )
-
-
-def parallel_counts(frame: pd.DataFrame) -> dict[str, int]:
-    """并行记账线当日计数（a1 全量含一字板；可成交口径另有 is_signal）。"""
-    return {
-        "a1": int(frame["is_a1"].sum()),
-        "a2": int(frame["is_a2"].sum()),
-        "a3": int(frame["is_a3"].sum()),
-        "a4": int(frame["is_a4"].sum()),
-        "b1": int(frame["is_b1"].sum()),
-    }
-
-
-# ---------------------------------------------------------------------------
-# Excel sheet 内容构建（纯函数，可离线测试）
 # ---------------------------------------------------------------------------
 
 def build_strategy_rows(signals: pd.DataFrame) -> list[list[str]]:
@@ -415,6 +386,10 @@ def main() -> None:
                         help="信号日 T（YYYYMMDD）；默认 daily_price 最新交易日")
     parser.add_argument("--signals-dir", type=Path,
                         default=PROJECT_ROOT / "s26" / "signals")
+    parser.add_argument("--trades-path", type=Path,
+                        default=PROJECT_ROOT / "s26" / "trades.csv")
+    parser.add_argument("--log-path", type=Path,
+                        default=PROJECT_ROOT / "s26" / "daily_log.csv")
     parser.add_argument("--plans-dir", type=Path,
                         default=PROJECT_ROOT / "s26" / "plans")
     parser.add_argument("--reports-dir", type=Path,
@@ -440,6 +415,24 @@ def main() -> None:
                 + "；".join(f"{source} {note}" for source, note in stale.items())
             )
         t1_date, t1_source = resolve_next_trading_day(conn, trade_date)
+        signal_path = args.signals_dir / f"T_{trade_date}.csv"
+        if not signal_path.exists():
+            raise RuntimeError(
+                f"未找到 A 线信号 CSV: {signal_path}（请先运行 "
+                "scripts/s2_6_daily_signal.py 生成当日信号）"
+            )
+        frame = load_a_line_signal_csv(signal_path)
+        signals = frame[a1_signal_mask(frame)].copy()
+        counts = parallel_counts(frame)
+        all_files = sorted(args.signals_dir.glob("T_*.csv"))
+        all_frames = [
+            load_a_line_signal_csv(path) for path in all_files
+        ]
+        all_signals = pd.concat(all_frames, ignore_index=True)
+        all_signals = all_signals[a1_signal_mask(all_signals)].copy()
+        prefill_rows = prefilled_rows_from_signals(
+            conn, all_signals, t1_overrides={trade_date: t1_date}
+        )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
         ).scalar_one())
@@ -447,15 +440,14 @@ def main() -> None:
     if read_only != "on":
         raise RuntimeError("编排工具必须运行在只读事务中")
 
-    signal_path = args.signals_dir / f"T_{trade_date}.csv"
-    if not signal_path.exists():
-        raise RuntimeError(
-            f"未找到 A 线信号 CSV: {signal_path}（请先运行 "
-            "scripts/s2_6_daily_signal.py 生成当日信号）"
-        )
-    frame = load_a_line_signal_csv(signal_path)
-    signals = frame[a1_signal_mask(frame)].copy()
-    counts = parallel_counts(frame)
+    existing = pd.DataFrame()
+    if args.trades_path.exists():
+        existing = pd.read_csv(args.trades_path, dtype=str,
+                               keep_default_na=False)
+    trades = merge_existing(existing, prefill_rows)
+    args.trades_path.parent.mkdir(parents=True, exist_ok=True)
+    trades.to_csv(args.trades_path, index=False, na_rep="")
+    update_daily_log_prefill(args.log_path, trades)
 
     source_xlsx = args.reports_dir / f"复盘_{trade_date}_专业版.xlsx"
     target_xlsx = (
@@ -493,6 +485,8 @@ def main() -> None:
           f"a3={counts['a3']} a4={counts['a4']} b1={counts['b1']}")
     print(f"  情绪档={meta['sentiment']} / 大盘={meta['market_state']} / "
           f"最高板={meta['max_board_height']}")
+    print(f"  trades 预登记: {args.trades_path}（{len(trades)} 行，"
+          f"今日新增 {len(prefill_rows)} 行）")
     print(f"  Excel: {target_xlsx}（追加 {STRATEGY_SHEET}/{PLAN_SHEET}，"
           "未覆盖原复盘与 M6 产物）")
     print(f"  速览卡: {card_path}")
