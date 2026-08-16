@@ -3,6 +3,16 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-16
+### S2-6 trades 预填 theme_leader 布尔转换修复（2026-08-16）
+
+- 现象：20260814 预登记行 `theme_leader=1`，但信号 CSV 原始值 `'0'`（当日
+  a2=0，601609.SH 非题材领涨）。
+- 根因：`s26_common.load_a_line_signal_csv` 只转换了
+  is_a1..is_b1/one_word/excluded，未转换 `theme_leader`；`prefill_trade_row`
+  对非空字符串 `"0"` 判真 → 写成 1。
+- 修复：`theme_leader` 加入 `s26_common.BOOL_COLUMNS`（CSV `"0"/"1"` → bool）
+  与 `REQUIRED_COLUMNS`；回归测试断言 CSV `"0"` 载入后为 `False`、
+  预填行 `theme_leader=0`。全部相关测试 64 项通过。
 ### S2-6 trades 预填/回填流程落地（2026-08-16，fill_s2_6_trades + 编排接入）
 
 - 背景：S2-6 A 线前向模拟需要与 M6 一致的记录链——T 收盘预登记、9:25 人工

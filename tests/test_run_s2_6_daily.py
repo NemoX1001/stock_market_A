@@ -35,9 +35,9 @@ from run_s2_6_daily import (  # noqa: E402
 )
 
 CSV_HEADERS = (
-    "trade_date,ts_code,name,layer,board_streak,up_limit,one_word_t_open,"
-    "excluded,market_state,sentiment,seal_med,max_board_height,"
-    "is_a1,is_a2,is_a3,is_a4,is_b1\n"
+    "trade_date,ts_code,name,layer,board_streak,theme_leader,up_limit,"
+    "one_word_t_open,excluded,market_state,sentiment,seal_med,"
+    "max_board_height,is_a1,is_a2,is_a3,is_a4,is_b1\n"
 )
 
 
@@ -55,6 +55,7 @@ def base_csv_line(
         "name": "测试票",
         "layer": "L1",
         "board_streak": "1",
+        "theme_leader": "0",
         "up_limit": up_limit,
         "one_word_t_open": one_word,
         "excluded": excluded,

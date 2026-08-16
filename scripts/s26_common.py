@@ -11,12 +11,14 @@ from typing import Any
 import pandas as pd
 
 REQUIRED_COLUMNS = [
-    "trade_date", "ts_code", "name", "layer", "board_streak", "up_limit",
-    "one_word_t_open", "excluded", "market_state", "sentiment", "seal_med",
-    "max_board_height", "is_a1", "is_a2", "is_a3", "is_a4", "is_b1",
+    "trade_date", "ts_code", "name", "layer", "board_streak",
+    "theme_leader", "up_limit", "one_word_t_open", "excluded",
+    "market_state", "sentiment", "seal_med", "max_board_height",
+    "is_a1", "is_a2", "is_a3", "is_a4", "is_b1",
 ]
 BOOL_COLUMNS = [
-    "one_word_t_open", "excluded", "is_a1", "is_a2", "is_a3", "is_a4", "is_b1",
+    "one_word_t_open", "excluded", "theme_leader",
+    "is_a1", "is_a2", "is_a3", "is_a4", "is_b1",
 ]
 
 

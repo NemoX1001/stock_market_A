@@ -194,6 +194,7 @@ class LoadAllA1SignalsTest(unittest.TestCase):
             signals = load_all_a1_signals(directory)
             self.assertEqual(len(signals), 2)
             self.assertNotIn("600001.SH", set(signals["ts_code"]))
+            self.assertFalse(bool(signals.iloc[0]["theme_leader"]))  # CSV "0" → False（回归：字符串 "0" 曾被判真）
             self.assertEqual(
                 sorted(signals["trade_date"]),
                 ["20260728", "20260814"],
