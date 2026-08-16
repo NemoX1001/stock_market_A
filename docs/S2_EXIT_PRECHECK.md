@@ -32,6 +32,7 @@
 | 空仓规则 | M6 v2：大盘状态 up 空仓 + 过热（`max_board_height>=7`）空仓，非空仓窗口交易日约 174 日 |
 | 行情 | `daily_price` 20240901–20260814（候选最晚 20260728，T+5=20260804，持有期充足） |
 | 卖出前复权 | 卖价×当日 `adj_factor` / (买入 `up_limit`×T 日 `adj_factor`) − 1 − 0.2%——与既有 S2 预检同口径 |
+| 数据质量红线 | **U13 对称 adj**（与 `walk_forward_s2._adj_pair` 一致）：1 天腿任一侧 `adj_factor` 缺失/非正 → 两侧按原始价（价格连续性已通过）；多日腿（T+2 起）要求 T..当日全程有效 adj，否则截断该行多日腿（禁止原始价跨日比较——单侧兜底曾在 2026-07-27 单日虚增 +1666% 假收益） |
 | 最长持有 | T+5 收盘（交易日），超限未退则按 T+5 收盘价强制退出 |
 
 ### 退出口径（7 个，EXITS）
@@ -81,8 +82,10 @@ n≥30。
 
 - 脚本 `scripts/s2_exit_precheck.py`（只读，0 写库）：输出每条样本线的 7 出口
   翻倍口径统计 + 几何最优（n≥30）+ 退出 × 样本几何增长矩阵。
-- 离线冒烟：`/tmp/smoke_exit_precheck.py`（5 场景：连板→断板→震荡、trail 触发、
-  前复权 adj、CA 跳过、T+5 上限断板）逐口径核对净收益数学，全过。
+- 离线冒烟：`/tmp/smoke_exit_precheck.py`（6 场景：连板→断板→震荡、trail 触发、
+  前复权 adj、CA 跳过、T+5 上限断板、T+2 起 adj 缺失截断 / T 侧 adj 缺失原始价
+  兜底）逐口径核对净收益数学，全过；冒烟曾当场抓出"1 天腿单侧兜底"残留 bug 并
+  修复（U13 强制两侧原始价）。
 - 待用户执行：`venv/bin/python scripts/s2_exit_precheck.py --database stock_db`
 - 结论回填本节 §5（登记簿），并同步 `CHANGELOG.md` / `PROJECT_STATUS.md` /
   `docs/TECHNICAL_INDEX.md`。

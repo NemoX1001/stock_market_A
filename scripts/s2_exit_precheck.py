@@ -70,11 +70,6 @@ def load_candidates() -> pd.DataFrame:
     )
 
 
-def _adj(day: Any) -> float:
-    value = day.get("adj_factor")
-    return value if value is not None and value > 0 else 1.0
-
-
 def unresolved_ca(t: Any, d1: Any) -> bool:
     t_adj = t.get("adj_factor")
     d1_adj = d1.get("adj_factor")
@@ -94,11 +89,23 @@ def _num(value: Any) -> float | None:
         return None
 
 
+def _valid_adj(day: Any) -> bool:
+    value = day.get("adj_factor")
+    return value is not None and value > 0
+
+
 def simulate_rows(cands: pd.DataFrame, day_map: dict,
-                  calendar: list[str]) -> list[dict[str, Any]]:
-    """T 日 up_limit 买入，预计算各退出口径的卖出价与净收益。"""
+                  calendar: list[str]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """T 日 up_limit 买入，预计算各退出口径的卖出价与净收益。
+
+    U13 数据质量红线（与 walk_forward_s2._adj_pair 一致）：收益一律对称复权——
+    1 天腿任一 adj_factor 缺失/非正 → 两侧按原始价（价格连续性已通过，原始价即
+    真实收益）；多日腿（T+2 起）要求 T..当日全程有效 adj，否则截断序列（禁止
+    原始价跨日比较，单侧兜底曾在 2026-07-27 单日虚增 +1666% 假收益）。
+    """
     idx = {date: i for i, date in enumerate(calendar)}
     rows: list[dict[str, Any]] = []
+    stats = {"adj_symmetric_raw": 0, "hold_adj_incomplete": 0}
     for row in cands.itertuples(index=False):
         t_date = row.trade_date
         t = day_map.get((t_date, row.ts_code))
@@ -113,13 +120,13 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
         pos = idx.get(t_date)
         if pos is None or pos + 1 >= len(calendar):
             continue
-        adj_t = _adj(t)
-        if t.get("adj_factor") is None or t.get("adj_factor") <= 0:
-            adj_t = 1.0
+        t_adj_valid = _valid_adj(t)
+        buy_adj = t["adj_factor"] if t_adj_valid else 1.0
+        buy_basis = up_limit * buy_adj
         # 收集 T+1..T+5 的价格序列（前复权），断板/回撤/分批都在此上判定
         seq = []
         broken_at: int | None = None  # 断板日（相对 T+1 的第几天）
-        peak = up_limit * adj_t
+        peak = buy_basis
         trail_day: int | None = None
         prev = t
         for k in range(1, HOLD_LIMIT + 1):
@@ -131,14 +138,19 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
             # CA 未决检查按相邻日（prev→d）逐日进行，避免跨日误判
             if unresolved_ca(prev, d):
                 break
-            adj_d = _adj(d)
-            if d.get("adj_factor") is None or d.get("adj_factor") <= 0:
-                adj_d = 1.0
-            d_open = d["open"] * adj_d if d["open"] is not None else None
-            d_close = d["close"] * adj_d if d["close"] is not None else None
-            d_up = d["up_limit"] * adj_d if d["up_limit"] is not None else None
+            d_adj_valid = _valid_adj(d)
+            if k >= 2 and not (t_adj_valid and d_adj_valid):
+                stats["hold_adj_incomplete"] += 1
+                break
+            # U13 对称：1 天腿任一侧缺失/非正 → 两侧都按原始价（价格连续性已通过）
+            d_adj = d["adj_factor"] if (t_adj_valid and d_adj_valid) else 1.0
+            d_open = d["open"] * d_adj if d["open"] is not None else None
+            d_close = d["close"] * d_adj if d["close"] is not None else None
+            d_up = d["up_limit"] * d_adj if d["up_limit"] is not None else None
             if d_open is None or d_close is None:
                 break
+            if k == 1 and not (t_adj_valid and d_adj_valid):
+                stats["adj_symmetric_raw"] += 1
             if broken_at is None and d_up is not None and d_close < d_up:
                 broken_at = k
             if d_close > peak:
@@ -160,7 +172,7 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
         def net_of(sell_px: float | None, weight: float = 1.0) -> float | None:
             if sell_px is None:
                 return None
-            return (sell_px / (up_limit * adj_t) - 1.0 - COST) * weight
+            return (sell_px / buy_basis - 1.0 - COST) * weight
 
         t1_open = px(1, "open")
         t1_close = px(1, "close")
@@ -200,7 +212,7 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
             "trail10": net_of(trail_sell),
             "half_split": half_net,
         })
-    return rows
+    return rows, stats
 
 
 def elastic_stats(net: pd.Series) -> dict:
@@ -304,8 +316,11 @@ def main() -> None:
     cands["mf_pct"] = cands.groupby("trade_date")["mf_amt"].rank(
         ascending=False, pct=True)
 
-    rows = simulate_rows(cands, day_map, calendar)
+    rows, adj_stats = simulate_rows(cands, day_map, calendar)
     print(f"交易日 {len(calendar)} / eligible {len(cands)} / 有价可算 {len(rows)}")
+    print(f"数据质量（U13 对称 adj）：adj_symmetric_raw="
+          f"{adj_stats['adj_symmetric_raw']} / hold_adj_incomplete="
+          f"{adj_stats['hold_adj_incomplete']}")
     print("空仓规则：M6 v2（大盘 up 空仓 + 过热 max_board_height>=7 空仓）+ 一字板排除")
 
     def v2_skip(r: dict) -> bool:
