@@ -116,3 +116,21 @@
 | `m6/daily_log.csv` | 每日信号/成交台账（含人工字段） | git 跟踪，随 M6 逐日提交 |
 | `reports/复盘_<T>_专业版_明日策略.xlsx` | 复盘 Excel 追加版 | `.gitignore`（`*.xlsx`） |
 | `m6/equity.csv` | 净值/回撤日线（模板，M6 结束时按真实成交价回放） | 按需启用 |
+
+## 10. 漏跑 / 忘跑补救（随时可补，幂等）
+
+> 原则：M6 全部工具按 `--date T` 可指定任意历史交易日，只读库、幂等重跑，
+> 补跑结果与当日跑完全一致（不改变样本口径，不做事后挑线）。
+
+| 漏了什么 | 补救命令（按顺序） |
+|---|---|
+| 只漏 M6 编排（run_daily 已跑、四源已全） | `venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date T`（编排+验收一条命令，补出信号/预案/Excel/台账） |
+| run_daily 也没跑 | 先手动补 `venv/bin/python scripts/run_daily.py T`（生成复盘 Excel），再执行上一行；或直接 `run_m6_daily_flow.py --date T --with-run-daily` 连跑 |
+| 四源有缺（如 limit_list_d 单日缺） | 按各自 runbook 补增量；整段缺口参考 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11（2026-08-16 整段重发先例：回滚→回补→发布→M6 重放），补完再执行第 1 行 |
+| 9:25 人工环节漏记（T+1 早盘竞价） | 无法事后补录；该笔按“竞价缺失→人工复核”分支处理，在 `m6/trades.csv` 的 `notes` 注明，**不补造人工记录** |
+
+- 补跑纪律：不改判定线/口径/成本/过滤/空仓规则；不调参、不事后挑线。
+- 无法补救（该日数据已永久缺失）→ 按登记簿记录缺口日，**不计入 M6 样本**（同 §7）。
+- 只要 T 收盘后四源仍在发布窗口内（通常 T+1 收盘前），T 日 M6 产物可 100% 复现；
+  20260814 已于 2026-08-16 用第 1 行命令正式补跑并通过独立验收（signals=0、
+  market_state=up 空仓日，DB 写入 0）。
