@@ -129,15 +129,19 @@ class AppendPlanSheetsTest(unittest.TestCase):
                            build_strategy_rows(signals),
                            build_plan_rows(signals))
         workbook = load_workbook(self.target)
-        self.assertEqual(workbook.sheetnames[-2:],
+        self.assertEqual(workbook.sheetnames[0], "总览")
+        self.assertEqual(workbook.sheetnames[1:3],
                          [STRATEGY_SHEET, PLAN_SHEET])
-        self.assertIn("总览", workbook.sheetnames)
         self.assertEqual(workbook["总览"]["A1"].value, "原复盘内容")
         strategy = workbook[STRATEGY_SHEET]
+        strategy_text = " ".join(
+            str(cell.value) for row in strategy.iter_rows()
+            for cell in row if cell.value is not None
+        )
         self.assertIn("20260814", str(strategy["A1"].value))
         self.assertIn("20260817", str(strategy["A1"].value))
-        self.assertIn("信号数 1", str(strategy["A3"].value))
-        self.assertIn("600000.SH", str(strategy["B6"].value))
+        self.assertIn("信号数：1", strategy_text)
+        self.assertIn("600000.SH", strategy_text)
         self.assertIn("20260817", str(workbook[PLAN_SHEET]["A1"].value))
         workbook.close()
         original = load_workbook(self.source)

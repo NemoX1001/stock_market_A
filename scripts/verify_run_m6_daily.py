@@ -142,7 +142,7 @@ def verify_day(args: argparse.Namespace) -> None:
         raise RuntimeError("🎯明日策略 sheet 缺少数据截至 T 标注")
     if not any(str(t1_date) in c for c in strategy_cells[:3]):
         raise RuntimeError("🎯明日策略 sheet 缺少 T+1 日期")
-    if not any(f"信号数 {signal_count}" in c for c in strategy_cells[:6]):
+    if not any(f"信号数：{signal_count}" in c for c in strategy_cells):
         raise RuntimeError(
             f"🎯明日策略 sheet 信号数不合规（期望 {signal_count}）"
         )

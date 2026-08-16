@@ -235,13 +235,41 @@ def append_plan_sheets(
     strategy_rows: list[list[str]],
     plan_rows: list[list[str]],
 ) -> None:
-    """加载原复盘 Excel，追加两 sheet 另存为新文件（不覆盖原文件）。"""
+    """加载原复盘 Excel，把两 sheet 插到「总览」之后另存（不覆盖原文件）。"""
     workbook = load_workbook(source_path)
     for name in (STRATEGY_SHEET, PLAN_SHEET):
         if name in workbook.sheetnames:
             del workbook[name]
+    overview_index = (
+        workbook.sheetnames.index("总览") if "总览" in workbook.sheetnames
+        else 0
+    )
+    strategy_index = overview_index + 1
+    plan_index = strategy_index + 1
 
-    ws = workbook.create_sheet(STRATEGY_SHEET)
+    signal_count = meta["signal_count"]
+    market_state = meta["market_state"]
+    if market_state == "up":
+        conclusion = (
+            "明日空仓，无需挂单操作：市场状态为 up"
+            "（近 20 日上证累计 ≥2%），冻结口径整日空仓。"
+        )
+    elif meta["overheat_skip"]:
+        conclusion = (
+            f"明日空仓，无需挂单操作：过热日"
+            f"（最高板 {meta['max_board_height']} ≥{OVERHEAT_THRESHOLD}），"
+            "冻结口径整日空仓。"
+        )
+    elif signal_count == 0:
+        conclusion = "明日空仓，无需挂单操作：今日无题材领涨信号，无买入标的。"
+    else:
+        conclusion = (
+            f"明日有 {signal_count} 笔可操作信号：竞价 ≤ 应挂单价"
+            "（up_limit）且非一字板 → 按挂单价买入；竞价 > 应挂单价 → "
+            "不追价。请按「⏰9：25预案」sheet 逐笔执行并记录。"
+        )
+
+    ws = workbook.create_sheet(STRATEGY_SHEET, strategy_index)
     ws.sheet_view.showGridLines = False
     ws["A1"] = (
         f"明日策略（{meta['trade_date']} 收盘 → T+1={meta['t1_date']}）"
@@ -251,15 +279,25 @@ def append_plan_sheets(
         f"数据截至 {meta['trade_date']}（run_daily 后）｜生成 "
         f"{meta['generated_at']}｜T+1 来源：{meta['t1_source_label']}"
     )
-    ws["A3"] = (
-        f"市场状态 {meta['market_state']}"
-        f"{'（空仓）' if meta['market_state'] == 'up' else ''}"
-        f"｜过热日 {'是' if meta['overheat_skip'] else '否'}"
-        f"｜最高板 {meta['max_board_height']}"
-        f"｜题材领涨 {meta['theme_leaders']}｜信号数 {meta['signal_count']}"
-        f"（判定线 {meta['selection']}）"
+    ws["A4"] = "【核心结论】"
+    ws["A4"].font = Font(bold=True)
+    ws["A5"] = conclusion
+    ws["A5"].font = Font(bold=True)
+    ws["A7"] = "【关键数据】"
+    ws["A7"].font = Font(bold=True)
+    ws["A8"] = (
+        f"市场状态：{market_state}"
+        f"{'（空仓）' if market_state == 'up' else ''}"
+        f"　过热日：{'是' if meta['overheat_skip'] else '否'}"
     )
-    header_row = 5
+    ws["A9"] = (
+        f"最高板：{meta['max_board_height']} 板　"
+        f"题材领涨：{meta['theme_leaders']} 只"
+    )
+    ws["A10"] = f"信号数：{signal_count}（判定线 {meta['selection']}）"
+    ws["A12"] = "【信号清单】"
+    ws["A12"].font = Font(bold=True)
+    header_row = 13
     for column, header in enumerate(STRATEGY_HEADERS, 1):
         ws.cell(row=header_row, column=column, value=header).font = (
             Font(bold=True)
@@ -277,25 +315,37 @@ def append_plan_sheets(
     ):
         ws.column_dimensions[get_column_letter(column)].width = width
 
-    ws = workbook.create_sheet(PLAN_SHEET)
+    ws = workbook.create_sheet(PLAN_SHEET, plan_index)
     ws.sheet_view.showGridLines = False
     ws["A1"] = f"9:25 竞价预案（T+1={meta['t1_date']}）"
     ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = (
-        "总纲：9:25 竞价后按「竞价价 vs 应挂单价(up_limit)」执行；不追价；"
-        "纸上模拟，真实成交以次日竞价为准（M6 设计 §3）。"
+        "总纲：T+1 09:25 竞价后，按「竞价价 vs 应挂单价(up_limit)」逐笔"
+        "对照执行；纸上模拟，不构成交易指令（M6 设计 §3）。"
     )
-    row = _write_block(ws, 4, "【全局分支】", [
-        "市场状态 up → 空仓，不挂单",
-        f"过热日（最高板 ≥{OVERHEAT_THRESHOLD}）→ 空仓",
-        "无信号 → 空仓，无操作",
-    ])
-    row = _write_block(ws, row, "【单笔分支】（有信号时适用）", [
-        "竞价价 ≤ 挂单价 且非一字板 → 按挂单价买入（预填 filled=1）",
-        "竞价价 > 挂单价 → 不追价（filled=0，记录原因）",
+    ws["A4"] = "【核心结论】"
+    ws["A4"].font = Font(bold=True)
+    if market_state == "up" or meta["overheat_skip"] or signal_count == 0:
+        plan_conclusion = "今日空仓 → 9:25 无需挂单、无需盯竞价。"
+    else:
+        plan_conclusion = (
+            f"明日有 {signal_count} 笔信号：9:25 竞价后逐笔对照下方分支"
+            "执行，并把竞价价记入 m6/trades.csv 的 auction_price。"
+        )
+    ws["A5"] = plan_conclusion
+    ws["A5"].font = Font(bold=True)
+    ws["A7"] = "【执行分支】（仅当明日有信号时适用）"
+    ws["A7"].font = Font(bold=True)
+    row = 8
+    for line in [
+        "竞价价 ≤ 挂单价 且非一字板 → 按挂单价买入（trades.filled=1）",
+        "竞价价 > 挂单价 → 不追价（trades.filled=0，记录原因）",
         "T 日一字板 → 冻结口径不可买，不挂单",
         "竞价价缺失 → 9:25 人工记录后复核",
-    ])
+    ]:
+        ws.cell(row=row, column=1, value=line)
+        row += 1
+    row += 1
     ws.cell(row=row, column=1, value="【信号速查】").font = Font(bold=True)
     header_row = row + 1
     for column, header in enumerate(PLAN_HEADERS, 1):
