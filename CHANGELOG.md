@@ -21,9 +21,15 @@
   no_overheat / t1_close_exit 描述线）、`scripts/walk_forward_s2_3.py`、
   `scripts/run_walk_forward_s2_3_dry_run.py`、`scripts/verify_walk_forward_s2_3_dry_run.py`
   及配套测试（离线 27 项全过，冻结 Q2 口径锁死：base=135/q2=66/q2_top40=52）；
-  全流程只读、0 写库、不接 run_daily。
-- 待用户执行：短区间冒烟 → 全区间 dry-run → 独立只读验收；Q2 线全过则拍板
-  是否升级 M6 判定线。
+  全流程只读、0 写库、不接 run_daily；修复 `79fc3cd`（by_layer 审计键）。
+- **S2-3 全区间 dry-run + 独立验收通过**（2026-08-16，报告 `79fc3cd`，manifest
+  `ce898199...b5aa29`）：**q2 线 e1–e6 全过**（36 笔 +1.89%/PF 4.73/回撤 −1.8%，
+  相对 main 71 笔 +1.65%/PF 4.58/回撤 −2.4% 三向改善，main 与 M6 v2 证据逐笔
+  一致）；q2_top40（29 笔 +1.97%/PF 5.30/回撤 −1.4%）e1–e4/e6 全过、仅 e5
+  未过（样本 29<30）。**代价：q2 每月约 2 笔（main 约 4 笔），M6 前向观察期
+  ~8 个月 → ~15 个月，且属又一样本内选择**；是否升级 M6 判定线待用户拍板
+  （推荐 main 维持 + signals_q2 并行记账，证据见
+  `docs/WALK_FORWARD_S2_3_EVIDENCE.md`）。
 
 ### O3 第二轮：资金反转 × 龙虎榜 离线预判（只读诊断）
 
