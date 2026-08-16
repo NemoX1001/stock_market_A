@@ -40,6 +40,11 @@ venv/bin/python scripts/m6_daily_signal.py --database stock_db --date YYYYMMDD
 关键列：`theme_leader` / `overheat` / `market_state_up` / `is_signal` /
 `up_limit` / `one_word_t_open`。**信号 = `is_signal=True` 的行**（合格 & 领涨 &
 不过热 & 市场状态非 up），仅判 L1（二板/三板仅记录不判，M6 拍板）。
+位置观察列（2026-08-16 起，full 契约；旧 CSV 仍按 legacy 契约可复验）：
+`price_pct_60`（T-1 收盘在近 60 日 [min,max] 分位，前复权）/ `gain_5d`（T-1
+相对 T-6 涨幅）/ `low_pos_weak`（`price_pct_60<=1/3` 低位弱势标记，S2 位置
+预检最差档）。**仅观察记录，不参与信号判定与空仓规则**；用于前向记录中标记
+"低位弱势首板"子集（证据：`docs/S2_POSITION_PRECHECK.md` §5）。
 
 ### 试点验收（首日 / 任何改动后）
 

@@ -441,6 +441,35 @@ class AssembleDaySignalTest(unittest.TestCase):
         )
         self.assertTrue(bool(frame["one_word_t_open"].iloc[0]))
 
+    def test_position_columns_wired(self) -> None:
+        date = FROZEN_TEST_DATE
+        events = pd.DataFrame([self._event("000001.SZ")])
+        prices = self._prices("000001.SZ")
+        theme_map = {(date, "000001.SZ"): True}
+        frame = assemble_day_signal(
+            events, set(), 0, theme_map, pd.DataFrame(),
+            prices, self._basic("000001.SZ"), 0.5, "range",
+            position_map={"000001.SZ": {
+                "price_pct_60": 0.9, "gain_5d": 0.05}},
+        )
+        row = frame.iloc[0]
+        self.assertEqual(float(row["price_pct_60"]), 0.9)
+        self.assertEqual(float(row["gain_5d"]), 0.05)
+        self.assertFalse(bool(row["low_pos_weak"]))
+        frame_low = assemble_day_signal(
+            events, set(), 0, theme_map, pd.DataFrame(),
+            prices, self._basic("000001.SZ"), 0.5, "range",
+            position_map={"000001.SZ": {
+                "price_pct_60": 0.1, "gain_5d": -0.05}},
+        )
+        self.assertTrue(bool(frame_low.iloc[0]["low_pos_weak"]))
+        frame_none = assemble_day_signal(
+            events, set(), 0, theme_map, pd.DataFrame(),
+            prices, self._basic("000001.SZ"), 0.5, "range",
+        )
+        self.assertTrue(pd.isna(frame_none.iloc[0]["price_pct_60"]))
+        self.assertFalse(bool(frame_none.iloc[0]["low_pos_weak"]))
+
     def test_row_hash_roundtrip_and_schema(self) -> None:
         date = FROZEN_TEST_DATE
         events = pd.DataFrame([self._event("000001.SZ")])

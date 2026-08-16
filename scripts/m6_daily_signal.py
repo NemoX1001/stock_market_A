@@ -98,13 +98,16 @@ SIGNAL_COLUMNS = [
     "max_hot_num", "max_is_top3_u_member", "theme_leader",
     "theme_diffusion_ge3", "height_gap",
     "up_limit", "one_word_t_open", "market_state", "market_state_up",
-    "overheat", "excluded", "exclude_reasons", "is_sel_f4", "is_signal",
+    "overheat", "excluded", "exclude_reasons", "is_sel_f4",
+    "price_pct_60", "gain_5d", "low_pos_weak", "is_signal",
     "decision_time_scope", "auction_scope", "row_hash",
 ]
+POSITION_COLUMNS = ["price_pct_60", "gain_5d", "low_pos_weak"]
+
 BOOL_COLUMNS = [
     "event_conflict", "source_gap", "max_is_top3_u_member", "theme_leader",
     "theme_diffusion_ge3", "one_word_t_open", "market_state_up", "overheat",
-    "excluded", "is_sel_f4", "is_signal",
+    "excluded", "is_sel_f4", "is_signal", "low_pos_weak",
 ]
 BUSINESS_KEYS = ["trade_date", "ts_code"]
 
@@ -227,6 +230,7 @@ def assemble_day_signal(
     sh_index_pct: float | None,
     market_state_value: str,
     selection: str = "main",
+    position_map: Mapping[str, dict[str, float | None]] | None = None,
 ) -> pd.DataFrame:
     """组装单日候选池 → 信号标记（与冻结 v2 构建器单日口径一致）。
 
@@ -319,6 +323,11 @@ def assemble_day_signal(
             first_time is not None
             and first_time <= SEL_F4_FIRST_TIME_MEDIAN
         )
+        pos = (position_map or {}).get(ts_code, {})
+        rec["price_pct_60"] = pos.get("price_pct_60")
+        rec["gain_5d"] = pos.get("gain_5d")
+        pct60 = to_float(rec["price_pct_60"])
+        rec["low_pos_weak"] = pct60 is not None and pct60 <= 1 / 3
 
         rec["up_limit"] = up_limit
         rec["one_word_t_open"] = one_word_t_open
@@ -456,6 +465,53 @@ def load_day_prices(conn: Any, trade_date: str) -> pd.DataFrame:
     frame["trade_date"] = frame["trade_date"].astype(str)
     frame["ts_code"] = frame["ts_code"].astype(str)
     return frame
+
+
+def load_position_features(conn: Any, trade_date: str,
+                          codes: list[str]) -> dict[str, dict[str, float | None]]:
+    """候选股 T-1 收盘时点位置特征（前复权 adj_close，与 S2 位置预检同口径）。
+
+    price_pct_60：T-1 收盘价在近 60 日 [min,max] 的分位（0~1，1=最高位）；
+    gain_5d：T-1 相对 T-6 收盘涨幅。仅观察记录，不参与信号判定。
+    返回 {ts_code: {"price_pct_60": ..., "gain_5d": ...}}。
+    """
+    codes = [str(c) for c in codes]
+    if not codes:
+        return {}
+    rows = conn.execute(text(
+        "SELECT ts_code, trade_date, close, adj_factor FROM daily_price "
+        "WHERE ts_code = ANY(:codes) AND trade_date <= :date "
+        "ORDER BY ts_code, trade_date"
+    ), {"codes": codes, "date": trade_date}).fetchall()
+    if not rows:
+        return {}
+    frame = pd.DataFrame(rows, columns=[
+        "ts_code", "trade_date", "close", "adj_factor"])
+    frame["trade_date"] = frame["trade_date"].astype(str)
+    frame["adj_close"] = frame["close"].astype(float) * frame["adj_factor"].fillna(1.0)
+    out: dict[str, dict[str, float | None]] = {}
+    for code, g in frame.groupby("ts_code"):
+        if len(g) < 61:  # T-1 + 前60根（price_pct_60 需要）
+            continue
+        c = g["adj_close"].reset_index(drop=True)
+        prev = c.shift(1)
+        high60 = prev.rolling(60, min_periods=40).max()
+        low60 = prev.rolling(60, min_periods=40).min()
+        pct60 = (prev - low60) / (high60 - low60)
+        gain5 = prev / c.shift(6) - 1.0
+        last = len(g) - 1
+
+        def take(series: pd.Series) -> float | None:
+            value = series.iloc[last]
+            if value is None or (isinstance(value, float) and pd.isna(value)):
+                return None
+            return float(value)
+
+        out[str(code)] = {
+            "price_pct_60": take(pct60),
+            "gain_5d": take(gain5),
+        }
+    return out
 
 
 def load_stock_basic(conn: Any) -> pd.DataFrame:
@@ -600,10 +656,14 @@ def main() -> None:
         theme_leader_map, csd_group = concept_theme_features(
             concept_frame, event_frame, candidate_keys
         )
+        position_map = load_position_features(
+            conn, trade_date, [code for _, code in candidate_keys]
+        )
         frame = assemble_day_signal(
             day_events, prev_first_board_codes, promotion_count,
             theme_leader_map, csd_group, day_prices, basic_info,
             sh_index_pct, market_state_value, selection=args.selection,
+            position_map=position_map,
         )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")

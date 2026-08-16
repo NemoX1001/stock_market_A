@@ -39,6 +39,7 @@ from m6_daily_signal import (  # noqa: E402
     BOOL_COLUMNS,
     BUSINESS_KEYS,
     OVERHEAT_THRESHOLD,
+    POSITION_COLUMNS,
     SEL_F4_FIRST_TIME_MEDIAN,
     SIGNAL_COLUMNS,
     assemble_day_signal,
@@ -48,6 +49,7 @@ from m6_daily_signal import (  # noqa: E402
     load_concept_sources,
     load_day_prices,
     load_event_sources,
+    load_position_features,
     load_sh_index,
     load_stock_basic,
     recent_trading_days,
@@ -58,32 +60,52 @@ from walk_forward import market_state  # noqa: E402
 from walk_forward_s2 import load_contract as load_s2_contract  # noqa: E402
 
 
-def rebuild_row_hash(frame: pd.DataFrame) -> pd.Series:
-    columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
+def rebuild_row_hash(frame: pd.DataFrame,
+                     columns: list[str] | None = None) -> pd.Series:
+    if columns is None:
+        columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
     text_frame = frame[columns].astype(object)
     return text_frame.apply(
         lambda row: "|".join(fmt(v) for v in row), axis=1
     ).map(lambda value: hashlib.sha256(value.encode("utf-8")).hexdigest())
 
 
-def check_schema(frame: pd.DataFrame) -> None:
-    if list(frame.columns) != SIGNAL_COLUMNS:
-        raise RuntimeError("信号 CSV 列序与契约不一致")
+def check_schema(frame: pd.DataFrame) -> str:
+    """校验列契约并返回版本：full=含位置观察列（2026-08-16 起）；
+    legacy=旧契约（无位置观察列），保留历史产物可复验，位置列按空填充。"""
+    legacy = [c for c in SIGNAL_COLUMNS if c not in POSITION_COLUMNS]
+    if list(frame.columns) == SIGNAL_COLUMNS:
+        contract = "full"
+    elif list(frame.columns) == legacy:
+        for column in POSITION_COLUMNS:
+            frame[column] = None
+        contract = "legacy"
+    else:
+        raise RuntimeError("信号 CSV 列序与契约不一致（full 或 legacy）")
     keys = list(zip(*(frame[column] for column in BUSINESS_KEYS)))
     if len(keys) != len(set(keys)):
         raise RuntimeError("信号 CSV 业务键不唯一")
     bad_hash = frame["row_hash"].str.fullmatch(r"[0-9a-f]{64}")
     if not bool(bad_hash.all()):
         raise RuntimeError("信号 CSV 行哈希格式不合规")
-    rebuilt = rebuild_row_hash(frame)
+    hash_columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
+    if contract == "legacy":
+        hash_columns = [c for c in hash_columns if c not in POSITION_COLUMNS]
+    rebuilt = rebuild_row_hash(frame, hash_columns)
     if not (rebuilt == frame["row_hash"]).all():
         raise RuntimeError("信号 CSV 行哈希复算不一致")
     for column in BOOL_COLUMNS:
         if not set(frame[column].dropna().unique()).issubset({True, False}):
             raise RuntimeError(f"信号 CSV 布尔列 {column} 含非布尔值")
+    return contract
 
 
 def check_signal_semantics(frame: pd.DataFrame, selection: str = "main") -> None:
+    if "low_pos_weak" in frame.columns and frame["low_pos_weak"].notna().any():
+        pct = pd.to_numeric(frame["price_pct_60"], errors="coerce")
+        expected_low = pct <= 1 / 3
+        if not (expected_low == frame["low_pos_weak"]).all():
+            raise RuntimeError("low_pos_weak 语义不合规（非 price_pct_60<=1/3）")
     expected = (
         (~frame["excluded"])
         & frame["theme_leader"]
@@ -148,7 +170,7 @@ def verify_signal_csv(
     selection: str = "main",
 ) -> dict[str, Any]:
     frame = pd.read_csv(signal_path, dtype={"trade_date": str, "ts_code": str})
-    check_schema(frame)
+    contract = check_schema(frame)
     check_signal_semantics(frame, selection)
     dates = sorted(frame["trade_date"].unique())
     if len(dates) != 1:
@@ -210,10 +232,14 @@ def verify_signal_csv(
         theme_leader_map, csd_group = concept_theme_features(
             concept_frame, event_frame, candidate_keys
         )
+        position_map = load_position_features(
+            conn, trade_date, [code for _, code in candidate_keys]
+        )
         rebuilt = assemble_day_signal(
             day_events, prev_first_board_codes, promotion_count,
             theme_leader_map, csd_group, day_prices, basic_info,
             sh_index_pct, market_state_value, selection=selection,
+            position_map=position_map,
         )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
@@ -228,13 +254,15 @@ def verify_signal_csv(
         "one_word_t_open", "overheat", "market_state", "market_state_up",
         "is_sel_f4", "is_signal",
     ]
+    if contract == "full":
+        compare_columns += ["price_pct_60", "gain_5d", "low_pos_weak"]
     left = frame.set_index(["trade_date", "ts_code"])
     right = rebuilt.set_index(["trade_date", "ts_code"])
     if list(left.index) != list(right.index):
         raise RuntimeError("重算候选集合与信号 CSV 不一致")
     for column in compare_columns:
         mismatches = left[column] != right[column]
-        if column in ("up_limit",):
+        if column in ("up_limit", "price_pct_60", "gain_5d"):
             mismatches = left[column].fillna(-1.0) != right[column].fillna(-1.0)
         elif column in ("market_state", "exclude_reasons"):
             mismatches = left[column].fillna("") != right[column].fillna("")

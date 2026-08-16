@@ -19,7 +19,11 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test")
 os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
-from m6_daily_signal import SIGNAL_COLUMNS, assemble_day_signal  # noqa: E402
+from m6_daily_signal import (  # noqa: E402
+    SIGNAL_COLUMNS,
+    assemble_day_signal,
+    hash_series,
+)
 from verify_m6_daily_signal import (  # noqa: E402
     check_schema,
     check_signal_semantics,
@@ -99,6 +103,18 @@ class SchemaCheckTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             check_schema(bad)
 
+    def test_legacy_contract_fills_position_columns(self) -> None:
+        frame = assemble()
+        legacy = frame.drop(
+            columns=["price_pct_60", "gain_5d", "low_pos_weak", "row_hash"]
+        )
+        legacy["row_hash"] = hash_series(legacy, list(legacy.columns))
+        contract = check_schema(legacy)
+        self.assertEqual(contract, "legacy")
+        for column in ("price_pct_60", "gain_5d", "low_pos_weak"):
+            self.assertIn(column, legacy.columns)
+            self.assertTrue(legacy[column].isna().all())
+
 
 class SignalSemanticsTest(unittest.TestCase):
     def test_valid_passes(self) -> None:
@@ -119,6 +135,18 @@ class SignalSemanticsTest(unittest.TestCase):
         bad.loc[0, "max_board_height"] = 3  # < 7，与 overheat 矛盾
         with self.assertRaises(RuntimeError):
             check_signal_semantics(bad)
+
+    def test_low_pos_weak_violation_fails(self) -> None:
+        frame = assemble()
+        bad = frame.copy()
+        bad.loc[0, "price_pct_60"] = 0.1  # 低位 → low_pos_weak 应为 True
+        bad.loc[0, "low_pos_weak"] = False
+        with self.assertRaises(RuntimeError):
+            check_signal_semantics(bad)
+        ok = frame.copy()
+        ok.loc[0, "price_pct_60"] = 0.1
+        ok.loc[0, "low_pos_weak"] = True
+        check_signal_semantics(ok)
 
 
 class FrozenCrossCheckTest(unittest.TestCase):
