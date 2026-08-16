@@ -28,6 +28,24 @@ venv/bin/python scripts/run_m6_daily.py --database stock_db
 venv/bin/python scripts/verify_run_m6_daily.py --date <T> --database stock_db
 ```
 
+### 2.5 一键流程（推荐日常用法）
+
+`scripts/run_m6_daily_flow.py` 把「复盘 Excel → 明日策略 → 独立验收」串成一条
+命令（只做编排，不修改任何脚本实现；M6 环节数据库写入 0）：
+
+```bash
+# 默认：假定用户已手动跑过 run_daily（复盘 Excel 已生成）
+venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date <T>
+# 或：让流程自动先跑 run_daily（生产入库 + 复盘 Excel，正式入口；需显式 --date）
+venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date <T> --with-run-daily
+# 跳过独立验收（不推荐）
+venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date <T> --skip-verify
+```
+
+未传 `--date` 时默认取 `daily_price` 最新交易日；`--with-run-daily` 需显式
+`--date`。若 `run_m6_daily` 报“数据未就绪”，先补齐四源
+（`limit_list_d`/`kpl_list`/`kpl_concept_cons`/`stk_auction`）后再跑。
+
 - `--date YYYYMMDD`：指定信号日（默认最新交易日；历史日重跑/补跑可用）。
 - `--selection main|sel_f4`：判定线（默认 main=冻结线；sel_f4 仅并行记账）。
 - 空仓日（市场状态 up / 过热 / 无信号 / 无候选）：信号清单可能不生成，但

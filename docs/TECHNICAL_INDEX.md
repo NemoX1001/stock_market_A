@@ -176,7 +176,9 @@
 | `scripts/m6_daily_signal.py` | M6 每日信号工具（2026-08-15，只读）：T 收盘 → 次日信号清单；不复用冻结哈希绑定构建器，从生产库表复刻冻结语义（事件层 `limit_event_normalized_v1_source.sql` + 冻结 normalize_record；概念层 raw_kpl_concept_cons × raw_kpl_list + 冻结 kpl_concept_research；行情层 daily_price/stock_basic/index_daily）；输出 `m6/signals/T_YYYYMMDD.csv`（excluded/theme_leader/overheat/market_state_up/is_signal/up_limit/one_word_t_open + row_hash）与 m6/daily_log.csv 信号侧行；数据库写入 0 |
 | `scripts/run_m6_daily.py` | M6 每日编排（2026-08-16，只读）：run_daily 之后一键产出明日策略 + 9:25 预案——数据新鲜度自检（四源 + daily_price/index_daily 有 T 日数据，缺则停）→ 信号清单 + trades 预登记（T 信号行 exit_date=T+1）→ 复盘 Excel 追加 `🎯明日策略`/`⏰9：25预案` 另存新文件（不覆盖原复盘）→ `m6/plans/next_day_<T+1>.md` 速览卡（T+1 来源：库/Tushare 日历/周历回退）；数据库写入 0 |
 | `scripts/verify_run_m6_daily.py` | run_m6_daily 独立验收器（2026-08-16，只读）：库重算信号与 Excel/速览卡/trades/daily_log 逐项核对、原复盘未被覆盖、read-only 声明 |
+| `scripts/run_m6_daily_flow.py` | M6 每日一键流程（2026-08-16，纯编排）：复盘 Excel → run_m6_daily → 独立验收一条命令；`--with-run-daily` 自动先跑 run_daily（生产正式入口，需显式 --date），`--skip-verify` 跳过验收 |
 | `tests/test_run_m6_daily.py` | 已通过；9 项离线测试：周历回退、策略/预案行构建、Excel 追加（含幂等与原文件不覆盖）、速览卡（信号日/空仓日）、信号 CSV 聚合 |
+| `tests/test_run_m6_daily_flow.py` | 已通过；4 项离线测试：build_flow_plan 步骤组合（默认 / --with-run-daily / --skip-verify / 组合）与参数透传 |
 | `docs/M6_RUN_DAILY_RUNBOOK.md` | M6 每日编排运行手册（2026-08-16）：一键命令、数据新鲜度自检（缺则停）、T+1 9:25 人工步骤、Excel 融合说明（追加不覆盖、sheet 全角冒号）、速览卡、边界声明 |
 | `scripts/verify_m6_daily_signal.py` | M6 每日信号独立验收器（2026-08-15，只读）：契约/行哈希/业务键、信号语义（is_signal == 合格 & 领涨 & 不过热 & 非 up）、数据库重算逐行比对、冻结候选交叉核对（--frozen-candidates，窗口内生效） |
 | `tests/test_m6_daily_signal.py` | 已通过；10 项离线测试：冻结真值回归（20260728 theme_leader 10/10、streak/layer 全一致、concept_day 指标逐值一致）+ 组装/过热/市场状态/一字板/行哈希单测 |

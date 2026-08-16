@@ -36,6 +36,10 @@
   `m6/trades.csv`/`m6/daily_log.csv` 含人工 9:25 记录仍纳 git 跟踪。
 - 运行手册：`docs/M6_RUN_DAILY_RUNBOOK.md`（一键命令、新鲜度自检、9:25
   人工步骤、Excel 融合说明、边界声明）。
+- 新增一键流程 `scripts/run_m6_daily_flow.py`：把「复盘 Excel → run_m6_daily
+  → 独立验收」串成一条命令（纯编排，不修改任何脚本实现）；`--with-run-daily`
+  可自动先跑 `run_daily.py`（生产正式入口，需显式 `--date`），`--skip-verify`
+  可跳过验收；离线测试 `tests/test_run_m6_daily_flow.py` 4 项。
 
 ## 2026-08-15
 
