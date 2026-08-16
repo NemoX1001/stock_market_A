@@ -180,6 +180,7 @@
 | `tests/test_run_m6_daily.py` | 已通过；9 项离线测试：周历回退、策略/预案行构建、Excel 追加（含幂等与原文件不覆盖）、速览卡（信号日/空仓日）、信号 CSV 聚合 |
 | `tests/test_run_m6_daily_flow.py` | 已通过；4 项离线测试：build_flow_plan 步骤组合（默认 / --with-run-daily / --skip-verify / 组合）与参数透传 |
 | `docs/M6_RUN_DAILY_RUNBOOK.md` | M6 每日编排运行手册（2026-08-16）：一键命令、数据新鲜度自检（缺则停）、T+1 9:25 人工步骤、Excel 融合说明（追加不覆盖、sheet 全角冒号）、速览卡、边界声明 |
+| `docs/M6_DAILY_CHECKLIST.md` | M6 每日操作清单（2026-08-16）：冻结配置、T 收盘四源/run_daily/一键编排+验收、T+1 9:25 人工分支表与记录、T+1 收盘回填、周末/节假日、10 交易日汇报节奏与判据、每日验收红线、快捷命令与记录文件一览 |
 | `scripts/verify_m6_daily_signal.py` | M6 每日信号独立验收器（2026-08-15，只读）：契约/行哈希/业务键、信号语义（is_signal == 合格 & 领涨 & 不过热 & 非 up）、数据库重算逐行比对、冻结候选交叉核对（--frozen-candidates，窗口内生效） |
 | `tests/test_m6_daily_signal.py` | 已通过；10 项离线测试：冻结真值回归（20260728 theme_leader 10/10、streak/layer 全一致、concept_day 指标逐值一致）+ 组装/过热/市场状态/一字板/行哈希单测 |
 | `tests/test_verify_m6_daily_signal.py` | 已通过；9 项验收器离线测试（契约/哈希/业务键/信号语义/冻结交叉核对 + 篡改拒绝） |

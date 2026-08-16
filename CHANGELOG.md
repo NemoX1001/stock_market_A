@@ -62,6 +62,9 @@
 - 证据登记：`docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11（回滚/重发完整
   证据与结果）、`docs/M6_DAILY_SIGNAL.md` §4（缺口闭合 + 复跑记录）、
   `docs/M6_FORWARD_SIM_DESIGN.md` §7（待办清零）。
+- 新增 `docs/M6_DAILY_CHECKLIST.md`（M6 逐日执行件）：冻结配置核对、T 收盘
+  四源/run_daily/一键编排+验收、T+1 9:25 人工分支表与记录、T+1 收盘自动回填、
+  周末/节假日、10 交易日汇报节奏与判据、每日验收红线、快捷命令与记录文件一览。
 
 ## 2026-08-15
 
