@@ -11,7 +11,7 @@
 
 | 产物 | 说明 |
 |---|---|
-| `m6/signals/T_<T>.csv` | 信号清单（与 `m6_daily_signal` 同源，main 判定线；无候选日不生成） |
+| `m6/signals/T_<T>.csv` | 信号清单（与 `m6_daily_signal` 同源，main_l1_f4 判定线；无候选日不生成） |
 | `m6/daily_log.csv` | T 日信号侧记录（含市场状态/过热/信号数；空仓原因写入 notes） |
 | `m6/trades.csv` | 全部信号日的预登记行重建（T 的信号行 `exit_date=T+1`，`auction_price`/`open_price` 待 T+1 收盘后回填） |
 | `reports/复盘_<T>_专业版_明日策略.xlsx` | 原复盘追加 `🎯明日策略`/`⏰9：25预案` 两 sheet 另存；**不覆盖**原 `复盘_<T>_专业版.xlsx` |
@@ -47,7 +47,8 @@ venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date <T> --sk
 （`limit_list_d`/`kpl_list`/`kpl_concept_cons`/`stk_auction`）后再跑。
 
 - `--date YYYYMMDD`：指定信号日（默认最新交易日；历史日重跑/补跑可用）。
-- `--selection main|sel_f4`：判定线（默认 main=冻结线；sel_f4 仅并行记账）。
+- `--selection main_l1_f4|main|sel_f4`：判定线（默认 main_l1_f4=M6 v2 冻结；
+  main=旧 v1 题材领涨全层；sel_f4=全层+首封早并行记账）。
 - 空仓日（市场状态 up / 过热 / 无信号 / 无候选）：信号清单可能不生成，但
   Excel 两 sheet 与速览卡照常产出并写明空仓原因，`daily_log` 记录 0 信号。
 

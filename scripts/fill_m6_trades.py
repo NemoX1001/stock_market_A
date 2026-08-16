@@ -98,12 +98,25 @@ def git_state() -> tuple[str, bool]:
 
 
 def main_signal_mask(frame: pd.DataFrame) -> pd.Series:
-    """main 判定线信号 = 合格 & 题材领涨 & 不过热 & 市场状态非 up（M6 冻结）。"""
+    """旧 main 判定线（v1）= 合格 & 题材领涨全层 & 不过热 & 市场状态非 up。"""
     return (
         (~frame["excluded"].astype(bool))
         & frame["theme_leader"].astype(bool)
         & (~frame["overheat"].astype(bool))
         & (~frame["market_state_up"].astype(bool))
+    )
+
+
+def main_l1_f4_signal_mask(frame: pd.DataFrame) -> pd.Series:
+    """M6 判定线 v2 = 合格 & L1 题材领涨 & 首封早(F4) & 不过热 & 市场状态非 up。
+
+    2026-08-16 用户拍板升级（docs/STRATEGY_ROADMAP.md §7.4）：题材领涨且
+    layer==L1 且 ll_first_time <= 冻结中位 111039.0（is_sel_f4=True）。
+    """
+    return (
+        main_signal_mask(frame)
+        & frame["is_sel_f4"].astype(bool)
+        & frame["layer"].astype(str).eq("L1")
     )
 
 

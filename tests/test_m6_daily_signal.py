@@ -396,6 +396,40 @@ class AssembleDaySignalTest(unittest.TestCase):
         self.assertFalse(bool(frame["is_sel_f4"].iloc[0]))
         self.assertTrue(bool(frame["is_signal"].iloc[0]))
 
+    def test_main_l1_f4_selection_semantics(self) -> None:
+        date = FROZEN_TEST_DATE
+        theme_map = {(date, "000001.SZ"): True}
+        # L1 + 首封早（F4）→ 信号（M6 判定线 v2）
+        l1_early = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=100000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range", selection="main_l1_f4",
+        )
+        self.assertTrue(bool(l1_early["is_signal"].iloc[0]))
+        # L1 + 首封晚 → 非信号
+        l1_late = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", ll_first_time=120000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range", selection="main_l1_f4",
+        )
+        self.assertTrue(bool(l1_late["theme_leader"].iloc[0]))
+        self.assertFalse(bool(l1_late["is_signal"].iloc[0]))
+        # L2 + 首封早 → 非信号（层过滤：只做首板）
+        l2_early = assemble_day_signal(
+            pd.DataFrame([self._event(
+                "000001.SZ", kpl_statuses_json='["2连板"]',
+                ll_up_stat="2/2", ll_first_time=100000.0)]),
+            set(), 0, theme_map, pd.DataFrame(),
+            self._prices("000001.SZ"), self._basic("000001.SZ"),
+            0.5, "range", selection="main_l1_f4",
+        )
+        self.assertEqual(l2_early["layer"].iloc[0], "L2")
+        self.assertFalse(bool(l2_early["is_signal"].iloc[0]))
+
     def test_one_word_t_open_flagged(self) -> None:
         date = FROZEN_TEST_DATE
         events = pd.DataFrame([self._event("000001.SZ")])

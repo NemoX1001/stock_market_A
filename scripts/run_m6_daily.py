@@ -37,6 +37,7 @@ from openpyxl.utils import get_column_letter  # noqa: E402
 from fill_m6_trades import (  # noqa: E402
     daily_signal_frame,
     event_day_status,
+    main_l1_f4_signal_mask,
     main_signal_mask,
     merge_existing,
     next_trading_day,
@@ -84,6 +85,17 @@ T1_SOURCE_LABELS = {
     "tushare": "Tushare 交易日历",
     "heuristic": "周历估算（节假日请以实际交易日历为准）",
 }
+
+def selection_mask(frame: pd.DataFrame, selection: str) -> pd.Series:
+    """按选择线取信号掩码（与 m6_daily_signal.assemble_day_signal 一致）。"""
+    if selection == "main":
+        return main_signal_mask(frame)
+    if selection == "main_l1_f4":
+        return main_l1_f4_signal_mask(frame)
+    if selection == "sel_f4":
+        return main_signal_mask(frame) & frame["is_sel_f4"].astype(bool)
+    raise ValueError(f"未知选择线: {selection}")
+
 
 STRATEGY_HEADERS = [
     "序号", "ts_code", "名称", "层", "连板", "题材领涨",
@@ -470,7 +482,8 @@ def main() -> None:
     parser.add_argument("--database", default="stock_db")
     parser.add_argument("--date",
                         help="信号日 T（YYYYMMDD）；默认 daily_price 最新交易日")
-    parser.add_argument("--selection", choices=SELECTION_CHOICES, default="main")
+    parser.add_argument("--selection", choices=SELECTION_CHOICES, default="main_l1_f4",
+                    help="判定线：main_l1_f4=M6 v2 冻结（L1 题材领涨+首封早）；main=旧 v1（题材领涨全层）；sel_f4=并行记账（全层+首封早）")
     parser.add_argument("--signals-dir", type=Path,
                         default=PROJECT_ROOT / "m6" / "signals")
     parser.add_argument("--trades-path", type=Path,
@@ -532,7 +545,7 @@ def main() -> None:
             overheat_skip = bool(max_board_height >= OVERHEAT_THRESHOLD)
             market_state_value = str(frame["market_state"].iloc[0])
             theme_leaders = int(frame["theme_leader"].sum())
-            signals = frame[main_signal_mask(frame)].copy()
+            signals = frame[selection_mask(frame, args.selection)].copy()
         else:
             max_board_height = 0
             overheat_skip = False
@@ -550,7 +563,7 @@ def main() -> None:
 
         all_signals = load_all_signals(args.signals_dir)
         signal_rows = (
-            all_signals[main_signal_mask(all_signals)].copy()
+            all_signals[selection_mask(all_signals, args.selection)].copy()
             if len(all_signals) else all_signals
         )
         t1_overrides = {trade_date: t1_date} if t1_date else {}

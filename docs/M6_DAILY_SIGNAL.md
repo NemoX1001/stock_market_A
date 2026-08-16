@@ -60,7 +60,8 @@ board_streak / up_limit / 信号语义），契约与行哈希全查；`--frozen
   `open_price`（卖出价）；`gross_return`/`net_return` 按真实成交价 + 20bp 成本。
 - `m6/daily_log.csv`：信号侧由工具写入（pool/eligible/theme_leaders/signals/
   signals_sel_f4/overheat_skip/market_state/max_board_height）——`signals` 为
-  main 判定线信号数，`signals_sel_f4` 为 sel_f4 并行记账信号数；人工补
+  判定线（默认 main_l1_f4=L1 题材领涨+首封早，v2）信号数，`signals_sel_f4`
+  为 sel_f4 并行记账信号数；人工补
   `fillable`/`filled`/`exited`/`notes`。
 - `m6/equity.csv`：与 dry-run 同构的双槽净值/回撤日线（按真实成交价回放）。
 - 模板：`templates/m6_trades.csv` / `templates/m6_daily_log.csv` /

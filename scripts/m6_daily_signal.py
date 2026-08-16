@@ -19,8 +19,9 @@ theme_leader + 过热日空仓 + 市场状态空仓 skip=["up"]）。
 - m6/signals/T_YYYYMMDD.csv：当日 v2 候选池（U 事件 N∈[1,4]）逐行标记
   excluded / theme_leader / overheat / market_state_up / is_sel_f4 /
   is_signal，含 up_limit（应挂单价）与 T 日一字板预标记。
-- 选择线：--selection main（冻结，题材领涨；M6 设计 §1）或 sel_f4（题材领涨
-  且 ll_first_time <= 冻结中位 111039.0，S2_1 契约 selection_layers）。
+- 选择线：--selection main_l1_f4（M6 判定线 v2，2026-08-16 用户拍板：
+  L1 题材领涨 且 ll_first_time <= 冻结中位 111039.0）、main（旧判定线 v1：
+  题材领涨全层）、sel_f4（题材领涨全层 + 首封早；并行记账线）。
 - m6/daily_log.csv：当日信号侧记录（signals/pool/eligible/theme_leaders/
   overheat_skip/market_state/max_board_height），人工字段留空待填。
 
@@ -84,7 +85,7 @@ SEL_F4_FIRST_TIME_MEDIAN = float(
         "ll_first_time_median"
     ]
 )
-SELECTION_CHOICES = ("main", "sel_f4")
+SELECTION_CHOICES = ("main", "sel_f4", "main_l1_f4")
 
 SIGNAL_COLUMNS = [
     "trade_date", "ts_code", "name", "primary_source", "event_conflict",
@@ -229,8 +230,9 @@ def assemble_day_signal(
 ) -> pd.DataFrame:
     """组装单日候选池 → 信号标记（与冻结 v2 构建器单日口径一致）。
 
-    selection：main=题材领涨（M6 冻结）；sel_f4=题材领涨且 ll_first_time <=
-    冻结中位（S2_1 契约 selection_layers.medians_anchor）。
+    selection：main_l1_f4=L1 题材领涨且首封早（M6 判定线 v2，冻结）；
+    main=题材领涨全层（旧判定线 v1）；sel_f4=题材领涨全层且首封早
+    （并行记账）。首封早阈值=S2_1 契约 selection_layers.medians_anchor。
     events_day：D 日规范化事件行（已含 board_streak）。
     day_prices：D 日 daily_price（需有 ts_code / amount / open / high / low /
     pre_close / up_limit / limit_times）。
@@ -345,7 +347,14 @@ def assemble_day_signal(
         )
         rec["excluded"] = not eligible
         rec["exclude_reasons"] = ";".join(reasons)
-        selection_ok = selection == "main" or bool(rec["is_sel_f4"])
+        if selection == "main":
+            selection_ok = True
+        elif selection == "sel_f4":
+            selection_ok = bool(rec["is_sel_f4"])
+        elif selection == "main_l1_f4":
+            selection_ok = bool(rec["is_sel_f4"]) and rec["layer"] == "L1"
+        else:
+            raise ValueError(f"未知选择线: {selection}")
         rec["is_signal"] = bool(
             eligible and rec["theme_leader"]
             and not overheat and market_state_value != "up"
@@ -392,7 +401,7 @@ def daily_log_row(
     row["pool"] = int(len(frame))
     row["eligible"] = int((~frame["excluded"]).sum())
     row["theme_leaders"] = int(frame["theme_leader"].sum())
-    row["signals"] = int(frame["is_signal"].sum())
+    row["signals"] = int(frame["is_signal"].sum())  # 随 selection（判定线）变化
     row["signals_sel_f4"] = int((
         (~frame["excluded"])
         & frame["theme_leader"]

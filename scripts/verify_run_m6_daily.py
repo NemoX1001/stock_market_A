@@ -2,7 +2,8 @@
 
 对 T 日编排产物做独立复核：
 1. 数据库重算：以同一批只读表重算 T 日信号（与 run_m6_daily 同源：
-   daily_signal_frame + main 判定线），得到期望信号集合/市场状态/空仓原因。
+   daily_signal_frame + M6 判定线 v2 = main_l1_f4（L1 题材领涨 + 首封早）），
+   得到期望信号集合/市场状态/空仓原因。
 2. Excel 融合：复盘_<T>_专业版_明日策略.xlsx 存在且含 🎯明日策略 / ⏰9:25预案
    两 sheet，sheet 内信号行与期望一致；原复盘_<T>_专业版.xlsx 未被覆盖
    （原文件不含新 sheet）。
@@ -32,7 +33,7 @@ from fill_m6_trades import (  # noqa: E402
     TRADES_COLUMNS,
     daily_signal_frame,
     event_day_status,
-    main_signal_mask,
+    main_l1_f4_signal_mask,
 )
 from limit_list_d_publication import (  # noqa: E402
     engine_for_database,
@@ -64,8 +65,8 @@ def expected_state(conn: Any, trade_date: str) -> dict[str, Any]:
             "empty_reason": "当日无 U 事件（候选池为空）",
             "status": status,
         }
-    frame = daily_signal_frame(conn, trade_date, selection="main")
-    signals = frame[main_signal_mask(frame)].copy()
+    frame = daily_signal_frame(conn, trade_date, selection="main_l1_f4")
+    signals = frame[main_l1_f4_signal_mask(frame)].copy()
     return {
         "signals": signals,
         "market_state": str(frame["market_state"].iloc[0]),

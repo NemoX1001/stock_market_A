@@ -41,6 +41,23 @@
   可自动先跑 `run_daily.py`（生产正式入口，需显式 `--date`），`--skip-verify`
   可跳过验收；离线测试 `tests/test_run_m6_daily_flow.py` 4 项。
 
+### M6 判定线 v2：升级为 L1 题材领涨 + 首封早（用户拍板解冻重开）
+
+- **2026-08-16 用户拍板**：M6 判定线由 v1“题材领涨全层（L1 判门禁）”
+  升级为 **v2 = L1 题材领涨 ∩ 首封早（F4，ll_first_time<=111039.0）**，
+  接受信号频率约减半、观察期更长的代价；证据见 `docs/STRATEGY_ROADMAP.md`
+  §7.4（L1+F4：71 笔 +1.65%/PF 4.58/回撤 −2.4%，优于 v1 130 笔 +1.44%/
+  PF 3.68/回撤 −8.6%）。
+- `scripts/m6_daily_signal.py` 新增选择线 `main_l1_f4`（默认判定线），旧
+  `main`（v1）与 `sel_f4`（全层+首封早）保留作并行记账/研究；`run_m6_daily`
+  默认 `--selection main_l1_f4`，`verify_run_m6_daily` 同步；`fill_m6_trades`
+  新增 `main_l1_f4_signal_mask`；离线测试 55 项全过（新增
+  `main_l1_f4` 层/首封早过滤语义用例）。
+- 历史记录（7/28/8/3/8/7/8/14）按 v1 生成保留在台账；20260817 起按 v2 跑。
+- 文档同步：`docs/M6_FORWARD_SIM_DESIGN.md`（§1 冻结配置）、
+  `docs/M6_DAILY_CHECKLIST.md` §0、`docs/M6_RUN_DAILY_RUNBOOK.md`、
+  `docs/M6_DAILY_SIGNAL.md`。
+
 ### 买点位置 × 卖出口径验证：当前策略全区间不差，更优方向=L1+首封早
 
 - 验证用户观察“买点=涨停价基本是近几日最高点”：77.5% 合格打板突破前 5 日

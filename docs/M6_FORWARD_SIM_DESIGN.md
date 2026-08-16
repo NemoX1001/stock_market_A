@@ -1,4 +1,4 @@
-# M6 前向模拟设计（S2-2：题材领涨 + T 日打板 → T+1 开盘卖）（2026-08-15）
+# M6 前向模拟设计（S2-2：L1 题材领涨 + 首封早 + T 日打板 → T+1 开盘卖）
 
 > 上级契约：`docs/STRATEGY_ROADMAP.md`（M6 里程碑：≥40 交易日且 ≥30 笔可成交，
 > 人工 9:25 竞价记录，g1–g6 全过 + 实际成交偏差 ≤ 阈值，≥2 个月真实日历不可加速；
@@ -7,32 +7,35 @@
 > `docs/BOARD_LADDER_SWEEP_DESIGN.md`（U3：真实 9:25 竞价价复测）、
 > `docs/WALK_FORWARD_S2_DESIGN.md`（执行语义：decision_point=t_close、
 > replay_assumption=t_day_up_limit_queue_fill_at_t_close、市场状态空仓 skip=["up"]）。
-> 状态：设计定稿（2026-08-15，用户拍板冻结 **main × T+1 开盘卖**，L1 层）。
-> 每日信号工具 `scripts/m6_daily_signal.py` 已支持 `--selection main|sel_f4`
-> （默认 main=冻结线；sel_f4=题材领涨且 ll_first_time<=冻结中位 111039.0，
-> S2_1 契约 `selection_layers.medians_anchor`，冻结阈值复现自
-> `schemas/walk_forward_s2_1.json`）。**判定线=main，sel_f4 并行记账**
-> （2026-08-15 拍板）：前向只对 main 判门禁，但 sel_f4 的 9:25 竞价/成交数据
-> 逐日同录，M6 结束时若 main 通过，sel_f4 记录作为升级候选证据；若 main 失败而
-> sel_f4 记录稳定，再单独评审是否以其开新版本。
+> 状态：设计定稿 v2（2026-08-16 用户拍板解冻重开：判定线升级为 **L1 题材领涨 +
+> 首封早（F4）**，证据 `docs/STRATEGY_ROADMAP.md` §7.4；原判定线 v1=题材领涨
+> 全层降级为并行记账/研究）。
+> 每日信号工具 `scripts/m6_daily_signal.py` 支持 `--selection main_l1_f4`
+> （默认，M6 冻结判定线 v2）/ `main`（旧 v1）/ `sel_f4`（并行记账，全层+首封早）；
+> 首封早阈值=冻结中位 111039.0（S2_1 契约 `selection_layers.medians_anchor`，
+> 复现自 `schemas/walk_forward_s2_1.json`）。**判定线=main_l1_f4，main（旧线）
+> 与 sel_f4 并行记账**：9:25 竞价/成交数据逐日同录；M6 结束时若判定线通过，
+> 并行线记录作为升级候选证据。
 
 ## 1. 冻结配置（拍板项，M6 期间只读不改）
 
 | 项 | 值 | 依据 |
 |---|---|---|
-| 选择 | 题材领涨 `theme_leader`（T 收盘可观测，无前视） | v2 冻结语义 |
+| 选择 | **L1 题材领涨 `theme_leader` 且首封早 `ll_first_time<=111039.0`**（T 收盘可观测，无前视） | 2026-08-16 拍板升级（§7.4：L1+F4 71 笔 +1.65%/PF 4.58/回撤 −2.4%，优于 v1 130 笔 +1.44%/PF 3.68/回撤 −8.6%） |
 | 过滤 | 过热日空仓 `max_board_height>=7` | S2 前置过滤 |
 | 层 | **L1**（二板/三板仅记录不判） | S2-2 证据 |
 | 买入 | T 日 `up_limit` 排队（T 收盘确认后挂单），一字板不可买 | v1.2 冻结纪律 |
 | 卖出 | **T+1 开盘卖（无盘中止损）** | 用户拍板（S2-2） |
 | 风控 | 双槽、成本 20bp、市场状态空仓 `skip=["up"]`、过热空仓 | S2 执行冻结 |
-| 基线证据 | S2-2 全区间 dry-run（报告 `5095c78`，manifest `8ab9d6a4...1f35`）：L1 main 130 笔，+1.44%/PF 3.682/盈亏比 2.455/回撤 −8.6%，e1–e6 全过 | M6 的目标是**前向复现**这个口径 |
+| 基线证据 | S2-2 全区间 dry-run（报告 `5095c78`，manifest `8ab9d6a4...1f35`）：L1 sel_f4 71 笔，+1.65%/PF 4.583/盈亏比 3.162/回撤 −2.4%，e1–e6 全过 | M6 v2 的目标是**前向复现**这个口径 |
 
 - M6 是**纯纸上模拟**：不涉及真实资金；每日人工记录，数据回填本地 CSV 资产，
   不写生产库、不接入 `run_daily.py` 的正式产物链。
-- 选择线现状：冻结 **main**；sel_f4 是 S2-2 证据最强的替代线（PF 4.583 /
-  回撤 −2.4%），**不冻结为判定线**，仅并行记账（`daily_log.signals_sel_f4` +
-  `trades.csv` 每笔 `is_sel_f4` 标志），升级需 M6 结束后按证据评审。
+- 选择线现状（v2，2026-08-16）：冻结 **main_l1_f4**（L1 题材领涨 + 首封早）；
+  旧 v1 `main`（题材领涨全层）与 `sel_f4`（全层+首封早）并行记账
+  （`daily_log.signals_sel_f4` + `trades.csv` 每笔 `is_sel_f4` 标志）。
+- 历史记录（2026-08-16 之前，7/28/8/3/8/7/8/14）按 v1 判定线生成，保留在
+  `m6/daily_log.csv`/`trades.csv` 中；自 2026-08-17 起按 v2 判定线生成。
 - 与 U3 的衔接：前向记录的真实 9:25 竞价价就是 U3（真实竞价价替代 open 近似）
   需要的第一手数据；M6 结束后用前向样本复测执行口径。
 
@@ -60,7 +63,7 @@
    `scripts/run_m6_daily.py`（2026-08-16 落地，运行手册
    `docs/M6_RUN_DAILY_RUNBOOK.md`）——数据新鲜度自检（四源 +
    `daily_price`/`index_daily` 有 T 日数据，缺则停）→ 信号清单
-   `m6/signals/T_YYYYMMDD.csv`（`m6_daily_signal` 同源，main 判定线）→
+   `m6/signals/T_YYYYMMDD.csv`（`m6_daily_signal` 同源，main_l1_f4 判定线）→
    trades 预登记 → 复盘 Excel 追加两 sheet 另存 → `m6/plans/next_day_<T+1>.md`
    速览卡。卖出口径维持 A（买=理论挂单价 `up_limit(T)`、卖=T+1 开盘），
    9:25 竞价只作成交率/g6 校验，不做真实成交路径（2026-08-16 拍板）。
