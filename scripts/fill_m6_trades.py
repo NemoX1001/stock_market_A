@@ -184,7 +184,8 @@ def prefill_trade_row(
 def merge_existing(
     existing: pd.DataFrame, new_rows: list[dict[str, str]]
 ) -> pd.DataFrame:
-    """重建 trades.csv：派生列一律重算；人工列仅填空，保留已有值。"""
+    """重建 trades.csv：本次重建的信号行派生列一律重算、人工列仅填空保留；
+    不在本次重建集合中的历史行原样保留（只增不删，防止判定线切换/漏跑清空）。"""
     by_key: dict[tuple[str, str], dict[str, str]] = {}
     if not existing.empty:
         by_key = {
@@ -196,12 +197,16 @@ def merge_existing(
         }
     merged: list[dict[str, str]] = []
     for row in new_rows:
-        prev = by_key.get((row["signal_date"], row["ts_code"]))
+        key = (row["signal_date"], row["ts_code"])
+        prev = by_key.get(key)
         if prev:
             for column in MANUAL_COLUMNS:
                 if prev.get(column):
                     row[column] = prev[column]
+            by_key.pop(key, None)
         merged.append(row)
+    for key in sorted(by_key):
+        merged.append(by_key[key])
     merged.sort(key=lambda r: (r["signal_date"], r["ts_code"]))
     return pd.DataFrame(merged, columns=TRADES_COLUMNS)
 

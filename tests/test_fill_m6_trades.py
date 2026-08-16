@@ -158,6 +158,36 @@ class MergeExistingTest(unittest.TestCase):
         self.assertEqual(merged.iloc[0]["ts_code"], "600775.SH")
 
 
+class MergeExistingPreserveTest(unittest.TestCase):
+    def test_preserves_foreign_history_rows(self) -> None:
+        # 旧判定线（v1）历史行不在本次重建集合中时，必须原样保留（只增不删）。
+        existing = pd.DataFrame([
+            {
+                "signal_date": "20260728", "ts_code": "600775.SH",
+                "name": "南京熊猫", "layer": "L2", "theme_leader": "1",
+                "overheat": "0", "market_state_up": "0", "up_limit": "10.35",
+                "is_sel_f4": "1", "auction_price": "9.9", "filled": "1",
+                "fill_reason": "", "exit_date": "20260729", "open_price": "9.9",
+                "gross_return": "-0.043478", "net_return": "-0.045478",
+                "notes": "预填自 DB，9:25 人工复核",
+            }
+        ])
+        new_row = prefill_trade_row(
+            base_signal(trade_date="20260817"), None, None, None
+        )
+        merged = merge_existing(existing, [new_row])
+        self.assertEqual(len(merged), 2)
+        keys = set(zip(merged["signal_date"], merged["ts_code"]))
+        self.assertIn(("20260728", "600775.SH"), keys)
+        kept = merged[
+            (merged["signal_date"] == "20260728")
+            & (merged["ts_code"] == "600775.SH")
+        ].iloc[0]
+        self.assertEqual(kept["auction_price"], "9.9")
+        self.assertEqual(kept["filled"], "1")
+        self.assertEqual(kept["net_return"], "-0.045478")
+
+
 class MainSignalMaskTest(unittest.TestCase):
     def test_main_signal_predicate(self) -> None:
         frame = pd.DataFrame([
