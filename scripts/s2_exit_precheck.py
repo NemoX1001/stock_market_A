@@ -121,13 +121,12 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
         if pos is None or pos + 1 >= len(calendar):
             continue
         t_adj_valid = _valid_adj(t)
-        buy_adj = t["adj_factor"] if t_adj_valid else 1.0
-        buy_basis = up_limit * buy_adj
         # 收集 T+1..T+5 的价格序列（前复权），断板/回撤/分批都在此上判定
         seq = []
         broken_at: int | None = None  # 断板日（相对 T+1 的第几天）
-        peak = buy_basis
+        peak: float | None = None
         trail_day: int | None = None
+        buy_basis: float | None = None
         prev = t
         for k in range(1, HOLD_LIMIT + 1):
             if pos + k >= len(calendar):
@@ -139,18 +138,24 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
             if unresolved_ca(prev, d):
                 break
             d_adj_valid = _valid_adj(d)
-            if k >= 2 and not (t_adj_valid and d_adj_valid):
+            pair_valid = t_adj_valid and d_adj_valid
+            if k >= 2 and not pair_valid:
                 stats["hold_adj_incomplete"] += 1
                 break
-            # U13 对称：1 天腿任一侧缺失/非正 → 两侧都按原始价（价格连续性已通过）
-            d_adj = d["adj_factor"] if (t_adj_valid and d_adj_valid) else 1.0
+            if k == 1:
+                # U13 对称：1 天腿任一侧缺失/非正 → 两侧都按原始价（价格连续性
+                # 已通过，原始价即真实收益）；仅当两侧都有效才用真实前复权因子
+                buy_adj = t["adj_factor"] if pair_valid else 1.0
+                buy_basis = up_limit * buy_adj
+                peak = buy_basis
+                if not pair_valid:
+                    stats["adj_symmetric_raw"] += 1
+            d_adj = d["adj_factor"] if pair_valid else 1.0
             d_open = d["open"] * d_adj if d["open"] is not None else None
             d_close = d["close"] * d_adj if d["close"] is not None else None
             d_up = d["up_limit"] * d_adj if d["up_limit"] is not None else None
             if d_open is None or d_close is None:
                 break
-            if k == 1 and not (t_adj_valid and d_adj_valid):
-                stats["adj_symmetric_raw"] += 1
             if broken_at is None and d_up is not None and d_close < d_up:
                 broken_at = k
             if d_close > peak:
@@ -252,21 +257,6 @@ def max_drawdown(rows: list[dict[str, Any]], key: str) -> float:
     return mdd
 
 
-def report_line(label: str, rows: list[dict[str, Any]], key: str) -> None:
-    nets = pd.Series([r[key] for r in rows if r[key] is not None])
-    if len(nets) == 0:
-        print(f"  {label:<28} {key:<16} n=0")
-        return
-    st = elastic_stats(nets)
-    dd = max_drawdown(rows, key)
-    print(
-        f"  {label:<28} {key:<16} n={st['n']:>4} "
-        f"几何={st['geo']*100:+.2f}% 算术={st['mean']*100:+.2f}% "
-        f"右尾={st['tail_share']:.1%} 胜率={st['win_rate']:.1%} "
-        f"盈亏比={st['payoff']:.2f} 回撤={dd*100:.1f}%"
-    )
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", default="stock_db")
@@ -349,31 +339,53 @@ def main() -> None:
             for name, pred in lines}
 
     for name, sub in subs.items():
-        print(f"\n== {name}（n={len(sub)}）==")
-        for key, desc in EXITS:
-            report_line("", sub, key)
-        # 最优退出（几何最高且 n>=30）
+        common = [r for r in sub if r["t5_close"] is not None]
+        print(f"\n== {name}（全样本 n={len(sub)} / adj 完整子集 n={len(common)}）==")
+        full_t1 = pd.Series([r["t1_open"] for r in sub if r["t1_open"] is not None])
+        st = elastic_stats(full_t1)
+        print(f"  全样本 t1_open（M6 v2 参照）: n={st['n']:>4} "
+              f"几何={st['geo']*100:+.2f}% 算术={st['mean']*100:+.2f}% "
+              f"右尾={st['tail_share']:.1%} 胜率={st['win_rate']:.1%} "
+              f"盈亏比={st['payoff']:.2f} 回撤={max_drawdown(sub, 't1_open')*100:.1f}%")
+        base_geo = elastic_stats(pd.Series(
+            [r["t1_open"] for r in common if r["t1_open"] is not None]))["geo"]
+        print("  -- adj 完整子集（T+1..T+5 全程有效 adj，7 出口同一行集横比）--")
         best = None
         for key, _ in EXITS:
-            nets = pd.Series([r[key] for r in sub if r[key] is not None])
-            if len(nets) >= 30:
-                st = elastic_stats(nets)
-                if best is None or st["geo"] > best[1]["geo"]:
-                    best = (key, st)
+            nets = pd.Series([r[key] for r in common if r[key] is not None])
+            if len(nets) == 0:
+                print(f"  {key:<16} n=0")
+                continue
+            st = elastic_stats(nets)
+            delta = (st["geo"] - base_geo) * 100
+            print(f"  {key:<16} n={st['n']:>4} 几何={st['geo']*100:+7.2f}% "
+                  f"Δ={delta:+6.2f}pp 右尾={st['tail_share']:.1%} "
+                  f"胜率={st['win_rate']:.1%} 盈亏比={st['payoff']:.2f} "
+                  f"回撤={max_drawdown(common, key)*100:.1f}%")
+            if len(nets) >= 30 and (best is None or st["geo"] > best[1]["geo"]):
+                best = (key, st)
         if best:
-            print(f"  → 几何最优：{best[0]}（n={best[1]['n']} "
-                  f"几何={best[1]['geo']*100:+.2f}% 右尾={best[1]['tail_share']:.1%} "
-                  f"回撤={max_drawdown(sub, best[0])*100:.1f}%）")
+            key, st = best
+            delta = (st["geo"] - base_geo) * 100
+            print(f"  → 子集几何最优：{key}（n={st['n']} 几何={st['geo']*100:+.2f}% "
+                  f"Δ={delta:+.2f}pp 右尾={st['tail_share']:.1%} "
+                  f"回撤={max_drawdown(common, key)*100:.1f}%）")
 
-    print("\n=== 退出 × 样本 几何增长矩阵（%）===")
-    header = "  " + "".join(f"{k:>13}" for k, _ in EXITS)
+    print("\n=== 退出 × 样本 Δ几何矩阵（pp，相对同集 t1_open；adj 完整子集）===")
+    header = "  " + "".join(f"{k:>10}" for k, _ in EXITS)
     print(header)
     for name, sub in subs.items():
+        common = [r for r in sub if r["t5_close"] is not None]
+        base_nets = pd.Series([r["t1_open"] for r in common if r["t1_open"] is not None])
+        base_geo = elastic_stats(base_nets)["geo"]
         cells = []
         for key, _ in EXITS:
-            nets = pd.Series([r[key] for r in sub if r[key] is not None])
-            cells.append(f"{elastic_stats(nets)['geo']*100:+10.2f}"
-                         if len(nets) else f"{'n<1':>13}")
+            nets = pd.Series([r[key] for r in common if r[key] is not None])
+            if len(nets) == 0:
+                cells.append(f"{'-':>10}")
+                continue
+            delta = (elastic_stats(nets)["geo"] - base_geo) * 100
+            cells.append(f"{delta:+9.2f}")
         print(f"  {name:<26}" + "".join(cells))
 
 
