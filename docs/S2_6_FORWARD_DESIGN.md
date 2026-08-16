@@ -1,0 +1,98 @@
+# S2-6 前向模拟立项 设计（A 线每日信号，与 M6 并行）（2026-08-16）
+
+> 上级契约：`docs/S2_5_GATED_PRECHECK.md`（§6 判定：5 条结构线过 e1–e6——
+> A1 n=1126 +2.26%/PF 7.88/回撤 −12.4%；环境维度=增强项非必要条件；封单×扩散
+> 是回撤控制关键）、`docs/S2_3DIM_FACTOR_DIAG.md`（结构诊断）、
+> `docs/M6_FORWARD_SIM_DESIGN.md`（前向模拟框架：≥40 交易日、≥30 笔可成交、
+> 人工 9:25 竞价记录）、`docs/S2_EXIT_PRECHECK.md`（退出封口：T+1 开盘卖）、
+> `docs/S2_BUYPOINT_PRECHECK.md`（买点封口：T 日涨停排队买）。
+> 用户拍板（2026-08-16）：既有 M6/S2 冻结；"速翻倍"研究线并行，S2-6 前向立项
+> 以 A1 为判定线、A2/A3/A4/B1 并行记账。
+> 状态：首次跑批完成（20260814，a1 判定线，信号 1 笔，独立验收全过）；
+> 工具+验收+模板+离线测试就绪（17 项通过）。提交待用户执行。
+
+## 1. 定位与动机
+
+- S2-5 已在标准门禁下确认 A 线结构成立（5 条过线）。S2-6 把 A 线落成每日信号
+  工具（T 收盘决策 → 次日信号清单），进入与 M6 并行的前向模拟：真实日历 ≥40
+  交易日、≥30 笔可成交、人工 9:25 竞价价记录，才能回答"样本内结构能否在
+  样本外兑现"。
+- 与 M6 的差异是**设计点**：M6 v2 空仓规则（大盘 up 空仓 + 过热空仓）不适用于
+  A 线——诊断与门禁预检均显示 up/热 环境最强。S2-6 判定线 A1 **全环境交易**
+  （无空仓规则），环境通过并行记账线 A3（热）/A4（up）/B1（弱市）对撞观测。
+
+## 2. A 线语义（冻结）
+
+| 项 | 定义 |
+|---|---|
+| 首封早 | `ll_first_time` ≤ 111039.0（S2_1 契约冻结中位，与 M6 `is_sel_f4` 同阈值） |
+| 题材扩散≥3 | `theme_diffusion_ge3`（概念内涨停数 ≥3，冻结 v2 语义） |
+| 封单强 | `limit_amount_ratio` ≥ 当日 eligible 池中位数（`seal_med`；每日横截面，无需锚点） |
+| 情绪档 | 当日 eligible 数 冷≤11 / 中 12–19 / 热≥20（冻结锚点 20250116–20260728 q33=11、q66=19） |
+| 大盘状态 | `market_state`（近 20 日上证 cum20，±2%，冻结 walk-forward 语义） |
+
+| 线 | 定义 | 角色 |
+|---|---|---|
+| a1 | 封单强 × 扩散≥3 × 首封早，全环境 | **判定线（默认）** |
+| a2 | a1 × 题材领涨 | 并行记账 |
+| a3 | a1 × 情绪热 | 并行记账（环境） |
+| a4 | a1 × 大盘 up | 并行记账（环境） |
+| b1 | 弱市(down/range) × 扩散≥3 × L1 × 首封早 × 封单强 | 并行记账（对照） |
+
+可成交 = eligible ∧ 选择线 ∧ 非一字板（`one_word_t_open=False`，与 S2-5 门禁
+判定口径一致）；买入 T 日 `up_limit` 排队、卖出 T+1 开盘（均已封口）。
+
+## 3. 工具与记录
+
+- `scripts/s2_6_daily_signal.py`（只读，0 写库）：复用 `m6_daily_signal` 的
+  冻结语义复刻（事件/概念/行情/指数层 + 只读装配），仅在选择层追加 A 线标记
+  （`add_a_line_markers` / `apply_selection` 纯函数，16 项离线测试）。
+  `--selection a1|a2|a3|a4|b1`（默认 a1）。
+- `scripts/verify_s2_6_daily_signal.py`（只读）：契约/哈希/语义/数据库重算
+  独立验收。
+- 输出：`s26/signals/T_YYYYMMDD.csv`、`s26/daily_log.csv`（信号侧计数，人工
+  字段 fillable/filled/exited 留空）；模板 `templates/s26_*.csv`。
+- 人工记录（9:25 竞价后）：`s26/trades.csv`（auction_price/open_price/
+  exit_price/net_return）、`s26/equity.csv`——沿用 M6 前向手册口径。
+
+## 4. 前向判据（与 M6 一致）
+
+1. 判定线 a1 前向：≥40 交易日且 ≥30 笔可成交；
+2. 人工 9:25 竞价价记录（竞价 ≤ 挂单价 → 按挂单价买；> 挂单价 → 不追价；
+   一字板不挂单）；T+1 开盘价卖出记录；
+3. 每 10 个回放交易日生成一次进度汇报（复用 `m6_progress_report.py` 模式，
+   若需要可扩展 s26 版）；
+4. 并行记账 a2/a3/a4/b1 只记账不判定，用于环境方向的对撞观测；
+5. 与 M6 冻结线完全并行，互不影响。
+
+## 5. 离线一致性校验（2026-08-16）
+
+- 冻结候选复算 A 线计数 vs S2-5 门禁计数（差 = 一字板 37 行 + 市场状态边界
+  行，方向与量级一致）：
+  A1 1152 vs 1126 / A2 103 vs 98 / A3 682 vs 665 / A4 531 vs 516 / B1 554 vs 536。
+- 16 项离线测试通过：情绪锚点边界、封单中位（排除 excluded）、is_a1..is_b1
+  语义、按选择线覆盖 is_signal（可成交=非一字板）、验收器契约/哈希/语义。
+
+## 6. 运行方式
+
+```bash
+# 信号（默认最新交易日，a1 判定线）
+venv/bin/python scripts/s2_6_daily_signal.py --database stock_db
+# 指定日期/选择线
+venv/bin/python scripts/s2_6_daily_signal.py --database stock_db --date 20260814 --selection a4
+# 独立验收（用实际输出的 CSV）
+venv/bin/python scripts/verify_s2_6_daily_signal.py s26/signals/T_<实际日期>.csv --database stock_db --selection a1
+```
+
+
+## 7. 首次跑批记录（2026-08-16）
+
+- 信号日 20260814（真实最近交易日，冻结窗口外）：pool=61 / eligible=14 /
+  a1=1 a2=0 a3=0 a4=1 b1=0 / signals=1；sentiment=中 / market_state=up /
+  max_board_height=5；数据库写入 0。
+- 独立验收通过（`verify_s2_6_daily_signal.py`）：契约与哈希 / 数据库重算 /
+  信号语义全部通过；`transaction_read_only=on`。
+- 修复记录：首轮验收器哈希复算失败——工具对内存 float 用 `fmt`（10 位有效
+  数字）算哈希，CSV 写浮点全精度字符串，两边不一致。修复 = 工具写 **fmt
+  规范化 CSV**（单元格 == 哈希 token）+ 验收器语义检查数值列转 float +
+  重算比对两侧 `fmt` 归一；新增 CSV 往返哈希回归测试（17 项全过）。
