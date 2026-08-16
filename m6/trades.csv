@@ -1,3 +1,4 @@
 signal_date,ts_code,name,layer,theme_leader,overheat,market_state_up,up_limit,is_sel_f4,auction_price,filled,fill_reason,exit_date,open_price,gross_return,net_return,notes
 20260728,600775.SH,南京熊猫,L2,1,0,0,10.35,1,9.9,1,,20260729,9.9,-0.043478,-0.045478,实际竞价 9.90 低于挂单价 10.35（有利成交）;预填自 DB，9:25 人工复核
+20260803,002131.SZ,利欧股份,L2,1,0,0,5.13,1,5.28,0,开盘高于挂单价（一字板/未成交）,20260804,5.28,,,预案：不追价;预填自 DB，9:25 人工复核
 20260807,600601.SH,方正科技,L2,1,0,0,12.87,1,13.03,0,开盘高于挂单价（一字板/未成交）,20260810,13.03,,,预案：不追价;预填自 DB，9:25 人工复核
