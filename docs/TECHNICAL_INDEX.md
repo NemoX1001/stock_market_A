@@ -120,6 +120,8 @@
 | `tests/test_theme_joint_diagnosis_dry_run.py` | 已通过；10 项离线测试（契约结构、层样本双语义、题材缺失掩码、Welch/BH-FDR/betainc、行哈希、端到端 build_all） |
 | `reports/theme_joint_diagnosis_v1_20250116_20260728_f8a76409d328_20260814_104413/` | 题材联合诊断 v1 全区间 dry-run 产物；manifest SHA-256 `1721e5ac...91fb89`；独立只读验收通过（报告提交 `f8a7640`、验收提交 `fddffc0`）；证据见 `docs/THEME_JOINT_DIAGNOSIS_V1_EVIDENCE.md` |
 | `scripts/rotation_momentum_precheck.py` | 资金轮动 × 大盘状态 离线预判（2026-08-16，O3 第一轮，只读）：题材/行业主力净流入排名 → 次日板块动量/涨停密度/首板次日收益、个股资金确认、Top10 题材首板组合模拟；聚合下沉 PG SQL（题材-日 38 万行/首板 2.3 万行），成本 20bp/一字板/公司行动口径与 S2 一致 |
+| `scripts/reversal_dragon_precheck.py` | 资金反转 × 龙虎榜 离线预判（2026-08-16，O3 第二轮，只读）：首板净流入反转 × 市值/成交额三分位控制；龙虎榜 net_buy → 次日（B1 双边 40bp）、首板∩龙虎榜（B2 20bp）、综合线 |
+| `docs/REVERSAL_DRAGON_PRECHECK.md` | 资金反转×龙虎榜预判设计+证据（2026-08-16）：A 级候选=净流入反向（跨市值/成交额稳健，非小市值效应）；否定登记=龙虎榜 net_buy 正向（上榜追涨全负、首板∩上榜显著更差）；登记簿 §5 |
 | `docs/ROTATION_MOMENTUM_PRECHECK.md` | 资金轮动预判设计+证据（2026-08-16）：结论 A 级=0（板块级/个股级净流入均无正向预测力，个股呈反转 +0.95% vs +1.78%），否定"资金流追涨"假设链；未验证方向登记簿（资金流反转确认/龙虎榜 net_buy/多日累计/换手量比/大盘×反转） |
 | `docs/THEME_JOINT_DIAGNOSIS_V1_DESIGN.md` | 题材联合交互诊断 v1 设计（2026-08-14）：H1 龙头/H2 扩散/H3 梯队/H4 高度差假设登记、双语义敏感性（theme_missing_split 主 / v2_raw）、A/B/none 门禁、交互探索口径、纯离线边界 |
 | `docs/THEME_JOINT_DIAGNOSIS_V1_EVIDENCE.md` | 题材联合诊断 v1 dry-run 与独立验收证据（2026-08-14）：**无 robust A 级正信号**（L1 H3 主口径 A 级 p=0.0035、v2_raw 敏感性 p=0.0996 证伪；L2 H4 弱方向 p=0.121）→ B2-D9 未触发、M4 ✅、进入 M5 中性对照 |
