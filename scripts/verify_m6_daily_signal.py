@@ -20,6 +20,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+
+import numpy as np
 from pathlib import Path
 from typing import Any
 
@@ -262,7 +264,13 @@ def verify_signal_csv(
         raise RuntimeError("重算候选集合与信号 CSV 不一致")
     for column in compare_columns:
         mismatches = left[column] != right[column]
-        if column in ("up_limit", "price_pct_60", "gain_5d"):
+        if column in ("price_pct_60", "gain_5d"):
+            # CSV 以 10 位有效数字落盘（fmt），读回与重算存在最后一位精度差，
+            # 用容差比较；仅观察列，不改变判定语义
+            lv = pd.to_numeric(left[column], errors="coerce").fillna(-1.0)
+            rv = pd.to_numeric(right[column], errors="coerce").fillna(-1.0)
+            mismatches = ~np.isclose(lv, rv, rtol=1e-6, atol=1e-9)
+        elif column in ("up_limit",):
             mismatches = left[column].fillna(-1.0) != right[column].fillna(-1.0)
         elif column in ("market_state", "exclude_reasons"):
             mismatches = left[column].fillna("") != right[column].fillna("")
