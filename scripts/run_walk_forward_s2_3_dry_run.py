@@ -607,7 +607,7 @@ def main() -> None:
             "pool_rows": int(len(pool)),
             "theme_leader_rows": int(len(pool)),
             "by_layer": {
-                {
+                layer: {
                     "layer": layer,
                     "eligible_v2": int(
                         (~pool.loc[pool["layer"] == layer, "excluded"]).sum()
