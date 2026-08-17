@@ -74,6 +74,24 @@ venv/bin/python scripts/publish_limit_list_d.py <计划.json> <备份manifest.js
 各源完整设计与回滚见 `docs/LIMIT_LIST_D_*`、`docs/KPL_LIST_*`、
 `docs/KPL_CONCEPT_CONS_*`、`docs/STK_AUCTION_*` 手册。
 
+### 2.2.1 四源缺口应急（kpl_list 偶发缺日）
+
+- 每晚 **22:30–23:00** 跑 `venv/bin/python run_daily.py <T>`（四源自动链；
+  kpl_list 源端约 22:30 才出当天数据，是四源里最后一道闸）。
+- 若 `kpl_list` 仍报“数据未就绪”（dry-run 五个标签全空，工具红线拒绝静默
+  空分区），按序处理：
+  1. **当晚不再重试**（连续尝试 ≤3 次即可）；
+  2. **次日 9:25 前**再跑一次 `venv/bin/python run_daily.py <T>`（幂等：前三源
+     已发布会自动跳过，kpl_list 会在新提交下重新拉取；开盘啦偶发次日早上补发
+     前日数据，若补发则当日预案仍来得及用）；
+  3. 次日仍空 → **正式登记 `data_gap`**：`m6/s26/s27/daily_log.csv` 的 notes
+     写“kpl_list 缺日（data_gap）”，`CHANGELOG.md` / `PROJECT_STATUS.md` 留档；
+     当日三线策略（M6/A线/BC1）按设计“缺则停”，不产伪信号、不计入样本；
+     不绕过工具红线（不做“显式空分区”例外）。
+- 实例：**20260817 kpl_list 缺日**（5 次尝试全空：20:08/20:13/20:17/23:20/
+  23:35），其余三源当日已发布；20260817 三线策略缺则停。待 20260818 早
+  9:25 前复核后闭合（补发→回填补跑；否则 data_gap 登记）。
+
 ### 2.3 手动分步（等同 run_strategy_daily_flow 内部步骤）
 
 ```bash

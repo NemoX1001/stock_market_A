@@ -20,10 +20,11 @@
 ## 1. T 收盘后（约 15:30–17:00）
 
 1. **四源入库确认**：`limit_list_d` / `kpl_list` / `kpl_concept_cons` /
-   `stk_auction` 当日（T）已发布（各自每日增量发布工具，见各自 runbook）。
-   缺任一源时 `run_m6_daily` 会停并报“数据未就绪”，先补齐再继续。
-2. **run_daily.py（手动）**：行情/估值/连板入库 + 生成复盘 Excel
-   `reports/复盘_<T>_专业版.xlsx`。
+   `stk_auction` 当日（T）数据由 **`run_daily.py <T>` 自动补齐**（2026-08-17
+   起并入，幂等；kpl_list 最晚约 22:30 出数据，建议 22:30–23:00 跑）。
+   缺任一源时 `run_m6_daily` 会停并报“数据未就绪”；缺日应急见 §1.1。
+2. **run_daily.py（手动，一键闭环）**：四源发布链 → 行情/估值/连板入库 →
+   生成复盘 Excel `reports/复盘_<T>_专业版.xlsx` → 三线策略 → A线 trades 回填。
 3. **一键编排 + 独立验收**：
 
    ```bash
@@ -42,6 +43,16 @@
    - 验收输出必须含 `run_m6_daily 每日编排独立验收通过`
 5. **空仓日确认**：Excel/速览卡显示空仓原因（市场状态 up / 过热日 / 无信号 /
    无候选），`daily_log` 记录 0 信号，`trades.csv` 无 T 日行。
+
+### 1.1 四源缺口应急（kpl_list 偶发缺日）
+
+完整流程见 `docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2.1。要点：
+- kpl_list 缺日时**当晚 ≤3 次重试**（红线拒绝静默空分区）；
+- **次日 9:25 前**再跑一次 `venv/bin/python run_daily.py <T>`（幂等，若源端
+  补发前日数据则当日预案仍可用）；
+- 次日仍空 → **`data_gap` 登记**（`m6/s26/s27/daily_log.csv` notes 写
+  “kpl_list 缺日（data_gap）”，`CHANGELOG.md`/`PROJECT_STATUS.md` 留档），
+  当日三线策略按设计停止，不产伪信号、不计入样本、不绕过红线。
 
 ## 2. T+1 09:15–09:25（人工，唯一必须手工的环节）
 
@@ -131,7 +142,7 @@
 |---|---|
 | 只漏 M6 编排（run_daily 已跑、四源已全） | `venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date T`（编排+验收一条命令，补出信号/预案/Excel/台账） |
 | run_daily 也没跑 | 先手动补 `venv/bin/python scripts/run_daily.py T`（生成复盘 Excel），再执行上一行；或直接 `run_m6_daily_flow.py --date T --with-run-daily` 连跑 |
-| 四源有缺（如 limit_list_d 单日缺） | 按各自 runbook 补增量；整段缺口参考 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11（2026-08-16 整段重发先例：回滚→回补→发布→M6 重放），补完再执行第 1 行 |
+| 四源有缺（如 kpl_list 单日缺） | 当晚 ≤3 次重试；次日 9:25 前 `venv/bin/python run_daily.py T` 再试（幂等）；仍空按 §1.1 登记 data_gap。整段缺口参考 `docs/LIMIT_LIST_D_PUBLICATION_RUNBOOK.md` §11（2026-08-16 整段重发先例），补完再执行第 1 行 |
 | 9:25 人工环节漏记（T+1 早盘竞价） | 无法事后补录；该笔按“竞价缺失→人工复核”分支处理，在 `m6/trades.csv` 的 `notes` 注明，**不补造人工记录** |
 
 - 补跑纪律：不改判定线/口径/成本/过滤/空仓规则；不调参、不事后挑线。
