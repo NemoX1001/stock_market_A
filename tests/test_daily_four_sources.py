@@ -276,3 +276,31 @@ class RunSourceChainTest(unittest.TestCase):
                     _FakeEngine(published=False))
             self.assertEqual(result["status"], "failed")
             self.assertEqual(len(calls), 1)
+
+    def test_stale_old_commit_dir_does_not_block(self) -> None:
+        from unittest import mock
+
+        from daily_four_sources import run_source_chain
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            calls: list[list[str]] = []
+            reports = root / "reports"
+            reports.mkdir(parents=True, exist_ok=True)
+            stale = reports / "kpl_list_backfill_dry_run_20260817_20260817_oldcommit"
+            stale.mkdir()
+            (stale / "manifest.json").write_text(
+                '{"status": "failed"}', encoding="utf-8")
+            spec = {"source": "kpl_list", "raw_table": "raw_kpl_list",
+                    "label": "kpl_list"}
+            with mock.patch("daily_four_sources.git_commit_short",
+                            return_value="testcommit"):
+                result = run_source_chain(
+                    spec, "20260817", "stock_db", root,
+                    _make_runner(root, "20260817", calls=calls),
+                    _FakeEngine(published=False))
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(len(calls), 4)
+            self.assertTrue(
+                (reports / "kpl_list_backfill_dry_run_20260817_20260817_testcommit"
+                 ).is_dir())
+            self.assertTrue(stale.is_dir(), "旧目录应保留（仅提示）")

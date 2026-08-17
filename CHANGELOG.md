@@ -12,7 +12,8 @@
   （dry-run → prepare → backup → publish），行数自动取自发布计划 JSON 的
   `raw_rows`（publish 侧仍与计划/暂存表逐项勾稽）；幂等（当日已发布则跳过）；
   单源失败不阻断其余源与数据流水线；dry-run 沿用干净工作树红线（同 HEAD 目录
-  自动 `--resume`，旧提交目录明确失败防 FileExistsError）。
+  自动 `--resume`；旧提交目录不冲突、仅提示可清理——修复 8/17 晚
+  提交 b8839d8 后旧目录被误判 stale 阻塞 kpl_list 重试的问题）。
 - `run_daily.py` 改为 argparse：`run_daily.py <T>` 顺序执行 四源发布链 →
   数据入库 + 复盘 Excel → 三线策略（M6+A线+BC1）→ `fill_s2_6_trades.py`
   回填（幂等）；`--skip-four-sources` / `--database` 可选。

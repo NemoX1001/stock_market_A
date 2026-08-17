@@ -5,6 +5,7 @@ dry-run → prepare → backup → publish 一条链，供 run_daily.py 每晚�
 - 发布行数自动取自发布计划 JSON 的 raw_rows，publish 侧仍会与计划/暂存表逐项勾稽；
 - 每张表 publish 是独立事务，失败自动回滚；
 - dry-run 要求干净工作树（可复现性红线），已发布日期幂等跳过；
+- 同 HEAD 目录自动 resume；旧提交目录不冲突、仅提示可清理；
 - 单源失败不阻断其余源；本模块不触碰数据库以外的任何状态。
 """
 
@@ -163,19 +164,19 @@ def run_source_chain(spec: dict[str, str], trade_date: str, database: str,
         return {"source": source, "status": "skipped",
                 "detail": "当日已发布，跳过"}
 
-    # ① dry-run（resume 同 HEAD 的既有目录；旧提交目录则明确失败，防 FileExistsError）
+    # ① dry-run（同 HEAD 目录自动 resume；旧提交目录命名带不同 commit，
+    #    不会与新目录冲突，仅提示可清理）
     commit_short = git_commit_short(project_root)
     run_dir = expected_dry_run_dir(project_root, source, trade_date, commit_short)
     existing = sorted(reports_dir.glob(
         DRY_RUN_GLOB.format(source=source, date=trade_date)))
     stale = [p for p in existing if p != run_dir]
+    if stale:
+        print(f"  ⏳ 发现旧提交的 dry-run 目录（不影响本次，可稍后手动清理）: "
+              f"{[p.name for p in stale]}")
     if run_dir.is_dir():
         args = dry_run_args(source, trade_date, resume_dir=run_dir)
         note = f"（resume {run_dir.name}）"
-    elif stale:
-        return {"source": source, "status": "failed",
-                "detail": f"存在旧提交生成的 dry-run 目录: "
-                          f"{[p.name for p in stale]}；请清理或手动 --resume"}
     else:
         args = dry_run_args(source, trade_date)
         note = ""
