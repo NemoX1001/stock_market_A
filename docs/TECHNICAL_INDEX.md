@@ -9,7 +9,9 @@
 | `README.md` | 项目定位、快速开始和文档导航 |
 | `PROJECT_STATUS.md` | 当前生产基线、已完成能力、限制和下一步 |
 | `CHANGELOG.md` | 架构、口径、迁移和验收的时间线 |
-| `run_daily.py` | 当前每日正式入口 |
+| `run_daily.py` | 当前每日正式入口（2026-08-17 起一键闭环：四源发布链
+  → 数据入库 + 复盘 Excel → 三线策略 → A线 trades 回填；`--skip-four-sources`
+  / `--database` 可选；四源逻辑在 `scripts/daily_four_sources.py`） |
 | `run_backfill.py` | 当前日频历史回溯入口 |
 
 ## 核心文档

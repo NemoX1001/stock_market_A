@@ -3,6 +3,7 @@ import time
 import os
 import subprocess
 import datetime
+import argparse
 
 # =========================================================
 # 1. 路径修正 (修复找不到文件的核心)
@@ -12,10 +13,13 @@ CURRENT_SCRIPT_PATH = os.path.abspath(__file__)
 
 # 项目根目录 (stock_data)
 # 因为 run_daily.py 就在 stock_data 下，所以取一次父目录即可
-BASE_DIR = os.path.dirname(CURRENT_SCRIPT_PATH) 
+BASE_DIR = os.path.dirname(CURRENT_SCRIPT_PATH)
 
 # 脚本目录 (stock_data/scripts)
 SCRIPTS_DIR = os.path.join(BASE_DIR, 'scripts')
+
+# 让四源发布链模块可被导入
+sys.path.insert(0, SCRIPTS_DIR)
 
 # =========================================================
 # 2. 工具函数
@@ -30,12 +34,12 @@ def run_script(script_name, description, allow_fail=False, args=None):
     print(f"\n{'='*60}")
     print(f"🚀 正在执行: {description}")
     print(f"{'='*60}")
-    
+
     start_time = time.time()
-    
+
     # 拼接完整的脚本路径: stock_data/scripts/xxxx.py
     script_path = os.path.join(SCRIPTS_DIR, script_name)
-    
+
     # 1. 检查文件是否存在
     if not os.path.exists(script_path):
         print(f"❌ 错误: 找不到文件 {script_path}")
@@ -52,12 +56,12 @@ def run_script(script_name, description, allow_fail=False, args=None):
         subprocess.run(
             command,
             check=True,
-            cwd=BASE_DIR 
+            cwd=BASE_DIR
         )
         elapsed = time.time() - start_time
         print(f"✅ 执行成功! (耗时: {elapsed:.1f}秒)")
         return True
-        
+
     except subprocess.CalledProcessError as e:
         elapsed = time.time() - start_time
         print(f"❌ 执行失败! (耗时: {elapsed:.1f}秒)")
@@ -68,7 +72,7 @@ def run_script(script_name, description, allow_fail=False, args=None):
             print("⚠️ 非核心环节，跳过继续...")
             return False
 
-def get_smart_tasks(target_date=None):
+def get_smart_tasks(target_date=None, database='stock_db'):
     """
     根据日期智能生成任务清单
     """
@@ -79,16 +83,16 @@ def get_smart_tasks(target_date=None):
     )
     weekday = reference_date.weekday() # 0=周一 ... 6=周日
     today_str = datetime.datetime.now().strftime("%Y-%m-%d")
-    
+
     print(f"📅 今天是: {today_str} (星期{weekday + 1})")
-    
+
     tasks = []
 
     # --- 1. 周期性维护 (周一抓新股) ---
     # 如果你还没有 update_basic.py，这步会报错。如果没有，请告诉我，我给你代码。
-    if weekday == 0: 
+    if weekday == 0:
         tasks.append(("update_basic.py", "📅 [周一例行] 更新全市场股票列表 (IPO)", True, []))
-    
+
     # --- 2. 每日核心数据 (行情+连板) ---
     date_args = [target_date] if target_date else []
     tasks.append(("update_today_all.py", "📥 [核心] 下载今日行情/资金/龙虎榜", False, date_args))
@@ -114,8 +118,32 @@ def get_smart_tasks(target_date=None):
     strategy_args = ["--date", target_date] if target_date else []
     tasks.append(("run_strategy_daily_flow.py",
                   "📊 [策略] M6+A线+BC1 明日策略（三线 Excel）", True, strategy_args))
-    
+
+    # --- 6. A线 trades 回填（T+1 收盘后，幂等；每晚随 run_daily 自动跑）---
+    tasks.append(("fill_s2_6_trades.py", "📥 [回填] A线 T+1 收盘后回填（幂等）", True,
+                  ["--database", database]))
+
     return tasks
+
+def run_four_sources_step(target_date, database):
+    """执行四源发布链（dry-run → prepare → backup → publish），失败不阻断流水线。"""
+    print(f"\n{'='*60}")
+    print(f"🚀 正在执行: 四源发布链（{target_date}）")
+    print(f"{'='*60}")
+    from daily_four_sources import run_four_sources, default_runner
+    try:
+        statuses = run_four_sources(target_date, database, runner=default_runner)
+    except Exception as exc:  # 引擎初始化/数据库不可达等
+        print(f"❌ 四源发布链初始化失败: {exc}")
+        return False
+    ok = True
+    for st in statuses:
+        mark = {"ok": "✅", "skipped": "⏭️", "failed": "❌"}.get(
+            st["status"], "❓")
+        print(f"  {mark} {st['source']}: {st['detail']}")
+        if st["status"] == "failed":
+            ok = False
+    return ok
 
 def main():
     print(f"\n{'#'*60}")
@@ -123,23 +151,45 @@ def main():
     print(f"📂 项目根目录: {BASE_DIR}")
     print(f"📂 脚本目录: {SCRIPTS_DIR}")
     print(f"{'#'*60}\n")
-    
+
     total_start = time.time()
-    target_date = None
-    if len(sys.argv) > 1:
-        target_date = sys.argv[1]
+
+    parser = argparse.ArgumentParser(
+        description="A股游资复盘流水线：四源发布链 + 数据入库 + 复盘 Excel + 三线策略")
+    parser.add_argument("target_date", nargs="?",
+                        help="交易日 YYYYMMDD（四源发布链需要显式日期；留空则跳过四源）")
+    parser.add_argument("--skip-four-sources", action="store_true",
+                        help="跳过四源发布链（默认：指定交易日时自动执行）")
+    parser.add_argument("--database", default="stock_db",
+                        help="四源 publish 与 trades 回填的目标数据库（默认 stock_db）")
+    args = parser.parse_args()
+
+    target_date = args.target_date
+    if target_date:
         datetime.datetime.strptime(target_date, "%Y%m%d")
         print(f"🎯 指定交易日: {target_date}")
-    task_list = get_smart_tasks(target_date)
-    
+    task_list = get_smart_tasks(target_date, args.database)
+
     print(f"📋 今日待执行任务数: {len(task_list)}\n")
-    
+
     failed_optional = []
+
+    # 四源发布链（数据新鲜度前置：M6/A线 策略需要四张源表当日分区）
+    four_sources_ok = True
+    if args.skip_four_sources:
+        print("⏭️ 四源发布链：--skip-four-sources，跳过")
+    elif not target_date:
+        print("⏭️ 四源发布链：未指定交易日，跳过（建议 run_daily.py <T>）")
+    else:
+        four_sources_ok = run_four_sources_step(target_date, args.database)
+        if not four_sources_ok:
+            failed_optional.append("四源发布链")
+
     for script, desc, allow_fail, args in task_list:
         ok = run_script(script, desc, allow_fail, args)
         if not ok and allow_fail:
             failed_optional.append(script)
-        
+
     total_time = time.time() - total_start
     print(f"\n{'='*60}")
     print(f"🎉 全部流程结束！总耗时: {total_time/60:.1f} 分钟")

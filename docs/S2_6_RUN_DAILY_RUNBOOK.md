@@ -22,28 +22,39 @@
 
 ## 2. 每日操作
 
-### 2.1 推荐：run_daily 自动带出双线策略（2026-08-16 起）
+### 2.1 推荐：run_daily 一键闭环（2026-08-17 起含四源发布链）
 
-`run_daily.py` 已追加策略环节（allow_fail，失败不阻断数据流水线）：生成复盘
-Excel 后自动运行 `run_strategy_daily_flow.py`——M6 明日策略 + A线 信号/验收/
-明日策略 + 合并双线 Excel。
+`run_daily.py <T>` 是每晚唯一入口，顺序执行：① 四源发布链（§2.2 自动版，
+dry-run → prepare → backup → publish，行数自动取、幂等、单源失败不阻断）→
+② 数据入库 + 复盘 Excel → ③ `run_strategy_daily_flow.py`（M6 + A线 + BC1
+三线明日策略，合并 Excel）→ ④ `fill_s2_6_trades.py`（T+1 收盘后回填，幂等）。
+策略与四源环节均为 allow_fail：数据缺口日按设计停止并醒目提示，不阻断数据流水线。
 
 ```bash
 cd /home/xin_1001/workspace/stock_data
-# T 收盘后一条命令：数据入库 + 复盘 Excel + M6/A线 明日策略（双线 Excel）
+# T 收盘后一条命令（推荐 22:30 后跑，kpl_list 源端约 22:30 才出当天数据）：
+#   四源发布链 + 数据入库 + 复盘 Excel + 三线策略 + trades 回填
 venv/bin/python run_daily.py <T>
-# 只跑策略环节（数据已就绪时）：M6 + A线 + 合并双线 Excel
+# 四源已发布、只想重跑策略环节时：
 venv/bin/python scripts/run_strategy_daily_flow.py --database stock_db --date <T>
+# 跳过四源发布链（历史重放/已发布场景）：
+venv/bin/python run_daily.py <T> --skip-four-sources
 # 策略环节失败/想单独重跑某条线时：
 venv/bin/python scripts/run_s2_6_daily.py --database stock_db --date <T>
 ```
 
-### 2.2 四源补齐（M6/A线 数据新鲜度前置；每日收盘后，run_daily 不覆盖）
+注意：四源 dry-run 要求干净工作树（可复现性红线）——跑 `run_daily.py <T>` 前
+先 `git commit` 当日已跟踪产物（m6/s26/s27 trades、daily_log 等），否则四源
+环节会以明确信息失败（数据流水线仍继续）。
+
+### 2.2 四源补齐（M6/A线 数据新鲜度前置；2026-08-17 起已并入 run_daily）
 
 M6/A线 策略环节要求 `raw_limit_list_d` / `raw_kpl_list` /
 `raw_kpl_concept_cons` / `raw_stk_auction` 四张源表都有 T 日数据，缺任一按设计
-停止。每日收盘后按四条同构链路补当日 T（dry-run 取数 → prepare 只读计划 →
-backup 只读备份 → publish `--apply` 发布，`<N>` 取 dry-run 汇总的目标行数）：
+停止。**每晚 `run_daily.py <T>` 会自动执行本链**（幂等：当日已发布则跳过；
+单源失败不阻断其余源与数据流水线）。以下手动链路保留用于历史回填/单独补源，
+与 run_daily 内部执行完全同构（dry-run 取数 → prepare 只读计划 → backup 只读
+备份 → publish `--apply` 发布，`<N>` 取 dry-run 汇总的目标行数）：
 
 ```bash
 # ① limit_list_d

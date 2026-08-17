@@ -3,6 +3,26 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-17
+## 2026-08-17
+### 四源发布链并入 run_daily（每晚一键闭环）（2026-08-17）
+
+- 背景：每晚补齐四源（limit_list_d/kpl_list/kpl_concept_cons/stk_auction）
+  需手跑 4×4 条命令；kpl_list 源端约 22:30 才出当天数据，是当晚最后一道闸。
+- 落地：新增 `scripts/daily_four_sources.py`——单源四步链
+  （dry-run → prepare → backup → publish），行数自动取自发布计划 JSON 的
+  `raw_rows`（publish 侧仍与计划/暂存表逐项勾稽）；幂等（当日已发布则跳过）；
+  单源失败不阻断其余源与数据流水线；dry-run 沿用干净工作树红线（同 HEAD 目录
+  自动 `--resume`，旧提交目录明确失败防 FileExistsError）。
+- `run_daily.py` 改为 argparse：`run_daily.py <T>` 顺序执行 四源发布链 →
+  数据入库 + 复盘 Excel → 三线策略（M6+A线+BC1）→ `fill_s2_6_trades.py`
+  回填（幂等）；`--skip-four-sources` / `--database` 可选。
+- 校验：`tests/test_daily_four_sources.py` 17 项离线测试（注册表/脚本名/参数
+  构造/目录命名/计划行数/按 mtime 阈值选最新产物/链式 ok、skipped、dry-run
+  失败分支）；全量离线 933 项通过（4 跳过）。
+- 文档：`docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.1/§2.2、`docs/M6_RUN_DAILY_RUNBOOK.md`
+  §3、`docs/TECHNICAL_INDEX.md` 同步；工作流提示：跑 `run_daily.py <T>` 前先
+  commit 当日已跟踪产物（干净工作树）。
+
 ### S2-7 BC1 新线立项 + 工具/记账模板（2026-08-17）
 
 - 背景：三条研究线组合确认，按建议顺序立项 S2-7 BC1 = A1 × B_SHARE × C_LG_NEG；

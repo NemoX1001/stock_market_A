@@ -66,8 +66,9 @@ venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date <T> --sk
 `raw_limit_list_d` / `raw_kpl_list` / `raw_kpl_concept_cons` /
 `raw_stk_auction`；另检查 `stock_basic` 非空。事件层预检发现源数据缺失
 （`data_gap`，如 `limit_list_d` 缺日）同样停止，避免产出不可信清单。
-四源每日补齐链路（dry-run → prepare → backup → publish）命令模板见
-`docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2（与 A线共用同一数据前置）。
+四源每日补齐链路（dry-run → prepare → backup → publish）**已并入
+`run_daily.py <T>` 自动执行**（幂等、行数自动勾稽）；需要手动/历史回填时，命令
+模板见 `docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2（与 A线共用同一数据前置）。
 
 ## 4. T+1 9:25 人工步骤（速览卡/Excel 预案 sheet 已列分支）
 
