@@ -88,6 +88,9 @@ venv/bin/python scripts/publish_limit_list_d.py <计划.json> <备份manifest.js
      写“kpl_list 缺日（data_gap）”，`CHANGELOG.md` / `PROJECT_STATUS.md` 留档；
      当日三线策略（M6/A线/BC1）按设计“缺则停”，不产伪信号、不计入样本；
      不绕过工具红线（不做“显式空分区”例外）。
+- 诊断工具：`venv/bin/python scripts/probe_kpl_list_gap.py <T>`（只读，直接探测
+  Tushare 五标签/同族接口/交易日历 + 库内 raw_kpl_list 最新日期，输出“确认缺数据
+  还是调用问题”的结论），缺口日复核时先跑它。
 - 实例：**20260817 kpl_list 缺日**（5 次尝试全空：20:08/20:13/20:17/23:20/
   23:35），其余三源当日已发布；20260817 三线策略缺则停。待 20260818 早
   9:25 前复核后闭合（补发→回填补跑；否则 data_gap 登记）。
