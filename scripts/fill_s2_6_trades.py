@@ -32,6 +32,7 @@ from fill_m6_trades import (  # noqa: E402（复用只读装载器）
     load_open_prices,
     next_trading_day,
 )
+from run_m6_daily import resolve_next_trading_day  # noqa: E402（日历感知 T+2）
 from limit_list_d_publication import (  # noqa: E402
     engine_for_database,
     require_read_only,
@@ -40,6 +41,7 @@ from limit_list_d_publication import (  # noqa: E402
 from m6_daily_signal import fmt, to_float  # noqa: E402
 from s26_common import (  # noqa: E402（与 run_s2_6_daily 共用）
     a1_signal_mask,
+    cond_hold_flag,
     load_a_line_signal_csv,
 )
 
@@ -47,7 +49,9 @@ TRADES_COLUMNS = [
     "trade_date", "ts_code", "name", "layer", "board_streak", "theme_leader",
     "up_limit", "one_word_t_open", "selection", "line", "auction_price",
     "filled", "fill_reason", "exit_date", "open_price", "exit_price",
-    "gross_return", "net_return", "notes",
+    "gross_return", "net_return",
+    "cond_hold", "cond_exit_date", "cond_exit_price",
+    "cond_gross_return", "cond_net_return", "notes",
 ]
 MANUAL_COLUMNS = ["filled", "fill_reason", "notes"]
 BUSINESS_KEY = ["trade_date", "ts_code"]
@@ -59,8 +63,15 @@ def prefill_trade_row(
     t1_date: str | None,
     t1_auction: float | None,
     t1_open: float | None,
+    t2_date: str | None = None,
+    t2_open: float | None = None,
 ) -> dict[str, str]:
-    """单笔 A 线信号 → trades 预填行（纯函数，可离线测试）。"""
+    """单笔 A 线信号 → trades 预填行（纯函数，可离线测试）。
+
+    V1(2%) 条件退出并行记账：T+1 开盘 ≥ T 日涨停价×1.02 → cond_hold=1，
+    持有至 T+2 开盘卖（cond_exit_date=T+2，price/收益待 T+2 收盘回填）；
+    否则 cond_hold=0，条件退出 ≡ 基准 T+1 开盘卖（cond 收益与基准一致）。
+    """
     row: dict[str, str] = {column: "" for column in TRADES_COLUMNS}
     row["trade_date"] = str(signal["trade_date"])
     row["ts_code"] = str(signal["ts_code"])
@@ -112,6 +123,24 @@ def prefill_trade_row(
         gross = round(t1_open / up_limit - 1.0, 6)
         row["gross_return"] = f"{gross:.6f}"
         row["net_return"] = f"{gross - COST_BPS:.6f}"
+
+    # V1(2%) 条件退出并行记账（研究线；决策仅用 T+1 开盘价，9:25 后可判）
+    hold = cond_hold_flag(up_limit, t1_open)
+    row["cond_hold"] = hold
+    if hold == "1" and t2_date is not None:
+        row["cond_exit_date"] = t2_date
+        row["cond_exit_price"] = fmt(t2_open)
+        if t2_open is not None and up_limit is not None and up_limit > 0:
+            cond_gross = round(t2_open / up_limit - 1.0, 6)
+            row["cond_gross_return"] = f"{cond_gross:.6f}"
+            row["cond_net_return"] = f"{cond_gross - COST_BPS:.6f}"
+    elif hold == "0" and t1_open is not None and up_limit is not None:
+        # 未触发：条件退出 ≡ 基准 T+1 开盘卖（同一卖出价、同一收益）
+        row["cond_exit_date"] = t1_date or ""
+        row["cond_exit_price"] = fmt(t1_open)
+        cond_gross = round(t1_open / up_limit - 1.0, 6)
+        row["cond_gross_return"] = f"{cond_gross:.6f}"
+        row["cond_net_return"] = f"{cond_gross - COST_BPS:.6f}"
     suffix = "预填自 DB，9:25 人工复核"
     row["notes"] = ";".join(notes + [suffix]) if notes else suffix
     return row
@@ -164,17 +193,25 @@ def prefilled_rows_from_signals(
         t1_date = t1_overrides.get(str(trade_date))
         if t1_date is None:
             t1_date = next_trading_day(conn, str(trade_date))
+        # T+2 用日历感知解析（T+1 收盘当天 T+2 尚无行情数据，但日期已可确定）
+        t2_date = None
+        if t1_date is not None:
+            t2_date, _ = resolve_next_trading_day(conn, t1_date)
         codes = [str(c) for c in group["ts_code"]]
         auctions: dict[str, float] = {}
-        opens: dict[str, float] = {}
+        opens_t1: dict[str, float] = {}
+        opens_t2: dict[str, float] = {}
         if t1_date is not None:
             auctions = load_auction_prices(conn, t1_date, codes)
-            opens = load_open_prices(conn, t1_date, codes)
+            opens_t1 = load_open_prices(conn, t1_date, codes)
+        if t2_date is not None:
+            opens_t2 = load_open_prices(conn, t2_date, codes)
         for _, sig in group.iterrows():
             ts_code = str(sig["ts_code"])
             rows.append(prefill_trade_row(
                 sig, t1_date,
-                auctions.get(ts_code), opens.get(ts_code),
+                auctions.get(ts_code), opens_t1.get(ts_code),
+                t2_date, opens_t2.get(ts_code),
             ))
     return rows
 

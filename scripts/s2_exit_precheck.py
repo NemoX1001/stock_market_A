@@ -162,7 +162,7 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
                 peak = d_close
             elif trail_day is None and peak > 0 and d_close <= peak * (1 - TRAIL_PCT):
                 trail_day = k
-            seq.append({"k": k, "open": d_open, "close": d_close})
+            seq.append({"k": k, "open": d_open, "close": d_close, "up": d_up})
             prev = d
         if not seq:
             continue
@@ -182,6 +182,15 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
         t1_open = px(1, "open")
         t1_close = px(1, "close")
         t2_close = px(2, "close")
+        # 条件退出观察字段（9:25 竞价可知）：T+1 开盘相对 T 日涨停买入价的涨幅、
+        # T+1 开盘即涨停（容差 1%）、T+2 开盘（条件持有的卖出价）
+        t1_open_pct = (t1_open / buy_basis - 1.0) if (t1_open is not None and buy_basis) else None
+        t1_up = px(1, "up")
+        t1_at_limit = bool(
+            t1_open is not None and t1_up is not None
+            and abs(t1_open / t1_up - 1.0) <= ONE_WORD_TOL
+        )
+        t2_open = px(2, "open")
         t5_close = px(5, "close")
         # 断板次日开盘（断板发生在 k 日 → k+1 日开盘卖；若 k==上限则用上限收盘）
         break_sell: float | None = None
@@ -210,6 +219,9 @@ def simulate_rows(cands: pd.DataFrame, day_map: dict,
             "ll_first_time": _num(row.ll_first_time),
             "mf_pct": _num(row.mf_pct) if hasattr(row, "mf_pct") else None,
             "t1_open": net_of(t1_open),
+            "t1_open_pct": t1_open_pct,
+            "t1_at_limit": t1_at_limit,
+            "t2_open": net_of(t2_open),
             "t1_close": net_of(t1_close),
             "t2_close": net_of(t2_close),
             "t5_close": net_of(t5_close),

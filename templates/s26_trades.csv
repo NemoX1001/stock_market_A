@@ -1,1 +1,1 @@
-trade_date,ts_code,name,layer,board_streak,theme_leader,up_limit,one_word_t_open,selection,line,auction_price,filled,fill_reason,exit_date,open_price,exit_price,gross_return,net_return,notes
+trade_date,ts_code,name,layer,board_streak,theme_leader,up_limit,one_word_t_open,selection,line,auction_price,filled,fill_reason,exit_date,open_price,exit_price,gross_return,net_return,cond_hold,cond_exit_date,cond_exit_price,cond_gross_return,cond_net_return,notes

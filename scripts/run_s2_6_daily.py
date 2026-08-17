@@ -92,7 +92,9 @@ DIFF_LINES = [
     "判定线：M6 v2 = L1 题材领涨 × 首封早(sel_f4)；"
     "A线 a1 = 封单强(当日 eligible 中位) × 题材扩散≥3 × 首封早",
     "买点：相同 —— T 日涨停排队买（应挂单价 = up_limit）",
-    "卖点：相同 —— T+1 开盘卖（20bp 口径，已封口）",
+    "卖点：相同 —— T+1 开盘卖（20bp 口径，已封口）；A线另并行记账 "
+    "V1(2%) 条件退出（研究线：T+1 开盘 ≥ 挂单价×1.02 → 持有至 T+2 开盘卖，"
+    "否则仍 T+1 开盘卖；9:25 可判，见 s26/trades.csv cond_* 列）",
     "一字板：相同 —— 不可买、不挂单",
     "状态：M6 = 冻结固化；A线 = 前向判据 ≥40 交易日 / ≥30 笔可成交，"
     "a2/a3/a4/b1 仅并行记账不判定",
@@ -144,7 +146,8 @@ def build_plan_rows(signals: pd.DataFrame) -> list[list[str]]:
             fmt(sig["up_limit"]),
             "是" if one_word else "否",
             action,
-            "竞价价 → s26/trades.csv auction_price",
+            "竞价价 → s26/trades.csv auction_price；"
+            "开盘≥挂单价×1.02 → cond_hold=1（持有至 T+2 开盘卖）",
         ])
     return rows
 
@@ -255,7 +258,8 @@ def append_a_line_sheets(
     ws["A2"] = (
         "总纲：与 M6 同一撮合口径（T 日涨停排队买 → T+1 开盘卖）；"
         "A线无空仓规则，有 a1 信号即有挂单预案，但仍以 9:25 实际竞价为准；"
-        "纸上模拟，不构成交易指令。"
+        "卖点并行记账 V1(2%) 条件退出（T+1 开盘≥挂单价×1.02 → 持有至 "
+        "T+2 开盘卖）；纸上模拟，不构成交易指令。"
     )
     ws["A4"] = "【核心结论】"
     ws["A4"].font = Font(bold=True)
@@ -276,6 +280,8 @@ def append_a_line_sheets(
         "竞价价 > 挂单价 → 不追价（trades.filled=0，记录原因）",
         "T 日一字板 → 口径不可买，不挂单",
         "竞价价缺失 → 9:25 人工记录后复核",
+        "卖出：T+1 开盘价 ≥ 挂单价×1.02 → cond_hold=1（V1(2%) 条件退出"
+        "并行记账：持有至 T+2 开盘卖）；否则 cond_hold=0，T+1 开盘卖",
     ]:
         ws.cell(row=row, column=1, value=line)
         row += 1
@@ -357,6 +363,10 @@ def build_md_card(
         lines.append(
             "- [ ] 竞价价填入 s26/trades.csv 的 auction_price"
             "（人工记录，次日复核）"
+        )
+        lines.append(
+            "- [ ] 记 T+1 开盘价：开盘 ≥ 挂单价×1.02 → cond_hold=1"
+            "（V1(2%) 条件退出：持有至 T+2 开盘卖，T+2 收盘后回填）"
         )
     else:
         lines.append(f"> 今日 a1 无信号 → 明日无 A 线挂单，无需操作。")

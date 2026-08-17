@@ -1,6 +1,10 @@
 # 项目状态
 
-最后更新：2026-08-16
+最后更新：2026-08-17
+
+## 策略台账
+
+所有策略线（现役/研究/硬边界/否定登记）见 `docs/STRATEGY_LINES.md`（2026-08-17 起维护，单一入口）。
 
 ## 路线图（到真实资金前，评审版 2026-08-14）
 
@@ -19,7 +23,17 @@
   （L1=91 L2=69 L3=42）全层均值为负（−0.81% ~ −2.77%）、最大回撤 −48% ~ −60%；
   对照线 L1 H3 / L2 H4 同为负 → 中性基线无正期望证据，按 O4/S-D2 回前提审查
   （预算内再 1 轮 v3）或转 O3，不冻结真实资金。
-- **S2-6 🆕 前向立项（2026-08-16，工具+验收+模板就绪，提交待用户执行）**：A 线每日信号工具（判定线 a1=封单强×扩散≥3×首封早，全环境；a2/a3/a4/b1 并行记账对撞环境方向），复用 M6 冻结语义复刻与只读装配，0 写库；16 项离线测试通过，冻结候选复算与 S2-5 门禁计数一致。与 M6 前向并行，≥40 交易日/≥30 笔；首次跑批 20260814 通过（a1=1/信号 1，独立验收全过）。**每日编排 `scripts/run_s2_6_daily.py` 已落地**（2026-08-16）：run_daily 后一键产出 A 线明日策略 + 9:25 预案——复盘 Excel 追加 `🎯明日策略·A线速翻倍`/`⏰9：25预案·A线速翻倍` 两 sheet 另存 `复盘_<T>_专业版_明日策略_A线.xlsx`（与 M6 `_明日策略.xlsx` 分开、不覆盖原复盘），sheet 顶部【策略差异对照】明确 M6 v2（冻结慢线）vs S2-6 A线（速翻倍研究线）的定位/空仓/判定线/买卖点差异，a2/a3/a4/b1 并行记账逐日记录；运行手册 `docs/S2_6_RUN_DAILY_RUNBOOK.md`，离线测试 10 项通过（2026-08-16）。**trades 预填/回填流程已落地**（2026-08-16）：`scripts/fill_s2_6_trades.py` 从库预填/回填 `s26/trades.csv`（auction/open/exit/net，net 扣 20bp；filled 默认=竞价≤挂单价且非一字板，人工列仅填空保留），`run_s2_6_daily.py` T 收盘即生成预登记行（exit_date=T+1），T+1 收盘后重跑自动回填；模板补齐 filled/fill_reason/exit_date/gross_return；`s26/signals/`、`s26/plans/` 加入 .gitignore（与 m6 一致）；离线测试 12 项新增（2026-08-16）
+- **S2-条件退出 ✅ 快速预检 + A线并行记账（2026-08-17）**：用户问
+  "T+1 高开甚至涨停是否也要 T+1 开盘卖"——`s2_cond_exit_precheck.py` 在封口后的
+  同一批样本上对比 8 个条件退出变体，**翻倍候选线 V1(2%) 通过探索性判定线**
+  （Δ+0.51pp/右尾 40.9%→58.2%/回撤 −14.8%/月度 7/10）；base（M6 v2）全部 V1
+  变体差于 V0，**M6 v2 冻结口径不动**。**用户已拍板选 1：A线前向并行记账
+  V1(2%)**（2026-08-17 落地）——`s26/trades.csv` 增 cond_* 5 列，T+1 收盘回填
+  cond_hold、T+2 收盘回填触发笔 cond 收益；`run_s2_6_daily.py` 预案/速览卡/
+  差异对照已标注；`s26_common.cond_hold_flag` 纯函数 + 27 项离线测试通过。
+  结论与登记见 `docs/S2_COND_EXIT_PRECHECK.md` §5。
+- **S2-6 🆕 前向立项（2026-08-16，工具+验收+模板就绪，提交待用户执行）**：A 线每日信号工具（判定线 a1=封单强×扩散≥3×首封早，全环境；a2/a3/a4/b1 并行记账对撞环境方向），复用 M6 冻结语义复刻与只读装配，0 写库；16 项离线测试通过，冻结候选复算与 S2-5 门禁计数一致。与 M6 前向并行，≥40 交易日/≥30 笔；首次跑批 20260814 通过（a1=1/信号 1，独立验收全过）。**每日编排 `scripts/run_s2_6_daily.py` 已落地**（2026-08-16）：run_daily 后一键产出 A 线明日策略 + 9:25 预案——复盘 Excel 追加 `🎯明日策略·A线速翻倍`/`⏰9：25预案·A线速翻倍` 两 sheet 另存 `复盘_<T>_专业版_明日策略_A线.xlsx`（与 M6 `_明日策略.xlsx` 分开、不覆盖原复盘），sheet 顶部【策略差异对照】明确 M6 v2（冻结慢线）vs S2-6 A线（速翻倍研究线）的定位/空仓/判定线/买卖点差异，a2/a3/a4/b1 并行记账逐日记录；运行手册 `docs/S2_6_RUN_DAILY_RUNBOOK.md`，离线测试 10 项通过（2026-08-16）。**trades 预填/回填流程已落地**（2026-08-16）：`scripts/fill_s2_6_trades.py` 从库预填/回填 `s26/trades.csv`（auction/open/exit/net，net 扣 20bp；filled 默认=竞价≤挂单价且非一字板，人工列仅填空保留），`run_s2_6_daily.py` T 收盘即生成预登记行（exit_date=T+1），T+1 收盘后重跑自动回填；模板补齐 filled/fill_reason/exit_date/gross_return；`s26/signals/`、`s26/plans/` 加入 .gitignore（与 m6 一致）；离线测试 12 项新增（2026-08-16）。**双线合并 + run_daily 接入**（2026-08-16）：`merge_strategy_excels.py` 把 M6 与 A线 合并为 `复盘_<T>_专业版_明日策略_双线.xlsx`（总览 → M6 两 sheet → A线 两 sheet，每 sheet A3 策略线标注）；`run_strategy_daily_flow.py` 一键跑 M6+A线+合并；`run_daily.py` 末尾自动带出策略环节（allow_fail）；离线测试 9 项新增
+- **S2-7 🆕 BC1 前向立项（2026-08-17，工具+测试+记账模板就绪；首次真实跑批已完成）**：三条研究线按建议顺序组合为 BC1=A1×B_SHARE×C_LG_NEG——A1（封单强×扩散≥3×首封早）复用 `s2_6_daily_signal`；B_SHARE=领涨题材 `u_market_share` 日变化 ≥0.0161；C_LG_NEG=`lg_imb=(buy_lg−sell_lg)/(buy_lg+sell_lg)≤0`。样本内参照 n=467 +2.57%/PF 9.95/盈亏比 3.44/回撤 −7.0%；全环境交易，买卖点沿用封口（T 日涨停排队买→T+1 开盘卖，20bp，一字板不可买）。落地 `scripts/s2_7_daily_signal.py`（只读 0 写库，复用 M6/S2-6 冻结语义复刻，已修 `load_lg_imbalance` 缺括号公式）、`scripts/s27_common.py`、`scripts/fill_s2_7_trades.py`（trades 预填/回填，复用只读装载器，空信号日 fillable/filled/exited 补 0）；模板 `templates/s27_trades.csv`/`s27_daily_log.csv`/`s27_equity.csv` 与 `s27/` 首份记录；离线测试 `test_s2_7_daily_signal.py`（8 项）+`test_fill_s2_7_trades.py`（13 项）全过；`docs/S2_7_FORWARD_DESIGN.md` 已登记；`s27/signals/`、`s27/plans/` 加入 .gitignore（与 m6/s26 一致）。**首次真实跑批 20260814**：pool=61/eligible=14/a1=1/bc1=0/signals=0；唯一 A1 为 601609.SH 金田股份，B_SHARE=0.03125（≥0.0161 通过），但 lg_imb=+0.0245（>0，C_LG_NEG 不通过）→ 被真实过滤，`transaction_read_only=on`。**每日编排/三线合并已落地（2026-08-17）**：`run_s2_7_daily.py` 产出 BC1 单线 Excel + 速览卡 + trades 预登记；`verify_s2_7_daily_signal.py` 独立验收；`merge_strategy_excels.py` 扩为三线（M6/A线/BC1 → `复盘_<T>_专业版_明日策略_三线.xlsx`）；`run_strategy_daily_flow.py` 一键串三线，`run_daily.py` 末尾已挂入（allow_fail）；运行手册 `docs/S2_7_RUN_DAILY_RUNBOOK.md`。
 - **S2-5 🆕 带门禁正式预检（2026-08-16，提交待用户执行）**：结构线套回标准门禁 e1–e6，**5 条全过**——A1 强结构 n=1126 +2.26%/回撤 −12.4%、A2（×题材领涨）+2.82%、A4（×大盘up）PF 12.32、A3（×情绪热）、B1（弱市对照）+1.82%；环境维度=增强项非必要条件；封单×扩散是回撤控制关键。下一步 S2-6 前向立项（A1 骨架 + A4/A3 环境条件，复用 M6 前向框架）。
 - **S2-3dim 🆕 速翻倍结构诊断（2026-08-16，提交待用户执行）**：放开门禁在全部 eligible 上判定大盘×题材×个股三因素结构——**有结构**（封单强×扩散≥3×首封早×题材领涨×情绪热为一致正方向，最优格 up×扩散≥3×封单强 n=938 +2.31%/PF 9.06/回撤 −9.2%）；C1 弱市线 n=538 +1.83% 通过、C3 连板否定。下一步 S2-5 带门禁正式预检（环境方向与 M6 v2 空仓规则对撞）。
 - **M6 🟡 前向模拟（设计定稿 + 每日信号工具已落地，待首日试点）**：≥40 交易日

@@ -198,6 +198,7 @@ class AppendSheetsTest(unittest.TestCase):
         self.assertIn("全环境交易", strategy_text)
         self.assertIn("600000.SH", strategy_text)
         self.assertIn("a2=0", strategy_text)
+        self.assertIn("V1(2%) 条件退出", strategy_text)
         plan = workbook[PLAN_SHEET]
         plan_text = " ".join(
             str(cell.value) for row in plan.iter_rows()
@@ -205,6 +206,8 @@ class AppendSheetsTest(unittest.TestCase):
         )
         self.assertIn("20260817", str(plan["A1"].value))
         self.assertIn("A线无空仓规则", plan_text)
+        self.assertIn("cond_hold=1", plan_text)
+        self.assertIn("持有至 T+2 开盘卖", plan_text)
         workbook.close()
         original = load_workbook(self.source)
         self.assertNotIn(STRATEGY_SHEET, original.sheetnames)
@@ -248,6 +251,7 @@ class BuildMdCardTest(unittest.TestCase):
         self.assertIn("策略差异（M6 v2 冻结线 vs S2-6 A线研究线）", card)
         self.assertIn("| 600000.SH |", card)
         self.assertIn("9:25 检查清单", card)
+        self.assertIn("cond_hold=1", card)
 
     def test_empty_day(self) -> None:
         card = build_md_card(base_meta(signal_count=0), pd.DataFrame())

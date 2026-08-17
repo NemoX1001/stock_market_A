@@ -2,7 +2,125 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
-## 2026-08-16
+## 2026-08-17
+### S2-7 BC1 新线立项 + 工具/记账模板（2026-08-17）
+
+- 背景：三条研究线组合确认，按建议顺序立项 S2-7 BC1 = A1 × B_SHARE × C_LG_NEG；
+  并行探索新线，不改 M6 v2 / S2-6 A线。
+- 样本内预检（`bc_combo_precheck.py`，只读 0 写库）：推荐 A1+B_SHARE+C_LG_NEG
+  n=467 +2.57%/PF 9.95/盈亏比 3.44/回撤 −7.0%；简版 A1+B_SHARE n=635
+  +2.50%/PF 10.01/回撤 −7.0%（仅样本内结构，非前向承诺）。
+- 冻结阈值：B_SHARE=领涨题材 `u_market_share` 日变化 ≥0.0161（全候选 median）；
+  C_LG_NEG=`lg_imb=(buy_lg−sell_lg)/(buy_lg+sell_lg)≤0`；A1 复用 S2-6 判定线。
+- 落地：`scripts/s2_7_daily_signal.py`（只读，复用 M6 冻结语义复刻 +
+  `s2_6_daily_signal.add_a_line_markers`，新增 `concept_share_delta_map` /
+  `load_lg_imbalance` / `add_bc1_markers` / `apply_selection_bc1`）;
+  `scripts/s27_common.py`（信号 CSV 装载 / `bc1_signal_mask`）;
+  `scripts/fill_s2_7_trades.py`（从库预填/回填 `s27/trades.csv`，net 扣 20bp，
+  人工列仅填空保留，同步回填 daily_log）。
+- 模板/记录：`templates/s27_trades.csv` / `templates/s27_daily_log.csv` /
+  `templates/s27_equity.csv`；`s27/` 首份空记录（daily_log/trades/equity）。
+- 修复：`load_lg_imbalance` 原公式缺括号（`buy − sell/denom`）改为
+  `(buy − sell) / denom`，并加回归测试。
+- 校验：`tests/test_s2_7_daily_signal.py` 8 项、
+  `tests/test_fill_s2_7_trades.py` 13 项离线测试全部通过。
+- `.gitignore`：新增 `s27/signals/`、`s27/plans/`（与 m6/s26 一致）。
+- 文档：新增 `docs/S2_7_FORWARD_DESIGN.md`；同步 `docs/STRATEGY_LINES.md`、
+  `PROJECT_STATUS.md`、`docs/TECHNICAL_INDEX.md`。
+- 首次真实跑批（2026-08-17）：用户在终端执行
+  `venv/bin/python scripts/s2_7_daily_signal.py --database stock_db --date 20260814`
+  → pool=61 / eligible=14 / a1=1 / bc1=0 / signals=0；唯一 A1 为
+  601609.SH 金田股份（B_SHARE=0.03125≥0.0161 通过，lg_imb=+0.0245>0
+  被 C_LG_NEG 真实过滤）；`transaction_read_only=on`、数据库写入 0 行。
+- 补丁：`fill_s2_7_trades` 空信号日回填 `fillable/filled/exited=0` 并在
+  daily_log 记 `无 bc1 信号` 备注（避免无信号日人工列留空）；新增对应回归
+  测试，`tests/test_fill_s2_7_trades.py` 由 12 项增至 13 项。
+
+### S2-7 每日编排 + 三线 Excel 合并（2026-08-17）
+
+- 背景：用户希望 `run_daily.py` 一条命令跑完 M6 / S2-6 A线 / S2-7 BC1 三线，
+  并把三线明日策略输出到同一个 Excel。
+- 落地：新增 `scripts/run_s2_7_daily.py`（BC1 明日策略 + 9:25 预案 + 速览卡 +
+  trades 预登记，复用 M6 新鲜度/日历基础设施）；新增
+  `scripts/verify_s2_7_daily_signal.py`（BC1 契约/哈希/语义 + 数据库重算
+  独立验收）。
+- 合并升级：`scripts/merge_strategy_excels.py` 由双线扩为三线，输出
+  `reports/复盘_<T>_专业版_明日策略_三线.xlsx`——总览 → M6 两 sheet →
+  A线 两 sheet → BC1 两 sheet → 其余复盘 sheet，每 sheet A3 加策略线标注；
+  单线文件与原复盘不覆盖、幂等。
+- 一键流程升级：`scripts/run_strategy_daily_flow.py` 串 M6 → A线 → BC1 →
+  三线合并，`run_daily.py` 末尾任务描述改为 `M6+A线+BC1 明日策略（三线 Excel）`
+  （allow_fail）。
+- 校验：`tests/test_run_s2_7_daily.py`（5 项）、
+  `tests/test_verify_s2_7_daily_signal.py`（3 项）新增；
+  `tests/test_merge_strategy_excels.py` 改三线 6 项、
+  `tests/test_run_strategy_daily_flow.py` 改三线 5 项；相关 39 项离线测试通过。
+- 文档：新增 `docs/S2_7_RUN_DAILY_RUNBOOK.md`；同步 `docs/STRATEGY_LINES.md`、
+  `PROJECT_STATUS.md`、`docs/TECHNICAL_INDEX.md`。
+
+### A线前向并行记账 V1(2%) 条件退出（2026-08-17）
+
+- 背景：S2 条件退出预检跑批通过探索性判定线（翻倍候选线 V1(2%) Δ+0.51pp/
+  回撤 −14.8%/月度 7/10）；用户拍板选 1——A线前向并行记账，不动任何冻结口径。
+- 落地：`s26/trades.csv`（含模板）增 5 列 `cond_hold`（T+1 开盘≥up_limit×1.02
+  → 1）/`cond_exit_date`（触发=T+2，未触发=T+1）/`cond_exit_price`/
+  `cond_gross_return`/`cond_net_return`（net 同扣 20bp）；`fill_s2_6_trades.py`
+  T+1 收盘回填 cond_hold、T+2 收盘回填触发笔的卖出价/收益（幂等）；
+  `run_s2_6_daily.py` 预案 sheet / 速览卡 / 策略差异对照标注 V1(2%) 分支；
+  `s26_common.py` 增 `cond_hold_flag` 纯函数（9:25 可判，与预检同口径）。
+- 校验：`tests/test_fill_s2_6_trades.py` 17 项、`tests/test_run_s2_6_daily.py`
+  10 项离线测试全部通过。
+- 修复（2026-08-17 补跑发现）：`fill_s2_6_trades` 的 `cond_exit_date` 改用
+  `resolve_next_trading_day` 日历感知解析 T+2——T+1 当天尚无 T+2 行情数据也能
+  写出 `cond_exit_date=T+2`（原 `next_trading_day` 依赖数据存在，T+1 当天判为空）。
+- 运行手册增补 `docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2「四源补齐」：limit_list_d /
+  kpl_list / kpl_concept_cons / stk_auction 每日收盘后的 dry-run → prepare →
+  backup → publish 四步链路模板（run_daily 不覆盖这四源，缺任一 M6/A线 按设计停止）。
+- 记录链：T 收盘预登记 → T+1 9:25 人工 → T+1 收盘回填 cond_hold → T+2 收盘
+  回填触发笔 cond 收益；40 日后按基准 vs 条件退出双口径证据决定是否升级。
+### S2 条件退出预检（2026-08-17）
+
+- 背景：用户追问"T+1 高开甚至涨停，是否也要 T+1 开盘卖？卖点是否过于死板？"
+  退出口径封口（s2_exit_precheck）只否定了**无脑持有**（t2_close Δ+0.83pp 但
+  回撤 −52.5% 超限），未回答**条件持有**。
+- 落地：`scripts/s2_exit_precheck.py` 的 `simulate_rows` 向后兼容追加 3 个
+  9:25 竞价可知的观察字段（`t1_open_pct` 高开幅度 / `t1_at_limit` 开盘即涨停 /
+  `t2_open` 条件持有卖出价，U13 对称 adj 同源，`fund_flow_shape_precheck` 复用
+  不受影响）；新建 `scripts/s2_cond_exit_precheck.py`（只读 0 写库）对比 8 个
+  条件退出变体（V0 基准 / V1 高开≥2/3/5% / V2 开盘即涨停 / V3 并集）× 4 样本线，
+  adj 完整子集横比 Δ几何/右尾/回撤 + 翻倍候选线月度一致性，只报告不立项。
+- 校验：`tests/test_s2_cond_exit_precheck.py` 11 项离线测试通过（条件分支、
+  U13 单侧缺失原始价兜底、多日腿缺失截断、原 7 出口列保留）。
+- 跑批结论（2026-08-17，只读 0 写库）：翻倍候选线上 `V1(2%)` 高开≥2%→持有至
+  T+2 开盘卖通过探索性判定线（Δ+0.51pp、右尾 40.9%→58.2%、回撤 −14.8%、
+  月度 7/10），登记「速翻倍候选条件退出」；base（M6 v2）线全部 V1 变体差于
+  V0、M6 v2 冻结口径不动；母样本/L2∪L3 无稳定增益。待用户拍板：A线前向
+  并行记账 V1(2%) 或维持封口。
+### 策略台账 docs/STRATEGY_LINES.md（2026-08-17）
+
+- 背景：用户将新开对话研究其他可行策略，需要一条"秒继承"路径，避免折返跑。
+- 落地：新建 `docs/STRATEGY_LINES.md` 一页台账——现役两条策略（M6 v2 冻结 /
+  S2-6 A线 前向）判定线/空仓/买卖点/前向判据、研究线证据结论、硬边界
+  （冻结/封口/否定登记）、研究纪律（门禁 e1–e6、前向验证唯一、只读库）、
+  每日操作入口。维护规则：任何策略线变化必须同步本页。
+- `docs/TECHNICAL_INDEX.md` 已登记。
+### 双线合并 + run_daily 接入策略环节（2026-08-16）
+
+- 背景：用户希望 M6 与 A线 两条策略放在同一个 Excel 看，并且 run_daily 跑完
+  数据后自动带出两条策略的明日策略。
+- 落地：`scripts/merge_strategy_excels.py`（纯文件，不连库）把
+  `复盘_<T>_专业版_明日策略.xlsx`（M6）与 `..._A线.xlsx` 合并为
+  `复盘_<T>_专业版_明日策略_双线.xlsx`：总览 → M6 两 sheet → A线 两 sheet →
+  其余复盘 sheet；每 sheet A3 加策略线标注（M6 v2 冻结慢线 / S2-6 A线速翻倍
+  研究线）；M6/A线 单线文件与原复盘均不覆盖；幂等。
+- `scripts/run_strategy_daily_flow.py`（只读编排）：run_m6_daily → M6 验收 →
+  s2_6_daily_signal → A线 验收 → run_s2_6_daily → 合并双线 Excel 一条命令；
+  `--with-run-daily`/`--skip-verify` 可选。
+- `run_daily.py` 末尾追加策略环节（allow_fail，失败不阻断数据流水线）：
+  生成复盘 Excel 后自动跑双线流程。
+- 校验：`tests/test_merge_strategy_excels.py`（5 项）+
+  `tests/test_run_strategy_daily_flow.py`（4 项）离线测试通过；
+  20260814 真实文件合并冒烟通过（sheet 顺序与标注正确）。
 ### S2-6 trades 预填 theme_leader 布尔转换修复（2026-08-16）
 
 - 现象：20260814 预登记行 `theme_leader=1`，但信号 CSV 原始值 `'0'`（当日

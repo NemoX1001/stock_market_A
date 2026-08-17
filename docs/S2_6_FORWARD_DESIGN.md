@@ -57,6 +57,12 @@
   竞价、`exit_date/open_price/exit_price`=daily_price(T+1) 开盘、gross/net=
   open(T+1)/up_limit(T)−1（net 扣 20bp）；`filled` 默认=竞价≤挂单价且非一字板，
   人工列 filled/fill_reason/notes 仅填空保留；`s26/equity.csv` 仍人工记录。
+- **V1(2%) 条件退出并行记账（2026-08-17 拍板落地，研究线）**：trades 增
+  `cond_hold`（T+1 开盘 ≥ up_limit(T)×1.02 → 1）/`cond_exit_date`（触发=T+2，
+  未触发=T+1）/`cond_exit_price`/`cond_gross_return`/`cond_net_return`（触发时
+  用 T+2 开盘价，未触发时 ≡ 基准 T+1 开盘卖，net 同扣 20bp）。决策仅用 T+1
+  开盘价（9:25 后可判），与 `s2_cond_exit_precheck.py` 的 V1(2%) 同口径；
+  T+2 开盘在 T+2 收盘后由 `fill_s2_6_trades.py` 幂等回填。
 
 ## 4. 前向判据（与 M6 一致）
 
@@ -66,10 +72,15 @@
 3. 每 10 个回放交易日生成一次进度汇报（复用 `m6_progress_report.py` 模式，
    若需要可扩展 s26 版）；
 4. 并行记账 a2/a3/a4/b1 只记账不判定，用于环境方向的对撞观测；
-5. 与 M6 冻结线完全并行，互不影响；
+5. **V1(2%) 条件退出并行记账**（cond_* 列）只记账不判定：T+1 开盘 ≥
+   up_limit(T)×1.02 → cond_hold=1（持有至 T+2 开盘卖），否则 cond_hold=0
+   （≡ T+1 开盘卖）；40 个交易日（或 ≥30 笔）后按基准 vs 条件退出双口径证据
+   决定是否升级为 A线正式退出；
+6. 与 M6 冻结线完全并行，互不影响；
 6. 记录链：T 收盘 `run_s2_6_daily` 生成 trades 预登记行（exit_date=T+1）→
    T+1 9:25 人工填 filled/fill_reason/notes → T+1 收盘后 `fill_s2_6_trades.py`
-   回填竞价/开盘/收益并更新 daily_log（可随时幂等重跑）。
+   回填竞价/开盘/收益 + cond_hold（触发则 cond_exit_date=T+2）并更新 daily_log
+   → T+2 收盘后重跑回填 cond_exit_price/收益（可随时幂等重跑）。
 
 ## 5. 离线一致性校验（2026-08-16）
 
@@ -121,6 +132,12 @@ venv/bin/python scripts/verify_s2_6_daily_signal.py s26/signals/T_<实际日期>
 - 配套运行手册 `docs/S2_6_RUN_DAILY_RUNBOOK.md`；离线测试
   `tests/test_run_s2_6_daily.py`（10 项）+ `tests/test_fill_s2_6_trades.py`
   （12 项）。
+- **双线合并与一键流程**（2026-08-16）：`scripts/merge_strategy_excels.py`
+  （纯文件）把 M6 与 A线 两单线明日策略 Excel 合并为
+  `复盘_<T>_专业版_明日策略_双线.xlsx`（总览 → M6 两 sheet → A线 两 sheet，
+  每 sheet A3 加策略线标注）；`scripts/run_strategy_daily_flow.py` 把
+  M6 编排 + A线 信号/验收/编排 + 合并串成一条命令；`run_daily.py` 末尾已
+  挂入该流程（allow_fail），日常一条命令即可产出双线明日策略。
 - 首次离线冒烟（20260814 真实信号 CSV + 真实复盘 Excel）：a1 信号 1 笔
   （601609.SH 金田股份 L1，应挂单价 10.95），两 sheet 插入「总览」之后，
   原复盘与 M6 产物均未改动。

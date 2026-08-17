@@ -17,6 +17,13 @@
 | `reports/复盘_<T>_专业版_明日策略.xlsx` | 原复盘追加 `🎯明日策略`/`⏰9：25预案` 两 sheet 另存；**不覆盖**原 `复盘_<T>_专业版.xlsx` |
 | `m6/plans/next_day_<T+1>.md` | 速览卡（T+1=下一交易日；来源：库内下一交易日 / Tushare 交易日历 / 周历估算回退） |
 
+## 1.5 日常用法（2026-08-16 起：双线合并）
+
+`run_daily.py` 已自动带出策略环节（`run_strategy_daily_flow.py`）：M6 明日策略
+（本手册）+ A线 明日策略 合并为单文件 `复盘_<T>_专业版_明日策略_双线.xlsx`
+（总览 → M6 两 sheet → A线 两 sheet，每 sheet 顶部有策略线标注）。仍可单独运行
+本工具产出 M6 单线文件 `复盘_<T>_专业版_明日策略.xlsx`。
+
 ## 2. 每日操作
 
 ```bash
@@ -59,6 +66,8 @@ venv/bin/python scripts/run_m6_daily_flow.py --database stock_db --date <T> --sk
 `raw_limit_list_d` / `raw_kpl_list` / `raw_kpl_concept_cons` /
 `raw_stk_auction`；另检查 `stock_basic` 非空。事件层预检发现源数据缺失
 （`data_gap`，如 `limit_list_d` 缺日）同样停止，避免产出不可信清单。
+四源每日补齐链路（dry-run → prepare → backup → publish）命令模板见
+`docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2（与 A线共用同一数据前置）。
 
 ## 4. T+1 9:25 人工步骤（速览卡/Excel 预案 sheet 已列分支）
 

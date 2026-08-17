@@ -29,6 +29,7 @@ from fill_s2_6_trades import (  # noqa: E402
     prefill_trade_row,
     update_daily_log_prefill,
 )
+from s26_common import cond_hold_flag  # noqa: E402
 
 
 def base_signal(**overrides: object) -> dict:
@@ -79,6 +80,49 @@ class PrefillTradeRowTest(unittest.TestCase):
         self.assertIn("不追价", row["notes"])
         self.assertEqual(row["gross_return"], "")
         self.assertEqual(row["net_return"], "")
+
+    def test_cond_hold_flag(self) -> None:
+        self.assertEqual(cond_hold_flag(10.95, 11.20), "1")   # 11.20 ≥ 11.169
+        self.assertEqual(cond_hold_flag(10.95, 11.16), "0")
+        self.assertEqual(cond_hold_flag(10.95, 11.169), "1")  # 边界含等号
+        self.assertEqual(cond_hold_flag(None, 11.20), "")
+        self.assertEqual(cond_hold_flag(10.95, None), "")
+
+    def test_cond_hold_triggered_with_t2_open(self) -> None:
+        row = prefill_trade_row(base_signal(), "20260817", 10.5, 11.20,
+                                "20260818", 11.50)
+        self.assertEqual(row["cond_hold"], "1")
+        self.assertEqual(row["cond_exit_date"], "20260818")
+        self.assertEqual(row["cond_exit_price"], "11.5")
+        cond_gross = round(11.50 / 10.95 - 1.0, 6)
+        self.assertEqual(row["cond_gross_return"], f"{cond_gross:.6f}")
+        self.assertEqual(row["cond_net_return"],
+                         f"{cond_gross - COST_BPS:.6f}")
+
+    def test_cond_hold_triggered_t2_missing(self) -> None:
+        row = prefill_trade_row(base_signal(), "20260817", 10.5, 11.20,
+                                "20260818", None)
+        self.assertEqual(row["cond_hold"], "1")
+        self.assertEqual(row["cond_exit_date"], "20260818")
+        self.assertEqual(row["cond_exit_price"], "")
+        self.assertEqual(row["cond_gross_return"], "")
+        self.assertEqual(row["cond_net_return"], "")
+
+    def test_cond_hold_not_triggered_equals_base_exit(self) -> None:
+        row = prefill_trade_row(base_signal(), "20260817", 10.5, 11.00,
+                                "20260818", 11.50)
+        self.assertEqual(row["cond_hold"], "0")
+        self.assertEqual(row["cond_exit_date"], "20260817")
+        self.assertEqual(row["cond_exit_price"], "11")
+        self.assertEqual(row["cond_gross_return"], row["gross_return"])
+        self.assertEqual(row["cond_net_return"], row["net_return"])
+
+    def test_cond_columns_present(self) -> None:
+        row = prefill_trade_row(base_signal(), "20260817", None, None)
+        for column in ("cond_hold", "cond_exit_date", "cond_exit_price",
+                       "cond_gross_return", "cond_net_return"):
+            self.assertIn(column, row)
+            self.assertEqual(row[column], "")
 
     def test_one_word_t_open_unfillable(self) -> None:
         row = prefill_trade_row(

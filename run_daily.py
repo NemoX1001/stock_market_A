@@ -107,6 +107,13 @@ def get_smart_tasks(target_date=None):
 
     tasks.append(("export_report.py", "📊 [产出] 生成游资复盘报表", False, date_args))
     tasks.append(("generate_ai_prompt.py", "🤖 [智能] 生成 AI 复盘提示词", True, date_args))
+
+    # --- 5. 三线策略（M6 v2 冻结线 + S2-6 A线速翻倍研究线 + S2-7 BC1 探索线）---
+    # run_strategy_daily_flow 需要 --date 参数；allow_fail=True 使策略环节失败
+    # 不阻断数据流水线（如数据缺口日按设计停止），失败信息会醒目打印。
+    strategy_args = ["--date", target_date] if target_date else []
+    tasks.append(("run_strategy_daily_flow.py",
+                  "📊 [策略] M6+A线+BC1 明日策略（三线 Excel）", True, strategy_args))
     
     return tasks
 

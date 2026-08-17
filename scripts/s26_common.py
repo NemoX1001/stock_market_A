@@ -35,6 +35,20 @@ def load_a_line_signal_csv(path: Path) -> pd.DataFrame:
     return frame
 
 
+COND_GAP_PCT = 0.02  # V1(2%) 条件退出触发阈值：T+1 开盘 ≥ T 日涨停价×1.02
+
+
+def cond_hold_flag(up_limit: float | None, t1_open: float | None) -> str:
+    """V1(2%) 条件退出触发标记（9:25 后可判，与 s2_cond_exit_precheck 同口径）。
+
+    T+1 开盘 ≥ T 日涨停买入价 × (1+2%) → '1'（持有至 T+2 开盘卖）；
+    否则 '0'（仍按 T+1 开盘卖）。任一输入缺失 → ''（待回填）。
+    """
+    if up_limit is None or t1_open is None or up_limit <= 0:
+        return ""
+    return "1" if t1_open >= up_limit * (1 + COND_GAP_PCT) - 1e-9 else "0"
+
+
 def a1_signal_mask(frame: pd.DataFrame) -> pd.Series:
     """A 线判定线 a1 的可成交掩码（eligible ∧ a1 ∧ 非一字板，与 S2-5 一致）。"""
     return (

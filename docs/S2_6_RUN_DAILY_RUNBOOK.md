@@ -17,22 +17,65 @@
 | `reports/复盘_<T>_专业版_明日策略_A线.xlsx` | 原复盘追加 `🎯明日策略·A线速翻倍` / `⏰9：25预案·A线速翻倍` 两 sheet 另存；**不覆盖**原复盘，也与 M6 的 `_明日策略.xlsx` 分开 |
 | `s26/plans/next_day_<T+1>.md` | A 线速览卡（T+1=下一交易日；来源：库 / Tushare 交易日历 / 周历估算回退） |
 | `s26/trades.csv` | A 线信号日预登记/回填（T 收盘编排时生成 T 行，`exit_date=T+1`；T+1 收盘后重跑自动回填竞价/开盘/收益） |
+| `reports/复盘_<T>_专业版_明日策略_双线.xlsx` | 单文件双线版：总览 + M6 两 sheet + A线 两 sheet（每 sheet 顶部有策略线标注），由 `run_strategy_daily_flow.py` 合并产出 |
 | `s26/daily_log.csv` | T 日信号侧记录 + 回填 fillable/filled/exited（人工字段仅填空保留） |
 
 ## 2. 每日操作
 
+### 2.1 推荐：run_daily 自动带出双线策略（2026-08-16 起）
+
+`run_daily.py` 已追加策略环节（allow_fail，失败不阻断数据流水线）：生成复盘
+Excel 后自动运行 `run_strategy_daily_flow.py`——M6 明日策略 + A线 信号/验收/
+明日策略 + 合并双线 Excel。
+
 ```bash
 cd /home/xin_1001/workspace/stock_data
-# ① T 收盘后：run_daily 手工补完数据（并生成复盘 Excel export_report）
-# ② 生成当日 A 线信号（默认最新交易日，a1 判定线）
-venv/bin/python scripts/s2_6_daily_signal.py --database stock_db
-# ③ 独立验收（推荐每次跑完都做）
+# T 收盘后一条命令：数据入库 + 复盘 Excel + M6/A线 明日策略（双线 Excel）
+venv/bin/python run_daily.py <T>
+# 只跑策略环节（数据已就绪时）：M6 + A线 + 合并双线 Excel
+venv/bin/python scripts/run_strategy_daily_flow.py --database stock_db --date <T>
+# 策略环节失败/想单独重跑某条线时：
+venv/bin/python scripts/run_s2_6_daily.py --database stock_db --date <T>
+```
+
+### 2.2 四源补齐（M6/A线 数据新鲜度前置；每日收盘后，run_daily 不覆盖）
+
+M6/A线 策略环节要求 `raw_limit_list_d` / `raw_kpl_list` /
+`raw_kpl_concept_cons` / `raw_stk_auction` 四张源表都有 T 日数据，缺任一按设计
+停止。每日收盘后按四条同构链路补当日 T（dry-run 取数 → prepare 只读计划 →
+backup 只读备份 → publish `--apply` 发布，`<N>` 取 dry-run 汇总的目标行数）：
+
+```bash
+# ① limit_list_d
+venv/bin/python scripts/backfill_limit_list_d_dry_run.py 20260817 20260817
+venv/bin/python scripts/prepare_limit_list_d_publication.py   reports/limit_list_d_backfill_dry_run_20260817_20260817_<hash>   --target-database stock_db
+venv/bin/python scripts/backup_limit_list_d_target.py   reports/limit_list_d_publication_plan_stock_db_<run_id>.json
+venv/bin/python scripts/publish_limit_list_d.py <计划.json> <备份manifest.json> \
+  --apply --confirm-target stock_db --confirm-rows <N1>
+# ② kpl_list（工具名同构：backfill_kpl_list_dry_run / prepare_kpl_list_publication /
+#    backup_kpl_list_target / publish_kpl_list）
+# ③ kpl_concept_cons（backfill_kpl_concept_cons_dry_run / prepare_kpl_concept_cons_publication /
+#    backup_kpl_concept_cons_target / publish_kpl_concept_cons）
+# ④ stk_auction（backfill_stk_auction_dry_run / prepare_stk_auction_publication /
+#    backup_stk_auction_target / publish_stk_auction）
+```
+
+各源完整设计与回滚见 `docs/LIMIT_LIST_D_*`、`docs/KPL_LIST_*`、
+`docs/KPL_CONCEPT_CONS_*`、`docs/STK_AUCTION_*` 手册。
+
+### 2.3 手动分步（等同 run_strategy_daily_flow 内部步骤）
+
+```bash
+# ① M6 v2 冻结线：信号 + trades 预登记 + M6 Excel + 速览卡
+venv/bin/python scripts/run_m6_daily.py --database stock_db --date <T>
+# ② A线：信号 → 独立验收 → 明日策略 Excel + trades 预登记
+venv/bin/python scripts/s2_6_daily_signal.py --database stock_db --date <T>
 venv/bin/python scripts/verify_s2_6_daily_signal.py s26/signals/T_<T>.csv \
   --database stock_db --selection a1
-# ④ 一键编排：A 线明日策略 + 9:25 预案写入 Excel（另存 _明日策略_A线.xlsx）
-#    同时生成 s26/trades.csv 预登记行（T 信号 exit_date=T+1）
-venv/bin/python scripts/run_s2_6_daily.py --database stock_db
-# ⑤ T+1 收盘后（数据补齐）：回填竞价/开盘/收益（可随时幂等重跑）
+venv/bin/python scripts/run_s2_6_daily.py --database stock_db --date <T>
+# ③ 合并双线 Excel（总览 + M6 两 sheet + A线 两 sheet）
+venv/bin/python scripts/merge_strategy_excels.py --date <T>
+# ④ T+1 收盘后（数据补齐）：回填 A线 竞价/开盘/收益（可随时幂等重跑）
 venv/bin/python scripts/fill_s2_6_trades.py --database stock_db
 ```
 
@@ -57,9 +100,15 @@ venv/bin/python scripts/fill_s2_6_trades.py --database stock_db
   `notes`（仅填空保留，已有值不覆盖）；`auction_price` 由库 `raw_stk_auction`
   在 T+1 数据到位后自动回填（就是当日真实竞价价）。
 - T+1 收盘后重跑 `fill_s2_6_trades.py`（或重跑 `run_s2_6_daily.py`）：自动回填
-  `auction_price`/`open_price`/`exit_price`（T+1 开盘价，T+1 开盘卖封口）/
+  `auction_price`/`open_price`/`exit_price`（T+1 开盘价，T+1 开盘卖封口基准）/
   `gross_return`/`net_return`（net 扣 20bp），并回填 `s26/daily_log.csv` 的
   `fillable`/`filled`/`exited`。
+- **V1(2%) 条件退出并行记账**（研究线，2026-08-17 起）：T+1 收盘回填时自动判
+  `cond_hold`——开盘价 ≥ up_limit(T)×1.02 → `1`（持有至 T+2 开盘卖，
+  `cond_exit_date=T+2`，T+2 用日历感知解析，T+1 当天即可写出）；否则 `0`
+  （≡ T+1 开盘卖，cond 收益=基准收益）。T+2 收盘后再重跑一次
+  `fill_s2_6_trades.py`，回填触发笔的 `cond_exit_price`/`cond_gross_return`/
+  `cond_net_return`。
 
 ## 5. Excel 融合说明
 
@@ -78,7 +127,9 @@ venv/bin/python scripts/fill_s2_6_trades.py --database stock_db
 
 - 列：`trade_date/ts_code/name/layer/board_streak/theme_leader/up_limit/`
   `one_word_t_open/selection/line/auction_price/filled/fill_reason/`
-  `exit_date/open_price/exit_price/gross_return/net_return/notes`。
+  `exit_date/open_price/exit_price/gross_return/net_return/`
+  `cond_hold/cond_exit_date/cond_exit_price/cond_gross_return/cond_net_return/`
+  `notes`（cond_* = V1(2%) 条件退出并行记账，研究线，不参与判定）。
 - `filled` 默认 = 竞价价 ≤ up_limit(T) 且 T 非一字板；T 日一字板置 0；竞价/行情
   缺失留空待人工。人工列（filled/fill_reason/notes）仅填空，重复运行不覆盖。
 - 幂等：`merge_existing` 只增不删，历史行原样保留；派生列每次重算。
