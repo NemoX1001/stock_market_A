@@ -15,6 +15,9 @@
 - **每晚一键闭环 ✅（2026-08-17）**：`run_daily.py <T>` 已并入四源发布链
   （`scripts/daily_four_sources.py`，幂等/行数勾稽/单源失败不阻断）+ 数据入库
   + 复盘 Excel + 三线策略 + A线 trades 回填；22:30 后运行（kpl_list 源端时点）。
+- **方案 B ✅（2026-08-18）**：`run_daily.py` 留空自动推断最近已收盘交易日
+  （Tushare 交易日历，四源链与策略同一日期），定时任务可零参数调用；
+  配套 `tests/test_run_daily.py` 4 项离线测试。
 - **20260817 kpl_list 缺日（已闭合：data_gap 登记）**：8/18 晨探测确认
   kpl_list 单端点源端缺供（五标签全空，同族 kpl_concept_cons/kpl_concept 有数据），
   三线 daily_log 已登记；当日策略缺则停、不产伪信号（流程见

@@ -145,6 +145,24 @@ def run_four_sources_step(target_date, database):
             ok = False
     return ok
 
+
+def resolve_target_date(target_date, pro_factory=None):
+    """显式日期校验后返回；未指定时自动推断最近已收盘交易日（方案 B）。
+
+    pro_factory 供测试注入假 pro；默认走 runtime.get_tushare_pro()。
+    推断失败（如 Tushare 日历不可达）时抛异常，由调用方给出明确指引。
+    """
+    if target_date:
+        datetime.datetime.strptime(target_date, "%Y%m%d")
+        print(f"🎯 指定交易日: {target_date}")
+        return target_date
+    from runtime import get_tushare_pro, latest_open_trade_date
+    pro = (pro_factory or get_tushare_pro)()
+    inferred = latest_open_trade_date(pro)
+    print(f"🎯 未指定交易日，自动推断为最近已收盘交易日: {inferred}")
+    return inferred
+
+
 def main():
     print(f"\n{'#'*60}")
     print("🔥 A股游资复盘流水线 v4.1 (路径修复版)")
@@ -157,17 +175,20 @@ def main():
     parser = argparse.ArgumentParser(
         description="A股游资复盘流水线：四源发布链 + 数据入库 + 复盘 Excel + 三线策略")
     parser.add_argument("target_date", nargs="?",
-                        help="交易日 YYYYMMDD（四源发布链需要显式日期；留空则跳过四源）")
+                        help="交易日 YYYYMMDD；留空则自动推断最近已收盘交易日"
+                             "（四源链与三线策略使用同一日期）")
     parser.add_argument("--skip-four-sources", action="store_true",
-                        help="跳过四源发布链（默认：指定交易日时自动执行）")
+                        help="跳过四源发布链（默认自动执行）")
     parser.add_argument("--database", default="stock_db",
                         help="四源 publish 与 trades 回填的目标数据库（默认 stock_db）")
     args = parser.parse_args()
 
-    target_date = args.target_date
-    if target_date:
-        datetime.datetime.strptime(target_date, "%Y%m%d")
-        print(f"🎯 指定交易日: {target_date}")
+    try:
+        target_date = resolve_target_date(args.target_date)
+    except Exception as exc:
+        print(f"❌ 无法确定交易日: {exc}")
+        print("   请显式指定：venv/bin/python run_daily.py <YYYYMMDD>")
+        sys.exit(1)
     task_list = get_smart_tasks(target_date, args.database)
 
     print(f"📋 今日待执行任务数: {len(task_list)}\n")
@@ -178,8 +199,6 @@ def main():
     four_sources_ok = True
     if args.skip_four_sources:
         print("⏭️ 四源发布链：--skip-four-sources，跳过")
-    elif not target_date:
-        print("⏭️ 四源发布链：未指定交易日，跳过（建议 run_daily.py <T>）")
     else:
         four_sources_ok = run_four_sources_step(target_date, args.database)
         if not four_sources_ok:

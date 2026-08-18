@@ -1,0 +1,62 @@
+"""run_daily 交易日解析（方案 B：无日期自动推断最近已收盘交易日）离线测试。
+
+不连库、不联网：resolve_target_date 的 pro_factory 注入假 pro，
+latest_open_trade_date 用 unittest.mock 打桩。
+"""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test")
+
+import run_daily  # noqa: E402
+
+
+class ResolveTargetDateTests(unittest.TestCase):
+    def test_explicit_date_passthrough(self) -> None:
+        self.assertEqual(run_daily.resolve_target_date("20260818"), "20260818")
+
+    def test_explicit_invalid_date_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            run_daily.resolve_target_date("2026-08-18")
+
+    def test_no_date_uses_pro_factory_and_returns_inferred(self) -> None:
+        class FakePro:
+            pass
+
+        created: list[FakePro] = []
+
+        def factory() -> FakePro:
+            pro = FakePro()
+            created.append(pro)
+            return pro
+
+        with mock.patch(
+            "runtime.latest_open_trade_date", return_value="20260818"
+        ) as latest:
+            result = run_daily.resolve_target_date(None, pro_factory=factory)
+        self.assertEqual(result, "20260818")
+        self.assertEqual(len(created), 1)
+        latest.assert_called_once_with(created[0])
+
+    def test_no_date_inference_failure_propagates(self) -> None:
+        class FakePro:
+            pass
+
+        with mock.patch(
+            "runtime.latest_open_trade_date",
+            side_effect=RuntimeError("日历不可用"),
+        ):
+            with self.assertRaises(RuntimeError):
+                run_daily.resolve_target_date(None, pro_factory=lambda: FakePro())
+
+
+if __name__ == "__main__":
+    unittest.main()

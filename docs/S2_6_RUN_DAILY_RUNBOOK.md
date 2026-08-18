@@ -29,12 +29,17 @@ dry-run → prepare → backup → publish，行数自动取、幂等、单源�
 ② 数据入库 + 复盘 Excel → ③ `run_strategy_daily_flow.py`（M6 + A线 + BC1
 三线明日策略，合并 Excel）→ ④ `fill_s2_6_trades.py`（T+1 收盘后回填，幂等）。
 策略与四源环节均为 allow_fail：数据缺口日按设计停止并醒目提示，不阻断数据流水线。
+**`<T>` 可留空（2026-08-18 起）**：自动推断最近已收盘交易日（Tushare 交易日历，
+四源链与三线策略使用同一日期），适合定时任务零参数调用；推断失败会明确提示并
+要求显式传日期。
 
 ```bash
 cd /home/xin_1001/workspace/stock_data
 # T 收盘后一条命令（推荐 22:30 后跑，kpl_list 源端约 22:30 才出当天数据）：
 #   四源发布链 + 数据入库 + 复盘 Excel + 三线策略 + trades 回填
 venv/bin/python run_daily.py <T>
+# 定时任务零参数版（自动推断最近已收盘交易日）：
+venv/bin/python run_daily.py
 # 四源已发布、只想重跑策略环节时：
 venv/bin/python scripts/run_strategy_daily_flow.py --database stock_db --date <T>
 # 跳过四源发布链（历史重放/已发布场景）：
