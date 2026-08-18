@@ -5,4 +5,4 @@ trade_date,pool,eligible,theme_leaders,signals,signals_sel_f4,overheat_skip,mark
 20260803,78,11,12,1,1,0,down,0,6,0,0,1,预填自 fill_m6_trades，待人工复核
 20260807,56,14,3,1,1,0,range,0,4,0,0,1,预填自 fill_m6_trades，待人工复核
 20260814,61,14,1,0,0,0,up,1,5,,,,
-20260817,0,0,0,0,0,0,,0,0,0,0,0,kpl_concept_cons 不全（data_gap，当日策略按设计停止；kpl_list 已补发）
+20260817,105,24,1,0,0,0,up,1,4,,,,
