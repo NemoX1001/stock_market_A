@@ -1,2 +1,2 @@
 trade_date,ts_code,name,layer,board_streak,theme_leader,up_limit,one_word_t_open,selection,line,theme_lead_share_delta,lg_imb,auction_price,filled,fill_reason,exit_date,open_price,exit_price,gross_return,net_return,notes
-20260817,600206.SH,有研新材,L1,1,0,55.86,0,bc1,bc1,0.036364,-0.06190441,,,T+1 竞价缺失（待人工 9:25 记录）,20260818,,,,,预案：9:25 记录竞价后按分支复核;预填自 DB，9:25 人工复核
+20260817,600206.SH,有研新材,L1,1,0,55.86,0,bc1,bc1,0.036364,-0.06190441,59.77,0,T+1 竞价缺失（待人工 9:25 记录）,20260818,59.77,59.77,,,预案：9:25 记录竞价后按分支复核;预填自 DB，9:25 人工复核
