@@ -37,6 +37,17 @@
 - 文档：`docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2.1 改写为“四源缺口应急→预览预案
   （方案 A）”全流程（当晚 22:30 跑出预览 → 次日 9:25 前重跑覆盖为正式）；
   `PROJECT_STATUS.md` / `docs/TECHNICAL_INDEX.md` 登记。
+- **首个真实闭环（2026-08-19，T=20260818）**：kpl_list 20260818 源端傍晚补发
+  （probe 365 行：涨停80/炸板25/跌停5/自然涨停73/竞价182）→ 四源链发布入库
+  （raw=365/partitions=1/runs=1）→ 重跑 `run_strategy_daily_flow --date 20260818`
+  三线转正式（9 步全 ✅，独立验收通过）。预览 vs 正式对拍：
+  preview 列 1→0 全覆盖（三线各 77 行）；池子 ±1（仅预览 603221.SH/605179.SH、
+  仅正式 600165.SH，替代池=limit_list_d vs 完整池=kpl，已登记 row_missing 类）；
+  seal_med 12 行 0.075919→0.076754（sentiment 不变，中）；信号级预览 a1=2
+  （000735.SZ、600598.SH）→ 正式 a1=1（000735.SZ）——600598.SH 因完整口径
+  broken_count 25 / broken_rate 0.238095（预览替代低估 23 / 0.22549）被 a1
+  门禁否决，**未预填 trades，预览否决按设计生效**；trades 仅预填 000735.SZ
+  （T+1=20260819）。
 ### 替代口径信号差异定位：a1 全为 row_missing、m6 为概念层 theme_leader 翻转（2026-08-19）
 
 - diag v3 规则搜索（含组合规则）：**组合(count>S且last_gap<=N)排除在 2 月/8 月

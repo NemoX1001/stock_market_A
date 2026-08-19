@@ -1,4 +1,4 @@
 trade_date,selection,pool,eligible,a1,a2,a3,a4,b1,seal_med,sentiment,market_state,market_state_up,max_board_height,fillable,filled,exited,notes
 20260814,a1,61,14,1,0,0,1,0,0.0662555,中,up,1,5,0,0,0,预填自 fill_s2_6_trades，待人工复核
 20260817,a1,105,24,3,0,3,3,0,0.055407,热,up,1,4,0,0,3,预填自 fill_s2_6_trades，待人工复核
-20260818,a1,77,13,2,0,0,2,0,0.075919,中,up,1,4,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据
+20260818,a1,76,12,1,0,0,1,0,0.076754,中,up,1,4,0,0,0,预填自 fill_s2_6_trades，待人工复核
