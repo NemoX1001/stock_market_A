@@ -93,6 +93,32 @@ class PrefillTradeRowTest(unittest.TestCase):
         self.assertIn("预案：9:25 记录竞价后按分支复核", row["notes"])
         self.assertEqual(row["gross_return"], "")
 
+    def test_missing_auction_assume_filled(self) -> None:
+        row = prefill_trade_row(
+            base_signal(), "20260729", None, 9.9,
+            auction_missing_filled=True,
+        )
+        self.assertEqual(row["filled"], "1")
+        self.assertEqual(row["exit_date"], "20260729")
+        self.assertEqual(row["open_price"], "9.9")
+        self.assertIn("按默认规则", row["fill_reason"])
+        self.assertIn("默认成交规则", row["notes"])
+        # gross = 9.9 / 10.35 - 1，与真实竞价口径同公式
+        self.assertEqual(row["gross_return"], "-0.043478")
+        self.assertEqual(
+            row["net_return"], f"{-0.043478 - COST_BPS:.6f}"
+        )
+
+    def test_missing_auction_assume_filled_one_word_excluded(self) -> None:
+        row = prefill_trade_row(
+            base_signal(one_word_t_open=True), "20260729", None, 9.9,
+            auction_missing_filled=True,
+        )
+        self.assertEqual(row["filled"], "0")
+        self.assertIn("一字板", row["fill_reason"])
+        self.assertEqual(row["gross_return"], "")
+        self.assertEqual(row["net_return"], "")
+
     def test_no_t1_trading_day_pending(self) -> None:
         row = prefill_trade_row(base_signal(), None, None, None)
         self.assertEqual(row["filled"], "")

@@ -3,6 +3,34 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-19
+### 小扩窗评估：冻结策略本体扩到 20241014（`--auction-missing-assume-filled`，已跑批）
+
+- 背景：方案 B（kpl_list.theme 题材重建）候选级对拍证伪后，题材硬墙
+  `raw_kpl_concept_cons` 20241014 为冻结策略可回测的最早合法起点；小扩窗
+  +约 60 交易日、零成本，可补到 2024-09-24 大涨修复行情尾部（当前 1.5 年
+  窗口缺失的「大涨后回落/横盘」形态），先量化新增样本与收益再定 C 或转正。
+- `scripts/fill_m6_trades.py` 新增 `--auction-missing-assume-filled`
+  （仅 `--window` 重放）：`raw_stk_auction` 20250116 前 T+1 竞价缺失期，
+  按交易所价格上限规则（竞价∈[跌停价,涨停价]）默认成交——T 非一字板时
+  T+1 按 `up_limit` 挂单必然成交，与现有 filled 语义（竞价≤up_limit 且
+  T 非一字板）一致；`auction_price` 留空，net 公式不变。
+  `prefill_trade_row` 增 `auction_missing_filled` 参数（纯函数，缺省 False
+  保持「待人工」原行为）；audit.json 记 `auction_missing_fill` 与
+  `auction_missing_fills` 计数。
+- `tests/test_fill_m6_trades.py` +2 项离线测试（竞价缺失默认成交含 net 公式、
+  一字板仍不可买）；17 项全过。
+- 跑批结论（2026-08-19，三窗重放，只读 0 写库）：扩窗段 20241014..20250115
+  （67 日）仅 3 个信号日（20241217/18 range、20250106 down），其余 64 天
+  空仓——2024-09-24 大涨修复行情尾巴基本为 up 环境（32/67 日），冻结线
+  「市场状态非 up」设计性空仓；3 笔收益 +1.08% mean / PF 2.71 但样本无
+  统计意义。全窗 20241014..20260818 vs 基线 20250116..20260818：
+  +67 日仅 +3 信号/+3 成交，main 指标几乎不变（mean −1.04% vs −1.13%，
+  PF 0.24 vs 0.19）→ **小扩窗不转正，维持方案 C**（20250116 起 +
+  前向累积）。口径边界：重放为 v1「main」旧线（非 M6 v2 L1+F4），绝对
+  数字≠当前策略表现；v2 ⊂ v1 故转正结论不受影响。详见
+  `docs/REGIME_SPLIT_PRECHECK.md` §12.1。
+
+## 2026-08-19
 ### regime_split_precheck：牛熊制度层前置证据工具（只读 0 写库，已跑批）
 
 - 新增 `scripts/regime_split_precheck.py`：复用 S2-5 门禁与 `s2_exit_precheck.simulate_rows`，

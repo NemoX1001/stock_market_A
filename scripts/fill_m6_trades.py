@@ -125,6 +125,7 @@ def prefill_trade_row(
     t1_date: str | None,
     t1_auction: float | None,
     t1_open: float | None,
+    auction_missing_filled: bool = False,
 ) -> dict[str, str]:
     """单笔信号 → trades 预填行（纯函数，可离线测试）。"""
     row: dict[str, str] = {column: "" for column in TRADES_COLUMNS}
@@ -153,8 +154,13 @@ def prefill_trade_row(
         row["fill_reason"] = "无 T+1 交易日（待补充）"
         notes.append("预案：待确认 T+1 交易日")
     elif t1_auction is None:
-        row["fill_reason"] = "T+1 竞价缺失（待人工 9:25 记录）"
-        notes.append("预案：9:25 记录竞价后按分支复核")
+        if auction_missing_filled:
+            row["filled"] = "1"
+            row["fill_reason"] = "T+1 竞价缺失，按默认规则（竞价≤涨停价）按挂单价成交"
+            notes.append("预案：历史窗口竞价缺失，按默认成交规则（竞价≤涨停价）")
+        else:
+            row["fill_reason"] = "T+1 竞价缺失（待人工 9:25 记录）"
+            notes.append("预案：9:25 记录竞价后按分支复核")
     elif t1_auction <= up_limit + 1e-9:
         row["filled"] = "1"
         if t1_auction < up_limit - 1e-9:
@@ -248,6 +254,7 @@ def prefilled_rows_from_signals(
     conn: Any,
     signals: pd.DataFrame,
     t1_overrides: Mapping[str, str] | None = None,
+    auction_missing_filled: bool = False,
 ) -> list[dict[str, str]]:
     """按信号日分组批量取 T+1 行情/竞价并生成预填行。
 
@@ -272,6 +279,7 @@ def prefilled_rows_from_signals(
             rows.append(prefill_trade_row(
                 sig, t1_date,
                 auctions.get(ts_code), opens.get(ts_code),
+                auction_missing_filled=auction_missing_filled,
             ))
     return rows
 
@@ -442,6 +450,7 @@ def line_metrics(net_returns: list[float]) -> dict[str, Any]:
 
 def run_window_evidence(
     conn: Any, start_date: str, end_date: str,
+    auction_missing_filled: bool = False,
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
     """窗口外重放：逐日库复刻信号 → 同一口径预填/回放。"""
     calendar = [
@@ -473,7 +482,8 @@ def run_window_evidence(
             "signals": int(len(signals)),
             "signals_sel_f4": int(signals["is_sel_f4"].astype(bool).sum()),
         })
-        rows.extend(prefilled_rows_from_signals(conn, signals))
+        rows.extend(prefilled_rows_from_signals(
+            conn, signals, auction_missing_filled=auction_missing_filled))
     main_net = [float(r["net_return"]) for r in rows if r["net_return"]]
     sel4_net = [
         float(r["net_return"]) for r in rows
@@ -489,9 +499,17 @@ def run_window_evidence(
             "T 日 up_limit 应挂单价买 → T+1 开盘卖；gross=open/up_limit−1；"
             "net=gross−20bp；filled 默认=竞价≤up_limit 且 T 非一字板；"
             "auction_price=raw_stk_auction(T+1) 真实竞价价"
+            + ("；竞价缺失日按默认成交规则（竞价≤涨停价）视为成交"
+               if auction_missing_filled else "")
         ),
         "frozen": False,
         "note": "冻结研究样本外（20250116..20260728）补充证据，非 M6 前向判门禁样本",
+        "auction_missing_fill": auction_missing_filled,
+        "auction_missing_fills": int(sum(
+            1 for r in rows
+            if r["filled"] == "1"
+            and r["fill_reason"].startswith("T+1 竞价缺失，按默认规则")
+        )),
         "data_gap_days": [
             d["trade_date"] for d in per_day if d["status"] == "data_gap"
         ],
@@ -574,12 +592,19 @@ def main() -> None:
     parser.add_argument("--date", help="只处理指定信号日 T（YYYYMMDD）")
     parser.add_argument("--window", nargs=2, metavar=("START", "END"),
                         help="窗口外重放（YYYYMMDD YYYYMMDD），输出 reports/ 证据资产")
+    parser.add_argument("--auction-missing-assume-filled", action="store_true",
+                        help="仅 --window：T+1 竞价缺失时按默认规则（竞价≤涨停价）视为成交"
+                             "（历史窗口 raw_stk_auction 缺失期）")
     parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args()
     database_name = validate_database_name(args.database)
     commit, dirty = git_state()
     engine = engine_for_database(database_name)
 
+    if args.auction_missing_assume_filled and args.window is None:
+        raise RuntimeError(
+            "--auction-missing-assume-filled 仅用于 --window 窗口重放"
+        )
     if args.window is not None:
         start_date, end_date = args.window
         if start_date > end_date:
@@ -589,7 +614,10 @@ def main() -> None:
             actual_database, database_user = require_read_only(conn)
             if actual_database != database_name:
                 raise RuntimeError("实际数据库与预填工具目标不一致")
-            rows, audit = run_window_evidence(conn, start_date, end_date)
+            rows, audit = run_window_evidence(
+                conn, start_date, end_date,
+                auction_missing_filled=args.auction_missing_assume_filled,
+            )
             read_only = str(conn.execute(
                 text("SHOW transaction_read_only")
             ).scalar_one())
@@ -607,6 +635,9 @@ def main() -> None:
         print(f"M6 窗口外重放（{start_date}..{end_date}）完成：{output_dir}")
         print(f"  交易日={audit['trade_days']} / 信号={len(rows)} "
               f"/ 可成交默认={sum(1 for r in rows if r['filled'] == '1')}")
+        if audit["auction_missing_fills"]:
+            print(f"  其中竞价缺失按默认规则成交="
+                  f"{audit['auction_missing_fills']} 笔")
         for line, metrics in audit["lines"].items():
             print(f"  {line}: {metrics}")
         empty_days = [d["trade_date"] for d in audit["per_day"]

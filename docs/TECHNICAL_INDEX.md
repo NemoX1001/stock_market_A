@@ -242,6 +242,7 @@
 | `tests/test_probe_kpl_theme_rebuild.py` | 已通过；7 项离线测试：theme 多分隔符拆分/去重/空值、按日 top_count 与扩散≥3、一致性率计算与空窗口 |
 | `scripts/backfill_index_daily_dry_run.py` | 000001.SH `index_daily` 长历史补数（2026-08-19，默认 dry-run 0 写库）：按年分块拉取 tushare `index_daily`、逐块校验（字段/代码/日期/去重）、与库内已有行做三分类重叠分析（新补/已存在/库有源缺）与 close/pct_chg 一致性抽查；`--apply` 以 `ON CONFLICT DO NOTHING` 只补缺不覆盖，幂等可重跑 |
 | `tests/test_backfill_index_daily.py` | 已通过；17 项离线测试：按年分块边界、单块校验（缺字段/错代码/坏日期/区间外/重复键/空块）、重叠三分类、close/pct_chg 一致性（含 NaN 语义） |
+| `scripts/fill_m6_trades.py --auction-missing-assume-filled` | 小扩窗评估重放模式（2026-08-19 已跑批，只读 0 写库，仅 `--window`）：`raw_stk_auction` 20250116 前 T+1 竞价缺失期按交易所价格上限规则（竞价≤涨停价）默认成交（T 非一字板按 `up_limit` 挂单必然成交，与现有 filled 语义一致；`auction_price` 留空，net 公式不变）；audit.json 记 `auction_missing_fill`/`auction_missing_fills`；跑批结论=扩窗段 67 日仅 3 信号（up 32 日设计性空仓）、全窗 vs 基线仅 +3 笔 → 小扩窗不转正，维持方案 C（详见 `docs/REGIME_SPLIT_PRECHECK.md` §12.1） |
 | `scripts/portfolio_allocation.py` | A 仓位层模拟（2026-08-17，离线 0 连库）：固定双槽/半 Kelly/波动率目标/回撤降杠杆对比；结论=固定双槽与回撤降杠杆 Calmar 最高，半 Kelly/波动率目标降回撤但收益降更多；绝对 final 仅相对排序（A 层无持仓期 mark-to-market） |
 | `tests/test_portfolio_allocation.py` | 已通过；11 项离线测试：Kelly/波动率/回撤仓位分档、双槽跳过第三笔、交易日并集、正收益单槽模拟 |
 | `scripts/theme_lifecycle_features.py` | B 题材生命周期特征构建（2026-08-17，离线读冻结 CSV）：lead 题材 age/hot_num_mom/share_delta/ratio_delta/加速度概念数；输出 `/tmp/theme_lifecycle_features_20260817.csv.gz` |
