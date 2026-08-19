@@ -10,13 +10,13 @@
      最长段（判断"半个牛熊"）；sentiment 冷/中/热 分布（冻结候选池 eligible
      三分位，同 s2_5_gated_precheck）。
   2. 情绪周期：涨停家数（优先 raw_kpl_list tag=涨停，覆盖不足回退
-     raw_limit_list_d）与最高板（冻结池 board_streak 每日最大）的
+     raw_limit_list_d）与最高板（冻结池 max_board_height 列，真实市场高度）的
      波峰-波谷完整轮数（5 日均线平滑，>75 分位入峰、<25 分位出峰）。
   3. 月度指数收益（000001.SH close-to-close）与连续负月最长段。
   4. 数据底库起点探测：daily_price / index_daily / raw_limit_list_d /
      raw_kpl_list / raw_kpl_concept_cons / raw_stk_auction / stock_moneyflow。
   5. 典型市场特征清单：完整主升浪 / 阴跌熊市 / 震荡市 / 急牛脉冲 /
-     千股跌停 / 情绪冰点 / 情绪沸点 / 多轮情绪周期——代理规则逐项标注
+     千股跌停（kpl tag=跌停 优先） / 情绪冰点 / 情绪沸点 / 多轮情绪周期——代理规则逐项标注
      覆盖/部分/缺失（代理指标，非正式 regime 定义）。
 
 口径对齐：market_state 同 s2_5（000001.SH close/close.shift(20)-1，
@@ -206,7 +206,9 @@ def check_features(stats: dict[str, Any]) -> list[dict[str, str]]:
     hit = f"单月最高 {max_month*100:.1f}%"
     add("急牛脉冲", PROXY_RULES[3][1], hit,
         "覆盖" if max_month >= 0.15 else ("部分" if max_month >= 0.10 else "缺失"))
-    hit = f"单日跌停最多 {max_down_cnt} 家"
+    hit = "单日跌停最多 %d 家（%s，来源 %s）" % (
+        max_down_cnt, stats.get("max_limit_down_date", ""),
+        stats.get("limit_down_source", "?"))
     add("千股跌停", PROXY_RULES[4][1], hit,
         "覆盖" if max_down_cnt >= 300 else ("部分" if max_down_cnt >= 100 else "缺失"))
     hit = f"涨停<30 天占比 {ice_share*100:.1f}%"
@@ -287,6 +289,7 @@ def load_limit_up_counts(conn: Any, start_date: str, end_date: str) -> dict[str,
             for d, n in grouped.items():
                 out.setdefault(d, {})[f"kpl_{tag}"] = int(n)
     except Exception as exc:  # noqa: BLE001（表缺失/结构变化均降级）
+        conn.rollback()
         out.setdefault("_error", {})["kpl"] = str(exc)
     try:
         ll = pd.read_sql(
@@ -300,6 +303,7 @@ def load_limit_up_counts(conn: Any, start_date: str, end_date: str) -> dict[str,
             rec["ll_down"] = int(g[g["limit"].astype(str).str.upper() == "D"]
                                  ["ts_code"].nunique())
     except Exception as exc:  # noqa: BLE001
+        conn.rollback()
         out.setdefault("_error", {})["ll"] = str(exc)
     return out
 
@@ -366,7 +370,7 @@ def collect_stats(
     if cands is not None and not cands.empty:
         cands["eligible"] = cands["excluded"].astype(str).str.strip() != "True"
         day_eligible = cands[cands["eligible"]].groupby("trade_date").size()
-        height = (pd.to_numeric(cands["board_streak"], errors="coerce")
+        height = (pd.to_numeric(cands["max_board_height"], errors="coerce")
                   .groupby(cands["trade_date"]).max())
         height_s = height.sort_index()
         eligible_series = day_eligible.sort_index()
@@ -375,9 +379,25 @@ def collect_stats(
             sentiment_counts[sentiment_of(int(n), q33, q66)] = \
                 sentiment_counts.get(sentiment_of(int(n), q33, q66), 0) + 1
 
-    down_counts = [rec.get("ll_down", 0) for d, rec in sorted(limit.items())
-                   if not d.startswith("_")]
-    max_limit_down = max(down_counts) if down_counts else 0
+    down_counts = []
+    down_source = "ll_down"
+    max_limit_down = 0
+    max_limit_down_date = ""
+    for d, rec in sorted(limit.items()):
+        if d.startswith("_"):
+            continue
+        if "kpl_跌停" in rec:
+            val = rec["kpl_跌停"]
+            down_source = "kpl_跌停"
+        elif "ll_down" in rec:
+            val = rec["ll_down"]
+        else:
+            continue
+        down_counts.append(val)
+        if val > max_limit_down:
+            max_limit_down = val
+            max_limit_down_date = d
+    limit_down_source = down_source if down_counts else "无数据"
 
     up_cycles = cycle_counts(up_s)
     height_cycles = cycle_counts(height_s)
@@ -397,6 +417,8 @@ def collect_stats(
         "sentiment_counts": sentiment_counts,
         "eligible_days": int(len(eligible_series)),
         "max_limit_down_cnt": max_limit_down,
+        "limit_down_source": limit_down_source,
+        "max_limit_down_date": max_limit_down_date,
         "ice_share": ice_share,
         "boil_days": boil_days,
         "pool_notes": pool_notes,
@@ -440,7 +462,7 @@ def print_report(stats: dict[str, Any]) -> None:
           f"平均周期={stats['up_cycles']['mean_cycle_days']} 天 "
           f"max={stats['up_cycles']['max']} min={stats['up_cycles']['min']}")
     hc = stats["height_cycles"]
-    print(f"  最高板（冻结池）: n={hc['n']} 峰值={hc['n_peaks']} "
+    print(f"  最高板（真实市场高度，池内 max_board_height）: n={hc['n']} 峰值={hc['n_peaks']} "
           f"轮数={hc['n_cycles']} max={hc['max']} min={hc['min']}")
     print(f"  涨停<30 天占比 {stats['ice_share']*100:.1f}% / "
           f"最高板>=7 共 {stats['boil_days']} 天")
@@ -485,6 +507,7 @@ def main() -> None:
             "max_monthly_ret": stats["index"]["max_monthly_ret"],
             "longest_neg_month": stats["index"]["longest_neg_month"],
             "max_limit_down_cnt": stats["max_limit_down_cnt"],
+            "limit_down_source": stats["limit_down_source"],
             "ice_share": stats["ice_share"],
             "boil_days": stats["boil_days"],
             "up_cycles": stats["up_cycles"]["n_cycles"],

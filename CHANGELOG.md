@@ -12,7 +12,8 @@
 - 新增 `tests/test_regime_split_precheck.py`（14 项离线测试通过）。
 - 跑批结论（2026-08-19）：生产 `mom20_pct` down 段 A1/B1 仍过 e1–e6，REF/CTL down 不过 e4；`ma60` down 段仅 34 日全不达 e6；`breadth_z20` down 段 130 日样本最足。证据见 `docs/REGIME_SPLIT_PRECHECK.md`；制度开关/仓位层暂不落地。
 - 新增 `scripts/regime_forward_tracker.py` + `tests/test_regime_forward_tracker.py`（7 项离线测试通过）：前向三线按 daily_log.market_state 分桶追踪交易日/filled/已退出/realized 收益，当前 M6 down 仅 3 笔、S2-6/S2-7 均 0 filled，全部不足 e5/e6，继续观察不判线。
-- 补充 `scripts/window_coverage_audit.py` + `tests/test_window_coverage_audit.py`（20 项离线测试通过）：特征覆盖清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/沸点/多轮周期，代理规则标注 覆盖/部分/缺失）、数据底库起点探测（daily_price 20240901 起，扩窗 3-5 年受数据可得性约束）、情绪周期轮数与月度收益分布；与 regime_split_precheck 分段门禁互补——**约 1.5 年窗口只覆盖半个牛熊的量化证据由本工具输出，鲁棒性判断仍需完整周期/前向验证**。
+- 补充 `scripts/window_coverage_audit.py` + `tests/test_window_coverage_audit.py`（20 项离线测试通过）：特征覆盖清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/沸点/多轮周期，代理规则标注 覆盖/部分/缺失）、数据底库起点探测（逐表 rollback 防级联）、情绪周期轮数与月度收益分布；与 regime_split_precheck 分段门禁互补。
+- 跑批结论（2026-08-19，窗口 20250116..20260818）：特征覆盖=主升浪（连续 up 58 天）/千股跌停（单日最多 603 家，kpl tag=跌停）/情绪沸点（真实最高板≥7 共 75 天，池内 max_board_height）有样本；**缺真熊市（无连续负月）、急牛（单月最高 +8.4%）、情绪冰点（涨停<30 仅 0.3%）**。数据起点：`raw_kpl_list` 20180102 / `raw_limit_list_d` 20191128 / `daily_price` 19901219 / **`raw_kpl_concept_cons` 仅 20241014（题材因子硬墙）** / `raw_stk_auction` 20250116 / `stock_moneyflow` 20210330。扩窗候选：A) 2018 起验证无题材结构因子（旁证不改冻结线）/ B) 探测 `raw_kpl_concept` 起点、评估 kpl_list.theme 重建早期题材扩散 / C) 维持 1.5 年+前向累积（最保守）。详见 `docs/REGIME_SPLIT_PRECHECK.md` §9。
 
 ## 2026-08-19
 ### 方案 A 落地：kpl_list 缺席 → 替代口径预览预案（T 晚出策略，9:25 复核；预览≠下单依据）
