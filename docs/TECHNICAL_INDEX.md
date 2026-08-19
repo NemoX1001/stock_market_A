@@ -233,12 +233,14 @@
 | `docs/REGIME_SPLIT_PRECHECK.md` | Regime 分层预检设计+证据（2026-08-19 跑批完成）：四套 regime 定义天数、A1–A4/B1/CTL 分段 e1–e6、down 段聚焦；结论=down 非 A1/B1 死亡区、CTL 无封单×扩散在 down 不过 e4、ma60 down 段仅 34 日不足 e6、制度开关/仓位层暂不落地 |
 | `scripts/regime_forward_tracker.py` | 前向 regime 分桶样本追踪（2026-08-19，只读本地 0 连库）：读 m6/s26/s27 的 daily_log/trades，按 market_state 累计 up/range/down 日数、交易行、filled、已退出与 realized mean/PF/盈亏比/回撤；e5/e6 进度提示 |
 | `tests/test_regime_forward_tracker.py` | 已通过；7 项离线测试：CSV 缺失、regime 匹配、realized 统计/回撤、filled 语义、progress 计数 |
-| `scripts/regime_history_audit.py` | 上证指数长历史 regime 标定审计（2026-08-19，只读 0 写库）：对比 mom20_pct / ma60 / ma250 / ma250_slope / ma60_ma250 五套定义的连续段、切换频率、单日段占比，并与 2014-15牛、2015-16熊、2018熊、2019-21结构牛、2021-24调整、2024-25修复对拍 |
+| `scripts/regime_history_audit.py` | 上证指数长历史 regime 标定审计（2026-08-19 已跑批，只读 0 写库）：对比 mom20_pct / ma60 / ma250 / ma250_slope / ma60_ma250 五套定义的连续段、切换频率、单日段占比，并与 2014-15牛、2015-16熊、2018熊、2019-21结构牛、2021-24调整、2024-25修复对拍；结论=生产 mom20_pct 太碎不适合作熊市制度开关（2018 熊 down 仅 52%）、ma60 六阶段主导全部正确、需换定义+段长过滤（须 `--start 20100101` 保证 MA250 预热） |
 | `tests/test_regime_history_audit.py` | 已通过；7 项离线测试：ma250/ma250_slope/ma60_ma250 状态、连续段切分、summary 计数与切换、已知阶段主导状态 |
 | `scripts/window_coverage_audit.py` | 研究窗口市场特征覆盖审计（2026-08-19，只读 0 写库）：market_state(up/range/down) 天数分布与连续 up/down 最长段、sentiment 冷/中/热（冻结池 eligible 三分位，同 s2_5）、涨停家数（kpl tag=涨停 优先/limit_list_d 回退）与最高板（池内 max_board_height 列=真实市场高度）波峰-波谷周期轮数（5 日均线平滑）、千股跌停（kpl tag=跌停 优先）、月度指数收益（000001.SH）与连续负月、数据底库起点探测（扩窗到 3-5 年可行性，逐表失败 rollback 不级联）、典型市场特征清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/情绪沸点/多轮情绪周期，代理规则标注 覆盖/部分/缺失）；与 `regime_split_precheck`（分段门禁）互补，前者回答“窗口覆盖了哪些特征/能否扩窗”，后者回答“各 regime 段内是否过 e1–e6” |
 | `tests/test_window_coverage_audit.py` | 已通过；20 项离线测试：tercile/sentiment 分档、波峰-波谷周期计数（含退化输入）、月度收益与连续负月、月度范围过滤、连续段计数、特征清单代理判定边界（覆盖/部分/缺失） |
 | `scripts/probe_kpl_theme_rebuild.py` | kpl_list.theme 题材重建可行性探测（2026-08-19，只读 0 写库）：theme 按年填充率（2018+ ≥98.8%）、重叠窗口 20241014..20260728 逐日对比 theme 重建 vs `raw_kpl_concept_cons` 的当日最大题材涨停成员数与扩散≥3 旗标（一致率 98.9%，判定可行）；SQL join（`cons.con_code=kpl.ts_code`）优先、pandas 兜底+格式诊断（共日数/代码单独匹配/格式占比/样例） |
 | `tests/test_probe_kpl_theme_rebuild.py` | 已通过；7 项离线测试：theme 多分隔符拆分/去重/空值、按日 top_count 与扩散≥3、一致性率计算与空窗口 |
+| `scripts/backfill_index_daily_dry_run.py` | 000001.SH `index_daily` 长历史补数（2026-08-19，默认 dry-run 0 写库）：按年分块拉取 tushare `index_daily`、逐块校验（字段/代码/日期/去重）、与库内已有行做三分类重叠分析（新补/已存在/库有源缺）与 close/pct_chg 一致性抽查；`--apply` 以 `ON CONFLICT DO NOTHING` 只补缺不覆盖，幂等可重跑 |
+| `tests/test_backfill_index_daily.py` | 已通过；17 项离线测试：按年分块边界、单块校验（缺字段/错代码/坏日期/区间外/重复键/空块）、重叠三分类、close/pct_chg 一致性（含 NaN 语义） |
 | `scripts/portfolio_allocation.py` | A 仓位层模拟（2026-08-17，离线 0 连库）：固定双槽/半 Kelly/波动率目标/回撤降杠杆对比；结论=固定双槽与回撤降杠杆 Calmar 最高，半 Kelly/波动率目标降回撤但收益降更多；绝对 final 仅相对排序（A 层无持仓期 mark-to-market） |
 | `tests/test_portfolio_allocation.py` | 已通过；11 项离线测试：Kelly/波动率/回撤仓位分档、双槽跳过第三笔、交易日并集、正收益单槽模拟 |
 | `scripts/theme_lifecycle_features.py` | B 题材生命周期特征构建（2026-08-17，离线读冻结 CSV）：lead 题材 age/hot_num_mom/share_delta/ratio_delta/加速度概念数；输出 `/tmp/theme_lifecycle_features_20260817.csv.gz` |

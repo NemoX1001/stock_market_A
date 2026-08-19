@@ -12,12 +12,13 @@
 - 新增 `tests/test_regime_split_precheck.py`（14 项离线测试通过）。
 - 跑批结论（2026-08-19）：生产 `mom20_pct` down 段 A1/B1 仍过 e1–e6，REF/CTL down 不过 e4；`ma60` down 段仅 34 日全不达 e6；`breadth_z20` down 段 130 日样本最足。证据见 `docs/REGIME_SPLIT_PRECHECK.md`；制度开关/仓位层暂不落地。
 - 新增 `scripts/regime_forward_tracker.py` + `tests/test_regime_forward_tracker.py`（7 项离线测试通过）：前向三线按 daily_log.market_state 分桶追踪交易日/filled/已退出/realized 收益，当前 M6 down 仅 3 笔、S2-6/S2-7 均 0 filled，全部不足 e5/e6，继续观察不判线。
-- 新增 `scripts/regime_history_audit.py` + `tests/test_regime_history_audit.py`（7 项离线测试通过）：指数长历史（默认 20140101 起）对比 5 套 regime 定义连续段与已知牛熊阶段，为是否/如何做真牛熊制度层提供证据；待用户在终端跑库。
+- 新增 `scripts/regime_history_audit.py` + `tests/test_regime_history_audit.py`（7 项离线测试通过）：指数长历史对比 5 套 regime 定义连续段与已知牛熊阶段，为是否/如何做真牛熊制度层提供证据。跑批结论（2026-08-19，窗口 20100104..20260818 共 4037 交易日，`--start 20100101` 保证 MA250 预热）：生产 `mom20_pct` down 段中位 4 日/单日段 35.9%，**不适合当熊市制度开关**（2018 熊内 down 仅 52%、up 13%）；`ma60` 六阶段对拍全部主导正确（段中位 7.5 日）；`ma250_slope` down 段最长但 2015-16 滞后判 range；2021-24 调整五套定义分歧（range/down 混合）。详见 `docs/REGIME_SPLIT_PRECHECK.md` §11。
 - 补充 `scripts/window_coverage_audit.py` + `tests/test_window_coverage_audit.py`（20 项离线测试通过）：特征覆盖清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/沸点/多轮周期，代理规则标注 覆盖/部分/缺失）、数据底库起点探测（逐表 rollback 防级联）、情绪周期轮数与月度收益分布；与 regime_split_precheck 分段门禁互补。
 - 跑批结论（2026-08-19，窗口 20250116..20260818）：特征覆盖=主升浪（连续 up 58 天）/千股跌停（单日最多 603 家，kpl tag=跌停）/情绪沸点（真实最高板≥7 共 75 天，池内 max_board_height）有样本；**缺真熊市（无连续负月）、急牛（单月最高 +8.4%）、情绪冰点（涨停<30 仅 0.3%）**。数据起点：`raw_kpl_list` 20180102 / `raw_limit_list_d` 20191128 / `daily_price` 19901219 / **`raw_kpl_concept_cons` 仅 20241014（题材因子硬墙）** / `raw_stk_auction` 20250116 / `stock_moneyflow` 20210330。扩窗候选：A) 2018 起验证无题材结构因子（旁证不改冻结线）/ B) 探测 `raw_kpl_concept` 起点、评估 kpl_list.theme 重建早期题材扩散 / C) 维持 1.5 年+前向累积（最保守）。详见 `docs/REGIME_SPLIT_PRECHECK.md` §9。
 
 - 新增 `scripts/probe_kpl_theme_rebuild.py` + `tests/test_probe_kpl_theme_rebuild.py`（7 项离线测试通过）：kpl_list.theme 重建题材扩散可行性探测（只读 0 写库；SQL join `cons.con_code=kpl.ts_code` 优先，pandas 兜底+格式诊断）。
 - 跑批结论（2026-08-19，重叠窗口 20241014..20260728 覆盖 435 日）：`kpl_list.theme` 2018+ 填充率 ≥98.8%（2021–2026=100%）；扩散≥3 旗标一致率 **98.9%**（≥95% 门槛）→ **题材硬墙可拆**；但 top_count 系统性正偏（theme−cons 中位 ≈ +5，5 个分歧日均为 theme≥3 而 cons<3），`theme_leader`/候选行级 ge3 需候选级对拍后再定。详见 `docs/REGIME_SPLIT_PRECHECK.md` §10。
+- 新增 `scripts/backfill_index_daily_dry_run.py` + `tests/test_backfill_index_daily.py`（17 项离线测试通过）：000001.SH `index_daily` 长历史补数（默认 dry-run 0 写库；`--apply` 用 `INSERT ... ON CONFLICT DO NOTHING` 只补缺、不覆盖库内已有行；按年分块拉取、逐块校验，库内已有行 close/pct_chg 一致性抽查；运行 JSON 落盘 reports/ 0600）。背景：`index_daily` 库内仅 20200102 起，`regime_history_audit` 与扩窗后策略 market_state 均需 2020 前指数日线；补数后可跑 2014+ 指数长历史标定。
 ## 2026-08-19
 ### 方案 A 落地：kpl_list 缺席 → 替代口径预览预案（T 晚出策略，9:25 复核；预览≠下单依据）
 

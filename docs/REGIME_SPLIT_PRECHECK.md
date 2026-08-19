@@ -182,18 +182,48 @@ S2-7 均 0 filled，全部远低于 e5(n>=30)/e6(段日>=40)，不形成任何 r
   覆盖待核）、`stock_moneyflow` 20210330（BC1 资金流因子，无回填工具）、
   `raw_stk_auction` 20250116（仅记账/竞价回填）。扩窗到哪一年 = 下一决策点。
 
-## 11. 指数长历史标定（待跑批）
+## 11. 指数长历史标定（regime_history_audit，2026-08-19 已跑批）
 
+工具：`scripts/regime_history_audit.py`（只读 0 写库）。前置：`index_daily`
+长历史补齐（`scripts/backfill_index_daily_dry_run.py`，000001.SH 19900102 起
+8706 行，2020+ 已有 1603 行与源端 close/pct_chg 一致 ✅）。
+
+窗口 20100104..20260818，4037 个交易日。**必须 `--start 20100101` 起**：
+MA250 家族需 250 日预热，默认 20140101 会让 2014-15 牛阶段 ma250 只覆盖
+2015 段（104/0/0），改用 2010 起后为 217/0/37。
+
+### 11.1 状态分布与连续段
+| 定义 | up | range | down | up 段中位 | down 段中位 | down 单日段占比 |
+|---|---|---|---|---|---|---|
+| `mom20_pct`（生产） | 35.2% | 34.0% | 30.8% | 3.5 日 | 4.0 日 | 35.9% |
+| `ma60` | 36.4% | 27.9% | 33.7% | 7.5 日 | 7.5 日 | 20.6% |
+| `ma250` | 49.7% | — | 44.1% | 4.0 日 | 3.0 日 | 29.8% |
+| `ma250_slope` | 39.5% | 18.7% | 35.2% | 5.0 日 | 18.0 日 | 25.0% |
+| `ma60_ma250` | 30.1% | 39.4% | 24.3% | 8.0 日 | 7.0 日 | 25.0% |
+
+### 11.2 已知阶段对拍（主导状态）
+| 阶段 | mom20_pct | ma60 | ma250 | ma250_slope | ma60_ma250 |
+|---|---|---|---|---|---|
+| 2014-15牛 | up ✅ | up ✅ | up ✅ | up ✅ | up ✅ |
+| 2015-16熊 | down ✅ | down ✅ | down ✅ | range ⚠️ 滞后 | range ⚠️ 滞后 |
+| 2018熊 | down ✅ | down ✅ | down ✅ | down ✅ | down ✅ |
+| 2019-21结构牛 | up ✅ | up ✅ | up ✅ | up ✅ | range ⚠️ |
+| 2021-24调整 | range | down | down | down | range（分歧=震荡阴跌混合） |
+| 2024-25修复 | up ✅ | up ✅ | up ✅ | up ✅ | up ✅ |
+
+### 11.3 结论
+- **生产 `mom20_pct` 不适合当熊市制度开关**：2018 熊内 down 仅 118/226 日≈52%、
+  up 29 日≈13%（`market_state != up` 门禁在真熊市只挡住约 1/7 交易日）；且
+  down 段中位 4 日、单日段占比 35.9%，是短周期摆动而非宏观熊市。
+- 若做真牛熊制度层，候选：`ma60`（段中位 7.5 日、六阶段对拍全部主导正确）或
+  `ma250_slope`（down 段最长 18/325 日，但 2015-16 因 MA 滞后判 range）。
+  制度开关需「换定义 + 段长过滤」，不能沿用生产口径。
+- 扩窗可行性：指数 1990+ 已备，2014+ 有真牛（2014-15）、真熊（2015-16、2018）
+  可回测；回测与制度开关是两件事——回测可直接跑冻结策略于熊市逐日数据，
+  制度开关只在需要空仓/降仓决策时介入（本仓库暂不落地，见 §6）。
+
+复跑命令：
 ```bash
-venv/bin/python scripts/regime_history_audit.py --database stock_db
+venv/bin/python scripts/regime_history_audit.py --database stock_db \
+  --start 20100101 --output reports/regime_history_audit_2010_2026.json
 ```
-
-默认 `20140101` 起；可选：
-
-```bash
-venv/bin/python scripts/regime_history_audit.py --database stock_db   --start 20100101 --end 20260814   --output reports/regime_history_audit.json
-```
-
-对拍定义：`mom20_pct` / `ma60` / `ma250` / `ma250_slope` /
-`ma60_ma250`；对拍阶段：2014-15 牛、2015-16 熊、2018 熊、
-2019-21 结构牛、2021-24 调整、2024-25 修复。
