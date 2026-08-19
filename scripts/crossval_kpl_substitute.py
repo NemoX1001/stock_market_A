@@ -26,6 +26,11 @@ stock_basic + stock_moneyflow —— 能否与完整口径（再加 raw_kpl_list
 运行：venv/bin/python scripts/crossval_kpl_substitute.py --database stock_db
       [--start-date 20250116] [--end-date YYYYMMDD] [--lines a1,m6]
       [--ntm-gap-max N] [--ntm-protect-streak] [--concept-has-u-dp]
+      [--theme-sub]
+--theme-sub：切换对拍对象为「题材重建 vs 完整口径」——sub 侧事件层与完整口径
+完全相同，仅概念层改用 kpl_list.theme 重建（theme 多值拆分，成员=tag=涨停，
+hot_num 置 0）；逐候选对比 theme_leader/theme_diffusion_ge3 及 a1–b1/m6 信号，
+量化题材源切换对判定线的实际影响（不含 bc1）。
 输出：控制台汇总 + reports/crossval_kpl_substitute_<start>_<end>_<ts>.json
       + reports/crossval_kpl_substitute_diffs_<start>_<end>_<ts>.csv
 数据库写入：0 行；只读事务。
@@ -46,6 +51,7 @@ from sqlalchemy import text
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
+from probe_kpl_theme_rebuild import split_themes  # noqa: E402
 from board_ladder_v2 import board_streak_from_event  # noqa: E402
 from fill_m6_trades import main_l1_f4_signal_mask  # noqa: E402
 from limit_list_d_publication import (  # noqa: E402
@@ -536,6 +542,37 @@ def load_limit_pattern(
 # 信号装配（复用冻结 pipeline，只读）
 # ---------------------------------------------------------------------------
 
+THEME_CONCEPT_COLUMNS = ("trade_date", "ts_code", "name", "con_code",
+                          "hot_num")
+
+
+def theme_concept_frame(event_frame: pd.DataFrame) -> pd.DataFrame:
+    """用 kpl_list.theme 重建概念层帧（题材=概念，成员=tag=涨停 的股票）。
+
+    event_frame 为 raw_kpl_list 当日帧（load_concept_sources 输出，含
+    tag/theme）；theme 多值拆分后每只涨停股按其每个题材各记一行；hot_num
+    无源端（置 0——A线/M6 判定不用 hot_num，仅 max_hot_num 记录列）。
+    """
+    required = {"trade_date", "ts_code", "tag", "theme"}
+    if event_frame is None or event_frame.empty or not required.issubset(
+            event_frame.columns):
+        return pd.DataFrame(columns=list(THEME_CONCEPT_COLUMNS))
+    up = event_frame[event_frame["tag"].eq("涨停")].copy()
+    rows: list[dict[str, Any]] = []
+    for _, row in up.iterrows():
+        for theme in split_themes(row.get("theme")):
+            rows.append({
+                "trade_date": str(row["trade_date"]),
+                "ts_code": theme,
+                "name": theme,
+                "con_code": str(row["ts_code"]),
+                "hot_num": 0,
+            })
+    if not rows:
+        return pd.DataFrame(columns=list(THEME_CONCEPT_COLUMNS))
+    return pd.DataFrame(rows)
+
+
 def candidate_keys_from(day_events: pd.DataFrame,
                         day_prices: pd.DataFrame) -> set[tuple[str, str]]:
     keys: set[tuple[str, str]] = set()
@@ -860,6 +897,7 @@ def run_window(
     concept_has_u_dp: bool = False,
     ntm_protect_streak: bool = False,
     ntm_mode: str = "comb",
+    theme_sub: bool = False,
 ) -> dict[str, Any]:
     trade_days = [
         str(day) for day in conn.execute(text(
@@ -1044,13 +1082,24 @@ def run_window(
                     day_prices, basic_info, sh_index_pct, market_state_value,
                     lines,
                 )
-                sub_frame, sub_signals = assemble_side_signals(
-                    conn, day_sub, prev_first_board_codes, promotion_count,
-                    concept_frame, sub_event_frame,
-                    concept_frame_prev, prev_sub_event_frame,
-                    day_prices, basic_info, sh_index_pct, market_state_value,
-                    lines,
-                )
+                if theme_sub:
+                    # 事件层同一份，仅概念层换为 theme 重建（成员=涨停股）
+                    sub_concept_frame = theme_concept_frame(orig_event_frame)
+                    sub_frame, sub_signals = assemble_side_signals(
+                        conn, day_orig, prev_first_board_codes,
+                        promotion_count, sub_concept_frame, orig_event_frame,
+                        pd.DataFrame(), pd.DataFrame(),
+                        day_prices, basic_info, sh_index_pct,
+                        market_state_value, lines,
+                    )
+                else:
+                    sub_frame, sub_signals = assemble_side_signals(
+                        conn, day_sub, prev_first_board_codes, promotion_count,
+                        concept_frame, sub_event_frame,
+                        concept_frame_prev, prev_sub_event_frame,
+                        day_prices, basic_info, sh_index_pct, market_state_value,
+                        lines,
+                    )
             except RuntimeError as exc:
                 skipped.append({
                     "trade_date": trade_date, "reason": f"assemble: {exc}",
@@ -1097,6 +1146,11 @@ def run_window(
                     "sub": sorted(s),
                 }
             day_signal_results.append(day_result)
+        elif theme_sub:
+            # theme-sub 双口径都需要 raw_kpl_list（事件+theme），缺席直接跳过
+            skipped.append({
+                "trade_date": trade_date, "reason": "no_kpl",
+            })
         else:
             # kpl 缺席日：替代口径演示（原口径缺则停，无对比对象）
             kpl_missing_days += 1
@@ -1136,16 +1190,26 @@ def run_window(
     primary = [ln for ln in ("a1", "m6") if ln in lines]
     gates = [signal_level[ln]["gate_pass"] for ln in primary
              if signal_level[ln]["days_compared"] > 0]
-    conclusion = "替代口径可用" if (
-        row_rate is not None and row_rate >= min_consistency
-        and gates and all(gates)
-    ) else "替代口径暂不可用（见差异类与示例）"
+    if theme_sub:
+        conclusion = "主题重建口径可用" if (
+            row_rate is not None and row_rate >= min_consistency
+            and gates and all(gates)
+        ) else "主题重建口径暂不可用（见差异类与示例）"
+    else:
+        conclusion = "替代口径可用" if (
+            row_rate is not None and row_rate >= min_consistency
+            and gates and all(gates)
+        ) else "替代口径暂不可用（见差异类与示例）"
 
     return (
         {
-        "tool": "crossval_kpl_substitute",
+        "tool": ("crossval_kpl_theme_substitute" if theme_sub
+                 else "crossval_kpl_substitute"),
         "window": {"start_date": start_date, "end_date": end_date},
         "caliber": (
+            "sub=概念层用kpl_list.theme重建（theme多值拆分、成员=tag=涨停、"
+            "hot_num=0）; orig=完整口径raw_kpl_concept_cons；事件层两侧完全相同"
+            if theme_sub else
             "substitute=T晚仅limit_list_d+daily_price+kpl_concept_cons+"
             "index_daily+stock_basic+stock_moneyflow（kpl缺席设计内）; "
             "orig=完整口径含raw_kpl_list"
@@ -1216,6 +1280,10 @@ def main() -> None:
     parser.add_argument("--concept-has-u-dp", action="store_true",
                         help="概念层 has_u 用日线 is_limit 全市场补齐"
                              "（kpl-only 股票影响题材扩散/领涨/热度）")
+    parser.add_argument("--theme-sub", action="store_true",
+                        help="对拍对象改为「题材重建 vs 完整口径」（候选级："
+                             "sub 侧仅概念层换 kpl_list.theme 重建，事件层"
+                             "两侧相同；仅 a1/a2/a3/a4/b1/m6，不含 bc1）")
     parser.add_argument("--output-dir", type=Path,
                         default=PROJECT_ROOT / "reports")
     args = parser.parse_args()
@@ -1224,6 +1292,11 @@ def main() -> None:
     unknown = [ln for ln in lines if ln not in LINES]
     if unknown:
         raise RuntimeError(f"未知线: {unknown}")
+    if args.theme_sub and "bc1" in lines:
+        raise RuntimeError(
+            "--theme-sub 暂不支持 bc1（题材热度增量依赖概念热度，theme 重建"
+            "无 hot_num 源）"
+        )
 
     engine = engine_for_database(database_name)
     with engine.connect() as conn:
@@ -1238,6 +1311,7 @@ def main() -> None:
             args.min_signal_consistency, args.max_examples_per_class,
             args.ntm_gap_max, args.concept_has_u_dp,
             args.ntm_protect_streak, args.ntm_mode,
+            theme_sub=args.theme_sub,
         )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")

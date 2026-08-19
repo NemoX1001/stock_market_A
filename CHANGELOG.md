@@ -19,6 +19,8 @@
 - 新增 `scripts/probe_kpl_theme_rebuild.py` + `tests/test_probe_kpl_theme_rebuild.py`（7 项离线测试通过）：kpl_list.theme 重建题材扩散可行性探测（只读 0 写库；SQL join `cons.con_code=kpl.ts_code` 优先，pandas 兜底+格式诊断）。
 - 跑批结论（2026-08-19，重叠窗口 20241014..20260728 覆盖 435 日）：`kpl_list.theme` 2018+ 填充率 ≥98.8%（2021–2026=100%）；扩散≥3 旗标一致率 **98.9%**（≥95% 门槛）→ **题材硬墙可拆**；但 top_count 系统性正偏（theme−cons 中位 ≈ +5，5 个分歧日均为 theme≥3 而 cons<3），`theme_leader`/候选行级 ge3 需候选级对拍后再定。详见 `docs/REGIME_SPLIT_PRECHECK.md` §10。
 - 新增 `scripts/backfill_index_daily_dry_run.py` + `tests/test_backfill_index_daily.py`（17 项离线测试通过）：000001.SH `index_daily` 长历史补数（默认 dry-run 0 写库；`--apply` 用 `INSERT ... ON CONFLICT DO NOTHING` 只补缺、不覆盖库内已有行；按年分块拉取、逐块校验，库内已有行 close/pct_chg 一致性抽查；运行 JSON 落盘 reports/ 0600）。背景：`index_daily` 库内仅 20200102 起，`regime_history_audit` 与扩窗后策略 market_state 均需 2020 前指数日线；补数后可跑 2014+ 指数长历史标定。
+- `crossval_kpl_substitute.py` 新增 `--theme-sub` 模式 + `tests/test_crossval_theme_substitute.py`（5 项离线测试通过）：候选级对拍「题材重建 vs 完整口径」——sub 侧事件层与完整口径完全相同，仅概念层改用 kpl_list.theme 重建（theme 多值拆分、成员=tag=涨停、hot_num=0）；逐候选对比 theme_leader/theme_diffusion_ge3 及 a1–b1/m6 信号，量化题材源切换对判定线的实际影响（不含 bc1；kpl 缺席日跳过）。前置结论：重叠窗口日级扩散≥3 一致率 98.9%（`probe_kpl_theme_rebuild`），本模式补候选级证据。
+- 跑批结论（2026-08-19，`crossval_kpl_substitute --theme-sub`，窗口 20241014..20260818 共 448 日）：候选级行级一致率 42.58%（差异全为 concept 类），信号级一致率 a1=62.15% / a2=8.88% / a3=70.45% / a4=63.21% / b1=61.03% / m6=10.89%，全部远低于 95% 门禁 → **kpl_list.theme 重建题材因子不可行**（日级代理 98.9% 是误导：theme 为涨停股动态标签 vs cons 静态成分，候选归属/领涨判定系统性不同）。题材硬墙 20241014 为源端硬墙（20241008–11 探测 API 为空）无法回填 → 冻结策略本体无法扩窗到 2024-10 前；后续方向：A 无题材结构因子旁证 / C 维持+前向累积（推荐）/ 换题材源（ths 概念）需另做对拍。详见 `docs/REGIME_SPLIT_PRECHECK.md` §10.3。
 ## 2026-08-19
 ### 方案 A 落地：kpl_list 缺席 → 替代口径预览预案（T 晚出策略，9:25 复核；预览≠下单依据）
 
