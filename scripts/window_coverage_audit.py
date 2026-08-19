@@ -508,6 +508,7 @@ def main() -> None:
             "longest_neg_month": stats["index"]["longest_neg_month"],
             "max_limit_down_cnt": stats["max_limit_down_cnt"],
             "limit_down_source": stats["limit_down_source"],
+            "max_limit_down_date": stats["max_limit_down_date"],
             "ice_share": stats["ice_share"],
             "boil_days": stats["boil_days"],
             "up_cycles": stats["up_cycles"]["n_cycles"],
