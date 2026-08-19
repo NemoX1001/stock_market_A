@@ -153,8 +153,9 @@ def main() -> None:
             run_step(step)
     except subprocess.CalledProcessError as exc:
         print(f"\n❌ 流程中断：{exc.cmd[1]} 失败（返回码 {exc.returncode}）")
-        print("   修复后重跑本流程（幂等）；若为数据缺口日（如 limit_list_d 缺日），")
-        print("   三条策略线按设计停止，补齐数据后再跑。")
+        print("   修复后重跑本流程（幂等）。kpl_list 缺席已按方案 A 降级为")
+        print("   预览预案（不中断，标注待 9:25 复核）；其余源（limit_list_d /")
+        print("   kpl_concept_cons / stk_auction 等）仍缺则停，补齐后重跑。")
         sys.exit(1)
 
     target_xlsx = (

@@ -341,9 +341,14 @@ def event_day_status(conn: Any, trade_date: str) -> tuple[str, str]:
 
 
 def daily_signal_frame(
-    conn: Any, trade_date: str, selection: str = "main"
+    conn: Any, trade_date: str, selection: str = "main",
+    use_substitute: bool = False,
 ) -> pd.DataFrame:
-    """单日库复刻 v2+S2 信号（与 m6_daily_signal.main 同源，供窗口重放）。"""
+    """单日库复刻 v2+S2 信号（与 m6_daily_signal.main 同源，供窗口重放）。
+
+    use_substitute=True：kpl 缺席时用替代口径装配预览帧（preview=1），
+    供 run_m6_daily 预览模式与验收器复用（见 kpl_substitute_preview）。
+    """
     days_desc = recent_trading_days(conn, trade_date, 21)
     if not days_desc or days_desc[0] != trade_date:
         raise RuntimeError(f"{trade_date} 不是 daily_price 中的交易日")
@@ -351,6 +356,12 @@ def daily_signal_frame(
     prev_date = days[-2] if len(days) > 1 else None
     if prev_date is None:
         raise RuntimeError(f"{trade_date} 没有前序交易日，无法计算晋级率")
+    if use_substitute:
+        from kpl_substitute_preview import substitute_day_artifacts
+        artifacts = substitute_day_artifacts(
+            conn, trade_date, days, prev_date, selection=selection,
+        )
+        return artifacts["frame"]
 
     event_source = load_event_sources(conn, prev_date, trade_date)
     events = event_rows_to_normalized(event_source)
@@ -398,11 +409,13 @@ def daily_signal_frame(
     theme_leader_map, csd_group = concept_theme_features(
         concept_frame, event_frame, candidate_keys
     )
-    return assemble_day_signal(
+    frame = assemble_day_signal(
         day_events, prev_first_board_codes, promotion_count,
         theme_leader_map, csd_group, day_prices, basic_info,
         sh_index_pct, market_state_value, selection=selection,
     )
+    frame["preview"] = 0
+    return frame
 
 
 def line_metrics(net_returns: list[float]) -> dict[str, Any]:

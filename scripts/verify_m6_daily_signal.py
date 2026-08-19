@@ -75,15 +75,23 @@ def rebuild_row_hash(frame: pd.DataFrame,
 def check_schema(frame: pd.DataFrame) -> str:
     """校验列契约并返回版本：full=含位置观察列（2026-08-16 起）；
     legacy=旧契约（无位置观察列），保留历史产物可复验，位置列按空填充。"""
-    legacy = [c for c in SIGNAL_COLUMNS if c not in POSITION_COLUMNS]
+    had_preview = "preview" in frame.columns
+    legacy = [c for c in SIGNAL_COLUMNS
+              if c not in POSITION_COLUMNS and c != "preview"]
+    no_preview = [c for c in SIGNAL_COLUMNS if c != "preview"]
     if list(frame.columns) == SIGNAL_COLUMNS:
+        contract = "full"
+    elif list(frame.columns) == no_preview:
+        frame["preview"] = 0
         contract = "full"
     elif list(frame.columns) == legacy:
         for column in POSITION_COLUMNS:
             frame[column] = None
+        frame["preview"] = 0
         contract = "legacy"
     else:
-        raise RuntimeError("信号 CSV 列序与契约不一致（full 或 legacy）")
+        raise RuntimeError(
+            "信号 CSV 列序与契约不一致（full / no-preview / legacy）")
     keys = list(zip(*(frame[column] for column in BUSINESS_KEYS)))
     if len(keys) != len(set(keys)):
         raise RuntimeError("信号 CSV 业务键不唯一")
@@ -92,7 +100,10 @@ def check_schema(frame: pd.DataFrame) -> str:
         raise RuntimeError("信号 CSV 行哈希格式不合规")
     hash_columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
     if contract == "legacy":
-        hash_columns = [c for c in hash_columns if c not in POSITION_COLUMNS]
+        hash_columns = [c for c in hash_columns
+                        if c not in POSITION_COLUMNS and c != "preview"]
+    elif not had_preview:
+        hash_columns = [c for c in hash_columns if c != "preview"]
     rebuilt = rebuild_row_hash(frame, hash_columns)
     if not (rebuilt == frame["row_hash"]).all():
         raise RuntimeError("信号 CSV 行哈希复算不一致")
@@ -165,6 +176,71 @@ def frozen_cross_check(frame: pd.DataFrame, frozen_path: Path) -> None:
         )
 
 
+def recompute_frame(
+    conn: Any, trade_date: str, selection: str,
+    days: list[str], prev_date: str, use_substitute: bool,
+) -> pd.DataFrame:
+    """独立重算 T 日信号帧（完整口径 / kpl 缺席替代口径预览）。"""
+    if use_substitute:
+        from kpl_substitute_preview import substitute_day_artifacts
+        return substitute_day_artifacts(
+            conn, trade_date, days, prev_date, selection=selection,
+        )["frame"]
+    event_source = load_event_sources(conn, prev_date, trade_date)
+    events = event_rows_to_normalized(event_source)
+    day_events = events[events["trade_date"] == trade_date].copy()
+    prev_events = events[events["trade_date"] == prev_date].copy()
+    prev_first_board_codes = set(
+        str(code) for code in
+        prev_events.loc[
+            (prev_events["event_type"] == "U")
+            & (pd.to_numeric(
+                prev_events["ll_limit_times"], errors="coerce") == 1),
+            "ts_code",
+        ]
+    )
+    day_prices = load_day_prices(conn, trade_date)
+    promotion_count = 0
+    if prev_first_board_codes:
+        prev_df = day_prices[day_prices["ts_code"].isin(prev_first_board_codes)]
+        promotion_count = int((prev_df["limit_times"] >= 2).sum())
+    concept_frame, event_frame = load_concept_sources(conn, trade_date)
+    basic_info = load_stock_basic(conn)
+    sh_index = load_sh_index(conn, days)
+    sh_map = {
+        str(row.trade_date): to_float(row.pct_chg)
+        for row in sh_index.itertuples(index=False)
+    }
+    cum20 = sh_cum20_single(sh_map, days)
+    market_state_value = market_state(cum20, load_s2_contract())
+    sh_index_pct = sh_map.get(trade_date)
+
+    candidate_keys: set[tuple[str, str]] = set()
+    dp_index = day_prices.set_index("ts_code").index
+    for _, event in day_events[day_events["event_type"] == "U"].iterrows():
+        streak = board_streak_from_event(event)
+        if streak is None or pd.isna(streak) or int(streak) > 4:
+            continue
+        ts_code = str(event["ts_code"])
+        if ts_code in dp_index:
+            candidate_keys.add((trade_date, ts_code))
+
+    theme_leader_map, csd_group = concept_theme_features(
+        concept_frame, event_frame, candidate_keys
+    )
+    position_map = load_position_features(
+        conn, trade_date, [code for _, code in candidate_keys]
+    )
+    frame = assemble_day_signal(
+        day_events, prev_first_board_codes, promotion_count,
+        theme_leader_map, csd_group, day_prices, basic_info,
+        sh_index_pct, market_state_value, selection=selection,
+        position_map=position_map,
+    )
+    frame["preview"] = 0
+    return frame
+
+
 def verify_signal_csv(
     signal_path: Path,
     database: str,
@@ -193,56 +269,14 @@ def verify_signal_csv(
         if prev_date is None:
             raise RuntimeError(f"{trade_date} 没有前序交易日")
 
-        event_source = load_event_sources(conn, prev_date, trade_date)
-        events = event_rows_to_normalized(event_source)
-        day_events = events[events["trade_date"] == trade_date].copy()
-        prev_events = events[events["trade_date"] == prev_date].copy()
-        prev_first_board_codes = set(
-            str(code) for code in
-            prev_events.loc[
-                (prev_events["event_type"] == "U")
-                & (pd.to_numeric(prev_events["ll_limit_times"], errors="coerce") == 1),
-                "ts_code",
-            ]
+        from kpl_substitute_preview import preview_required
+        preview_expected = bool(preview_required(conn, trade_date))
+        rebuilt = recompute_frame(
+            conn, trade_date, selection, days, prev_date,
+            use_substitute=preview_expected,
         )
-        day_prices = load_day_prices(conn, trade_date)
-        promotion_count = 0
-        if prev_first_board_codes:
-            prev_df = day_prices[day_prices["ts_code"].isin(prev_first_board_codes)]
-            promotion_count = int((prev_df["limit_times"] >= 2).sum())
-        concept_frame, event_frame = load_concept_sources(conn, trade_date)
-        basic_info = load_stock_basic(conn)
-        sh_index = load_sh_index(conn, days)
-        sh_map = {
-            str(row.trade_date): to_float(row.pct_chg)
-            for row in sh_index.itertuples(index=False)
-        }
-        cum20 = sh_cum20_single(sh_map, days)
-        market_state_value = market_state(cum20, load_s2_contract())
-        sh_index_pct = sh_map.get(trade_date)
-
-        candidate_keys: set[tuple[str, str]] = set()
-        dp_index = day_prices.set_index("ts_code").index
-        for _, event in day_events[day_events["event_type"] == "U"].iterrows():
-            streak = board_streak_from_event(event)
-            if streak is None or pd.isna(streak) or int(streak) > 4:
-                continue
-            ts_code = str(event["ts_code"])
-            if ts_code in dp_index:
-                candidate_keys.add((trade_date, ts_code))
-
-        theme_leader_map, csd_group = concept_theme_features(
-            concept_frame, event_frame, candidate_keys
-        )
-        position_map = load_position_features(
-            conn, trade_date, [code for _, code in candidate_keys]
-        )
-        rebuilt = assemble_day_signal(
-            day_events, prev_first_board_codes, promotion_count,
-            theme_leader_map, csd_group, day_prices, basic_info,
-            sh_index_pct, market_state_value, selection=selection,
-            position_map=position_map,
-        )
+        market_state_value = str(rebuilt["market_state"].iloc[0]) \
+            if len(rebuilt) else ""
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
         ).scalar_one())
@@ -250,6 +284,14 @@ def verify_signal_csv(
 
     if read_only != "on":
         raise RuntimeError("验收器必须运行在只读事务中")
+
+    csv_preview = str(frame["preview"].iloc[0]).strip().lower() in ("1", "true")
+    if csv_preview != preview_expected:
+        raise RuntimeError(
+            f"信号 CSV 预览标记与库态不一致：CSV preview={int(csv_preview)} "
+            f"vs 库内 kpl 缺席={int(preview_expected)}"
+            "（预览信号应在 kpl 缺席时生成，正式信号应在完整口径下生成）"
+        )
 
     compare_columns = [
         "excluded", "theme_leader", "board_streak", "layer", "up_limit",

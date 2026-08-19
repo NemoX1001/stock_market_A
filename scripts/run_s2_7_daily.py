@@ -159,6 +159,12 @@ def append_bc1_sheets(
             "（up_limit）且非一字板 → 按挂单价买入；竞价 > 应挂单价 → "
             "不追价。请按「⏰9：25预案·BC1」sheet 逐笔执行并记录。"
         )
+    if meta.get("preview_note"):
+        conclusion = (
+            f"⚠️ 以上为预览信号（kpl_list 缺席，替代口径）："
+            f"待 9:25 完整口径复核后以正式信号为准，预览≠下单依据。"
+            f"{conclusion}"
+        )
 
     ws = workbook.create_sheet(STRATEGY_SHEET, strategy_index)
     ws.sheet_view.showGridLines = False
@@ -171,6 +177,9 @@ def append_bc1_sheets(
         f"{meta['generated_at']}｜T+1 来源：{meta['t1_source_label']}｜"
         f"信号来源：s27/signals/T_{meta['trade_date']}.csv"
     )
+    if meta.get("preview_note"):
+        ws["A3"] = f"⚠️ {meta['preview_note']}"
+        ws["A3"].font = Font(bold=True, color="FF0000")
     ws["A4"] = "【核心结论】"
     ws["A4"].font = Font(bold=True)
     ws["A5"] = conclusion
@@ -215,6 +224,9 @@ def append_bc1_sheets(
     ws.sheet_view.showGridLines = False
     ws["A1"] = f"9:25 竞价预案·BC1（T+1={meta['t1_date']}）"
     ws["A1"].font = Font(bold=True, size=13)
+    if meta.get("preview_note"):
+        ws["A2"] = f"⚠️ {meta['preview_note']}"
+        ws["A2"].font = Font(bold=True, color="FF0000")
     ws["A2"] = (
         "总纲：与 M6/S2-6 同一撮合口径（T 日涨停排队买 → T+1 开盘卖，20bp）；"
         "BC1 无空仓规则，有 bc1 信号即有挂单预案，但仍以 9:25 实际竞价为准；"
@@ -274,6 +286,10 @@ def build_md_card(meta: dict[str, Any], signals: pd.DataFrame) -> str:
         "",
         f"- 生成时间：{meta['generated_at']} ｜ 数据截至：{meta['trade_date']}"
         f"（run_daily 后）｜ T+1 来源：{meta['t1_source_label']}",
+    ]
+    if meta.get("preview_note"):
+        lines.append(f"- ⚠️ {meta['preview_note']}")
+    lines += [
         f"- 判定线 bc1 信号：{meta['signal_count']} 笔 ｜ a1={meta['a1']} "
         f"bc1={meta['bc1']}",
         f"- 情绪档：{meta['sentiment']} ｜ 大盘：{meta['market_state']} ｜ "
@@ -341,15 +357,20 @@ def main() -> None:
 
     with engine.connect() as conn:
         transaction = conn.begin()
+        from kpl_substitute_preview import preview_note
         actual_database, database_user = require_read_only(conn)
         if actual_database != database_name:
             raise RuntimeError("实际数据库与编排工具目标不一致")
         trade_date = args.date or latest_trading_day(conn)
         stale = freshness_check(conn, trade_date)
-        if stale:
+        # 方案 A：kpl_list 缺席 → 预览模式（替代口径出预案，9:25 复核）
+        preview_mode = bool(stale) and set(stale) == {"raw_kpl_list"}
+        hard_stale = {k: v for k, v in stale.items() if k != "raw_kpl_list"}
+        if hard_stale:
             raise RuntimeError(
                 "数据未就绪（缺则停，请先运行 run_daily 补齐）："
-                + "；".join(f"{source} {note}" for source, note in stale.items())
+                + "；".join(f"{source} {note}"
+                           for source, note in hard_stale.items())
             )
         t1_date, t1_source = resolve_next_trading_day(conn, trade_date)
         signal_path = args.signals_dir / f"T_{trade_date}.csv"
@@ -360,15 +381,34 @@ def main() -> None:
             )
         frame = load_bc1_signal_csv(signal_path)
         signals = frame[bc1_signal_mask(frame)].copy()
-        all_files = sorted(args.signals_dir.glob("T_*.csv"))
-        all_signals = pd.concat(
-            [load_bc1_signal_csv(path) for path in all_files],
-            ignore_index=True,
-        )
-        all_signals = all_signals[bc1_signal_mask(all_signals)].copy()
-        prefill_rows = prefilled_rows_from_signals(
-            conn, all_signals, t1_overrides={trade_date: t1_date}
-        )
+        if len(frame):
+            csv_preview = (
+                str(frame["preview"].iloc[0]).strip() == "1"
+                if "preview" in frame.columns else False
+            )
+            if csv_preview != preview_mode:
+                raise RuntimeError(
+                    f"信号 CSV 预览标记与库态不一致：CSV preview={int(csv_preview)} "
+                    f"vs 库内 kpl 缺席={int(preview_mode)}；请重新运行 "
+                    "s2_7_daily_signal.py 后再编排"
+                )
+        if preview_mode:
+            # 预览≠下单依据：不预登记 trades 行；9:25 完整口径重跑后正式预填
+            prefill_rows = pd.DataFrame()
+        else:
+            all_files = sorted(args.signals_dir.glob("T_*.csv"))
+            all_signals = pd.concat(
+                [load_bc1_signal_csv(path) for path in all_files],
+                ignore_index=True,
+            )
+            if "preview" in all_signals.columns:
+                all_signals = all_signals[
+                    ~all_signals["preview"].astype(str).eq("1")
+                ].copy()
+            all_signals = all_signals[bc1_signal_mask(all_signals)].copy()
+            prefill_rows = prefilled_rows_from_signals(
+                conn, all_signals, t1_overrides={trade_date: t1_date}
+            )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
         ).scalar_one())
@@ -409,6 +449,8 @@ def main() -> None:
         if len(frame) else 0,
         "seal_med": seal_med,
         "b_share_threshold": fmt(B_SHARE_THRESHOLD),
+        "preview_mode": preview_mode,
+        "preview_note": preview_note() if preview_mode else "",
     }
     append_bc1_sheets(
         source_xlsx, target_xlsx, meta,
@@ -417,13 +459,20 @@ def main() -> None:
     card = build_md_card(meta, signals)
     card_path = write_md_card(card, args.plans_dir, t1_date)
 
-    print(f"S2-7 每日编排（{trade_date} 收盘 → T+1={t1_date}）完成")
+    print(f"S2-7 每日编排（{trade_date} 收盘 → T+1={t1_date}）"
+          f"{'（预览，待 9:25 复核）' if preview_mode else ''}完成")
+    if preview_mode:
+        print(f"  ⚠️ kpl_list 缺席：替代口径预览预案，待 9:25 完整口径复核；"
+              f"预览≠下单依据")
     print(f"  信号来源: {signal_path}")
     print(f"  bc1 可成交={len(signals)} / a1={meta['a1']} / bc1={meta['bc1']}")
     print(f"  情绪档={meta['sentiment']} / 大盘={meta['market_state']} / "
           f"最高板={meta['max_board_height']}")
-    print(f"  trades 预登记: {args.trades_path}（{len(trades)} 行，"
-          f"今日新增 {len(prefill_rows)} 行）")
+    if preview_mode:
+        print(f"  trades 预登记: 预览模式跳过（9:25 完整口径复核后正式预填）")
+    else:
+        print(f"  trades 预登记: {args.trades_path}（{len(trades)} 行，"
+              f"今日新增 {len(prefill_rows)} 行）")
     print(f"  Excel: {target_xlsx}（追加 {STRATEGY_SHEET}/{PLAN_SHEET}）")
     print(f"  速览卡: {card_path}")
     print(f"  数据库写入：0 行 / transaction_read_only={read_only}")

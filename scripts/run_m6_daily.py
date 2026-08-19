@@ -280,6 +280,12 @@ def append_plan_sheets(
             "（up_limit）且非一字板 → 按挂单价买入；竞价 > 应挂单价 → "
             "不追价。请按「⏰9：25预案」sheet 逐笔执行并记录。"
         )
+    if meta.get("preview_note"):
+        conclusion = (
+            f"⚠️ 以上为预览信号（kpl_list 缺席，替代口径）："
+            f"待 9:25 完整口径复核后以正式信号为准，预览≠下单依据。"
+            f"{conclusion}"
+        )
 
     ws = workbook.create_sheet(STRATEGY_SHEET, strategy_index)
     ws.sheet_view.showGridLines = False
@@ -291,6 +297,9 @@ def append_plan_sheets(
         f"数据截至 {meta['trade_date']}（run_daily 后）｜生成 "
         f"{meta['generated_at']}｜T+1 来源：{meta['t1_source_label']}"
     )
+    if meta.get("preview_note"):
+        ws["A3"] = f"⚠️ {meta['preview_note']}"
+        ws["A3"].font = Font(bold=True, color="FF0000")
     ws["A4"] = "【核心结论】"
     ws["A4"].font = Font(bold=True)
     ws["A5"] = conclusion
@@ -331,6 +340,9 @@ def append_plan_sheets(
     ws.sheet_view.showGridLines = False
     ws["A1"] = f"9:25 竞价预案（T+1={meta['t1_date']}）"
     ws["A1"].font = Font(bold=True, size=13)
+    if meta.get("preview_note"):
+        ws["A2"] = f"⚠️ {meta['preview_note']}"
+        ws["A2"].font = Font(bold=True, color="FF0000")
     ws["A2"] = (
         "总纲：T+1 09:25 竞价后，按「竞价价 vs 应挂单价(up_limit)」逐笔"
         "对照执行；纸上模拟，不构成交易指令（M6 设计 §3）。"
@@ -393,6 +405,11 @@ def build_md_card(
         "",
         f"- 生成时间：{meta['generated_at']} ｜ 数据截至：{meta['trade_date']}"
         f"（run_daily 后）｜ T+1 来源：{meta['t1_source_label']}",
+    ]
+    if meta.get("preview_note"):
+        lines.append(f"- ⚠️ {meta['preview_note']}")
+    lines += [
+        f"- 市场状态：{meta['market_state']}"
         f"- 市场状态：{meta['market_state']}"
         f"{'（空仓）' if meta['market_state'] == 'up' else ''}"
         f" ｜ 过热日：{'是' if meta['overheat_skip'] else '否'}"
@@ -509,31 +526,40 @@ def main() -> None:
             raise RuntimeError(f"{trade_date} 不是 daily_price 中的交易日")
 
         stale = freshness_check(conn, trade_date)
-        if stale:
+        # 方案 A：kpl_list 缺席 → 预览模式（替代口径出预案，9:25 复核）；
+        # 其余源仍缺 → 缺则停。
+        preview_mode = bool(stale) and set(stale) == {"raw_kpl_list"}
+        hard_stale = {k: v for k, v in stale.items() if k != "raw_kpl_list"}
+        if hard_stale:
             raise RuntimeError(
                 "数据未就绪（缺则停，请先运行 run_daily 补齐）："
-                + "；".join(f"{source} {note}" for source, note in stale.items())
+                + "；".join(f"{source} {note}"
+                           for source, note in hard_stale.items())
             )
-        status, status_note = event_day_status(conn, trade_date)
-        if status == "error":
-            raise RuntimeError(f"事件层预检失败：{status_note}")
-        if status == "data_gap":
-            raise RuntimeError(
-                f"数据不完整（{status_note}）。请先补齐当日源数据后重跑。"
-            )
+        if preview_mode:
+            status, status_note = "ok", ""
+        else:
+            status, status_note = event_day_status(conn, trade_date)
+            if status == "error":
+                raise RuntimeError(f"事件层预检失败：{status_note}")
+            if status == "data_gap":
+                raise RuntimeError(
+                    f"数据不完整（{status_note}）。请先补齐当日源数据后重跑。"
+                )
         t1_date, t1_source = resolve_next_trading_day(conn, trade_date)
 
         frame = pd.DataFrame(columns=SIGNAL_COLUMNS)
         signals = pd.DataFrame(columns=SIGNAL_COLUMNS)
         theme_leaders = 0
         empty_reason = ""
-        if status == "no_candidates":
+        if not preview_mode and status == "no_candidates":
             market_state_value = day_market_state(conn, trade_date)
             empty_reason = "当日无 U 事件（候选池为空）"
         else:
             try:
                 frame = daily_signal_frame(
-                    conn, trade_date, selection=args.selection
+                    conn, trade_date, selection=args.selection,
+                    use_substitute=preview_mode,
                 )
             except RuntimeError as exc:
                 if "没有 N∈[1,4]" not in str(exc):
@@ -553,31 +579,48 @@ def main() -> None:
         out_path: Path | None = None
         if not frame.empty:
             out_path = write_signal_csv(frame, args.signals_dir, trade_date)
+        from kpl_substitute_preview import preview_note
         log_row = daily_log_row(
             trade_date, frame, market_state_value,
             max_board_height, overheat_skip,
         )
         if empty_reason:
             log_row["notes"] = empty_reason
+        elif preview_mode:
+            log_row["notes"] = preview_note()
         update_daily_log(args.log_path, log_row)
 
-        all_signals = load_all_signals(args.signals_dir)
-        signal_rows = (
-            all_signals[selection_mask(all_signals, args.selection)].copy()
-            if len(all_signals) else all_signals
-        )
-        t1_overrides = {trade_date: t1_date} if t1_date else {}
-        rows = prefilled_rows_from_signals(
-            conn, signal_rows, t1_overrides=t1_overrides
-        )
-        existing = pd.DataFrame()
-        if args.trades_path.exists():
-            existing = pd.read_csv(args.trades_path, dtype=str,
-                                   keep_default_na=False)
-        trades = merge_existing(existing, rows)
-        args.trades_path.parent.mkdir(parents=True, exist_ok=True)
-        trades.to_csv(args.trades_path, index=False, na_rep="")
-        update_daily_log_prefill(args.log_path, trades)
+        if preview_mode:
+            # 预览≠下单依据：不预登记 trades 行；9:25 完整口径重跑后正式预填
+            trades = pd.DataFrame()
+            if args.trades_path.exists():
+                trades = pd.read_csv(args.trades_path, dtype=str,
+                                     keep_default_na=False)
+        else:
+            all_signals = load_all_signals(args.signals_dir)
+            if len(all_signals) and "preview" in all_signals.columns:
+                # 预览日（kpl 缺席 data_gap）的预览行不得进入正式 trades 预填
+                # （M6 CSV 落盘 True/False，A线/BC1 落盘 1/0，统一判真值）
+                all_signals = all_signals[
+                    ~all_signals["preview"].astype(str).str.lower()
+                    .isin(["1", "true"])
+                ].copy()
+            signal_rows = (
+                all_signals[selection_mask(all_signals, args.selection)].copy()
+                if len(all_signals) else all_signals
+            )
+            t1_overrides = {trade_date: t1_date} if t1_date else {}
+            rows = prefilled_rows_from_signals(
+                conn, signal_rows, t1_overrides=t1_overrides
+            )
+            existing = pd.DataFrame()
+            if args.trades_path.exists():
+                existing = pd.read_csv(args.trades_path, dtype=str,
+                                       keep_default_na=False)
+            trades = merge_existing(existing, rows)
+            args.trades_path.parent.mkdir(parents=True, exist_ok=True)
+            trades.to_csv(args.trades_path, index=False, na_rep="")
+            update_daily_log_prefill(args.log_path, trades)
 
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
@@ -618,6 +661,8 @@ def main() -> None:
         "signal_count": int(len(signals)),
         "selection": args.selection,
         "empty_reason": empty_reason,
+        "preview_mode": preview_mode,
+        "preview_note": preview_note() if preview_mode else "",
     }
     append_plan_sheets(
         source_xlsx, target_xlsx, meta,
@@ -626,7 +671,8 @@ def main() -> None:
     card = build_md_card(meta, signals)
     card_path = write_md_card(card, args.plans_dir, t1_date)
 
-    print(f"M6 每日编排（{trade_date} 收盘 → T+1={t1_date}）完成")
+    print(f"M6 每日编排（{trade_date} 收盘 → T+1={t1_date}）"
+          f"{'（预览，待 9:25 复核）' if preview_mode else ''}完成")
     print(f"  信号清单: {out_path or '（无候选，未生成 CSV）'}")
     print(f"  信号={len(signals)} / 市场状态={market_state_value} / "
           f"过热={int(overheat_skip)} / 最高板={max_board_height}")

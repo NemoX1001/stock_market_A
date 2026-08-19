@@ -71,8 +71,13 @@ RECOMPARE_COLUMNS = [
 ]
 
 
-def rebuild_row_hash(frame: pd.DataFrame) -> pd.Series:
-    columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
+def rebuild_row_hash(
+    frame: pd.DataFrame, columns: list[str] | None = None,
+) -> pd.Series:
+    if columns is None:
+        columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
+        if "preview" not in frame.columns:
+            columns = [c for c in columns if c != "preview"]
     text_frame = frame[columns].astype(object)
     return text_frame.apply(
         lambda row: "|".join(fmt(v) for v in row), axis=1
@@ -81,6 +86,11 @@ def rebuild_row_hash(frame: pd.DataFrame) -> pd.Series:
 
 def check_schema(frame: pd.DataFrame) -> None:
     expected = SIGNAL_COLUMNS + ["row_hash"]
+    had_preview = "preview" in frame.columns
+    no_preview = [c for c in expected if c != "preview"]
+    if list(frame.columns) == no_preview:
+        frame["preview"] = 0
+        frame = frame[expected]
     if list(frame.columns) != expected:
         raise RuntimeError("信号 CSV 列序与契约不一致（S2-6 A 线契约）")
     keys = list(zip(*(frame[column] for column in BUSINESS_KEYS)))
@@ -88,7 +98,10 @@ def check_schema(frame: pd.DataFrame) -> None:
         raise RuntimeError("信号 CSV 业务键不唯一")
     if not bool(frame["row_hash"].str.fullmatch(r"[0-9a-f]{64}").all()):
         raise RuntimeError("信号 CSV 行哈希格式不合规")
-    rebuilt = rebuild_row_hash(frame)
+    hash_columns = [c for c in SIGNAL_COLUMNS if c != "row_hash"]
+    if not had_preview:
+        hash_columns = [c for c in hash_columns if c != "preview"]
+    rebuilt = rebuild_row_hash(frame, hash_columns)
     if not (rebuilt == frame["row_hash"]).all():
         raise RuntimeError("信号 CSV 行哈希复算不一致")
     for column in BOOL_COLUMNS:
@@ -154,12 +167,25 @@ def check_semantics(frame: pd.DataFrame, selection: str) -> None:
         raise RuntimeError("sentiment 语义不合规（冻结锚点 冷≤11/热≥20）")
 
 
-def recompute_frame(conn: Any, trade_date: str, selection: str) -> pd.DataFrame:
+def recompute_frame(
+    conn: Any, trade_date: str, selection: str,
+    use_substitute: bool = False,
+) -> pd.DataFrame:
     days_desc = recent_trading_days(conn, trade_date, 21)
     if not days_desc or days_desc[0] != trade_date:
         raise RuntimeError(f"{trade_date} 不是 daily_price 中的交易日")
     days = list(reversed(days_desc))
     prev_date = days[-2]
+    if use_substitute:
+        from kpl_substitute_preview import substitute_day_artifacts
+        frame = substitute_day_artifacts(
+            conn, trade_date, days, prev_date, selection="main",
+        )["frame"]
+        frame = add_a_line_markers(frame)
+        frame = apply_selection(frame, selection)
+        for column in BOOL_COLUMNS:
+            frame[column] = frame[column].astype(bool)
+        return frame
     event_source = load_event_sources(conn, prev_date, trade_date)
     events = event_rows_to_normalized(event_source)
     day_events = events[events["trade_date"] == trade_date].copy()
@@ -241,7 +267,12 @@ def main() -> None:
         actual_database, database_user = require_read_only(conn)
         if actual_database != database_name:
             raise RuntimeError("实际数据库与验收目标不一致")
-        expected = recompute_frame(conn, trade_date, args.selection)
+        from kpl_substitute_preview import preview_required
+        preview_expected = bool(preview_required(conn, trade_date))
+        expected = recompute_frame(
+            conn, trade_date, args.selection,
+            use_substitute=preview_expected,
+        )
         read_only = str(conn.execute(
             text("SHOW transaction_read_only")
         ).scalar_one())
@@ -249,6 +280,14 @@ def main() -> None:
 
     if read_only != "on":
         raise RuntimeError("验收器必须运行在只读事务中")
+
+    csv_preview = str(frame["preview"].iloc[0]).strip().lower() in ("1", "true")
+    if csv_preview != preview_expected:
+        raise RuntimeError(
+            f"信号 CSV 预览标记与库态不一致：CSV preview={int(csv_preview)} "
+            f"vs 库内 kpl 缺席={int(preview_expected)}"
+            "（预览信号应在 kpl 缺席时生成，正式信号应在完整口径下生成）"
+        )
 
     if len(expected) != len(frame):
         raise RuntimeError(f"重算行数不一致: CSV={len(frame)} vs 重算={len(expected)}")

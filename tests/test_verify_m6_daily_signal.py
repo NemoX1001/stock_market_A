@@ -106,7 +106,10 @@ class SchemaCheckTest(unittest.TestCase):
     def test_legacy_contract_fills_position_columns(self) -> None:
         frame = assemble()
         legacy = frame.drop(
-            columns=["price_pct_60", "gain_5d", "low_pos_weak", "row_hash"]
+            columns=[
+                "price_pct_60", "gain_5d", "low_pos_weak",
+                "preview", "row_hash",
+            ]
         )
         legacy["row_hash"] = hash_series(legacy, list(legacy.columns))
         contract = check_schema(legacy)
@@ -114,6 +117,18 @@ class SchemaCheckTest(unittest.TestCase):
         for column in ("price_pct_60", "gain_5d", "low_pos_weak"):
             self.assertIn(column, legacy.columns)
             self.assertTrue(legacy[column].isna().all())
+        self.assertEqual(bool(legacy["preview"].iloc[0]), False)
+
+    def test_no_preview_contract_fills_preview_zero(self) -> None:
+        frame = assemble()
+        no_preview = frame.drop(columns=["preview"])
+        # 无 preview 的历史产物：行哈希按其实际列（不含 preview）计算
+        no_preview["row_hash"] = hash_series(
+            no_preview, [c for c in no_preview.columns if c != "row_hash"]
+        )
+        contract = check_schema(no_preview)
+        self.assertEqual(contract, "full")
+        self.assertEqual(bool(no_preview["preview"].iloc[0]), False)
 
 
 class SignalSemanticsTest(unittest.TestCase):

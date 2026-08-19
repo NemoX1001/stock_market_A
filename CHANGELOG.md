@@ -3,6 +3,139 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-19
+## 2026-08-19
+### 方案 A 落地：kpl_list 缺席 → 替代口径预览预案（T 晚出策略，9:25 复核；预览≠下单依据）
+
+- 拍板（2026-08-19）：对拍 v3（run-window NTM 规则 + 日线 is_limit 补齐 has_u，
+  已修“规则排除行不得 dp 兜底”bug）后 Aug 短窗口 a1 信号一致 98.08% / m6 vacuous；
+  全窗口 a1 93.71%、m6 84.62%。**不因操作便利改冻结策略本体**（拒绝方案 B 改
+  seal_med 口径），采用方案 A：替代口径只出“预览预案”，9:25 完整口径到达后
+  正式信号覆盖复核，实际下单永远以完整口径为准。
+- 新增 `scripts/kpl_substitute_preview.py`（只读 0 写库）：`kpl_day_row_count` /
+  `preview_required` / `substitute_day_artifacts`——单日替代口径完整装配
+  （事件层重建 + 概念层替代事实 + 派生上下文），与 crossval 对拍逐字同源；
+  `ensure_preview_column` / `preview_note` 纯函数。
+- 信号生成器（`m6_daily_signal.py` / `s2_6_daily_signal.py` /
+  `s2_7_daily_signal.py`）：自动检测 kpl 缺席 → 替代口径出预览信号；
+  **SIGNAL_COLUMNS 增 `preview` 列（row_hash 之前，纳入行哈希）**，preview=1 为
+  预览、0 为正式；daily_log notes 标注“kpl缺席预览：待9:25完整口径复核，
+  预览≠下单依据”；打印醒目预览警示。
+- 编排器（`run_m6_daily.py` / `run_s2_6_daily.py` / `run_s2_7_daily.py`）：
+  原“缺则停”改为**仅 raw_kpl_list 缺席 → 预览模式**（其余源仍缺则停）；
+  Excel/速览卡顶部红字预览警示；**预览日不预登记 trades 行**（9:25 复核后正式
+  预填）；`fill_m6_trades.daily_signal_frame` 增 `use_substitute` 参数。
+- 验收器（`verify_m6_daily_signal` / `verify_s2_6_daily_signal` /
+  `verify_s2_7_daily_signal` / `verify_run_m6_daily`）：按库内 kpl 状态独立复算
+  （缺席→替代口径），校验 CSV `preview` 标记与库态一致；`check_schema` 兼容
+  无 preview 的历史产物（自动补 0，哈希按其实际列复算）；预览日 trades 期望=0 行。
+- `run_strategy_daily_flow.py` 失败提示更新：kpl 缺席已降级为预览（不中断），
+  其余源仍缺则停。
+- 测试：新增 `tests/test_kpl_substitute_preview.py`（12 项：预览纯函数/三线契约
+  含 preview/哈希纳入 preview/no-preview 兼容/替代事件端到端纯链路）；
+  `test_verify_m6_daily_signal` 增 no-preview 兼容 1 项并修正 legacy 模拟
+  （含 preview 列）。全量离线回归 **986 OK / 4 skipped**。
+- 文档：`docs/S2_6_RUN_DAILY_RUNBOOK.md` §2.2.1 改写为“四源缺口应急→预览预案
+  （方案 A）”全流程（当晚 22:30 跑出预览 → 次日 9:25 前重跑覆盖为正式）；
+  `PROJECT_STATUS.md` / `docs/TECHNICAL_INDEX.md` 登记。
+### 替代口径信号差异定位：a1 全为 row_missing、m6 为概念层 theme_leader 翻转（2026-08-19）
+
+- diag v3 规则搜索（含组合规则）：**组合(count>S且last_gap<=N)排除在 2 月/8 月
+  两窗口均为最优**——N=3 时 93.86% / 95.17%（漏排=0，过排 17/42 vs 现规则 57/227）。
+  但 000533.SZ（0804，2连板但近 13 日 6 板）与 605179.SH（0812，3连板 8/12）
+  属“真连板但近 13 日多次涨停”，组合规则仍会误排——故新增
+  `--ntm-protect-streak`（连板数>=2 跳过 N天M板 排除，覆盖此类）。
+- crossval 短窗口带 `--concept-has-u-dp`：a1 仍 94.12%（48/51），差异明细确认
+  **a1 三个差异全部为 row_missing**（000533 0803/0804、605179 0812，均为 orig
+  干净 eligible 信号被 N天M板 规则误排）；m6 0/2 为 **sub 多出假信号**
+  （603162.SH 0810、002859.SZ 0811，orig theme_leader=False → sub=True，
+  概念层问题）。concept 差异 56→54（dp 补齐仅小幅改善——待
+  diag_concept_hasu_sources 定位 has_u 集合是否仍有差）。
+- 修复：substitute_event_frame 补齐行的 existing 过滤改为“仅本补齐日已有 ll 行”
+  （昨日 ll 行不再挡今日 kpl-only 股）；`--ntm-protect-streak` 落地；
+  新增 `scripts/diag_concept_hasu_sources.py`（单日秒级：orig vs sub has_u
+  对称差分 + 概念层 u_member_count 差异，定位 theme_leader 翻转）。
+- 待执行：带 `--ntm-gap-max 3 --ntm-protect-streak --concept-has-u-dp` 重跑
+  短窗口（预期 a1 补回 000533/605179）；diag_concept_hasu_sources 对
+  20260804/20260810/20260811 定位概念层差异根源。
+### 替代口径短窗口复核 + 两处残余差异修复开关（2026-08-19）
+
+- diag 升级版复核（v2 输出，20250203-0507 / 20260803-0814 两窗口）：忠实替代连板数
+  （daily_price.limit_times 优先）对 orig 可解析行 100% 一致（195/195、553/553）；
+  orig=None 行（N天M板）100% 复现（漏排 n=0）；但 N天M板 的“近 13 日次数>连板”规则
+  过度排除——sub=None 58/24（2 月窗口）、229/87（8 月窗口），即大量 kpl 判为
+  首板/2连板/3连板（间隔较久再涨停）的行被替代口径误排除。
+- 对拍短窗口（20260803-0814，a1,m6，61s）：行级一致率 85.21%（concept=56、
+  row_missing=58）；a1 信号级 48/51=94.12%（差 0.88pp 未过 ≥95% 门禁），m6 0/2
+  （样本太少）。row_missing=58 全部为 N天M板 过度排除；concept=56 为 kpl-only
+  股票在概念层 has_u 的差异（替代口径缺这些股票）；日级 seal_med 差异 5 天
+  （eligible 池变化导致中位阈值偏移）。
+- crossval 新增两个修复开关（默认关闭、行为不变，离线 22 项测试通过）：
+  - `--ntm-gap-max N`：N天M板 排除改为**组合规则**——排除 ⇔ 近 13 日涨停次数
+    > 连板数 且 last_gap（最近一次非当日涨停距今）≤ N；真连板（次数==连板数）
+    永不误排、“间隔较久再涨停的首板”（last_gap>N）救回。取代仅“13 日次数>连板”
+    （后者对间隔较久再涨停过度排除）。
+  - `--concept-has-u-dp`：概念层 has_u 以日线 is_limit（close>=up_limit-0.01）
+    全市场补齐，复现 kpl-only 股票对题材扩散/领涨/热度的影响；补齐行 status
+    取替代连板数（N天M板 → 空，与冻结口径 board_streak=None 一致）。
+- diag v3 结论：has_u 三源覆盖 **kpl 有但 dp 无 = 0**（两窗口，dp is_limit 数量
+  与 kpl U 完全相等 277/277、869/869）→ 概念层 dp 补齐为精确复现；N天M板 无
+  单一干净规则（现规则 2月 79.42%/8月 73.88%，gap≤3 独立规则 8月 80.32% 但
+  会误排真连板），故采用组合规则；diag 规则搜索已加“组合(count>S且gap≤N)”
+  评估行。
+- 待执行：带 `--concept-has-u-dp`（及组合规则 N 候选）重跑短窗口验证 a1/m6 ≥95%，
+  达标后跑全窗口拍板接入 run_daily。
+### 对拍诊断：连板来源确认 + 替代口径升级为忠实版（N天M板 排除）（2026-08-19）
+
+- 诊断（diag_kpl_streak_sources）：kpl status 连板数与三个候选来源一致率——
+  ll_limit_times 99.13%~100%（000972.SZ 出现过 2连板 vs 1 的差一）；
+  daily_price.limit_times 99.74%~100%（仅 10 连板等超长连板重置为 1，
+  不影响候选区间 ≤4）；ll_up_stat 因 N/M 多为 N≠M 几乎不可用。
+- orig 解析 None 的行 = kpl status 'N天M板'（3天2板/4天3板/…/13天12板，N≠M
+  非连续连板形态，冻结口径不入池）+ 少量空 status；这是对拍 sub 新增 2334 行
+  （其中 1078 eligible）的根源。
+- 已升级替代口径（crossval_kpl_substitute）：连板数优先级改为
+  daily_price.limit_times → ll_limit_times → ll_up_stat(N==M)，并新增
+  N天M板 排除——近 13 交易日涨停次数（close>=up_limit-0.01，与日更 is_limit
+  同口径）> 连续连板数 → 返回 None 不入池，复现冻结口径对非连续连板的排除；
+  窗口 13 为观察到的最大 N。
+- 其余差异定位：kpl-only 行 3525（SH/SZ 主板，非北交所）orig 已排除、无信号
+  影响，已改分类 kpl_only_row 良性剔除；concept=554 来自 kpl-only 股票在概念层
+  has_u 的差异（sub 无法复现，待重跑后看残余信号影响）。
+- 待验证：diag 升级版（含忠实替代连板数与 None==None 一致率）短窗口复核 →
+  达标后重跑对拍短窗口看信号级一致率。
+### 对拍首跑结论：替代口径不一致，定位连板数来源与 row_missing 结构（2026-08-19）
+
+- 全窗口首跑（20250116..20260818，380 对拍日，1309s）：行级一致率 77.7%，七线信号
+  级一致率均 <95%（a1 82.9% / m6 69.4%）→ 替代口径暂不可用。
+- 差异结构：row_missing=5859（其中 3525=orig 独有 kpl-only 行，orig 已排除、无信号
+  影响，属良性，已改分类为 kpl_only_row 不计入一致率；2334=sub 新增行，其中 1078
+  行 eligible，会真实改变池与 seal_med——日级 seal_med 差异 319 天的根源）；
+  streak=49（示例 000972.SZ：kpl 2连板 vs ll_limit_times=1，疑似 ll_limit_times
+  口径为不含今日的连续涨停天数，比 kpl N连板 恒小 1）；concept=554（has_u 集合
+  kpl tags vs limit_list_d.limit 差异）。
+- 已修：crossval 差异分类增加 kpl_only_row（良性剔除）；diff CSV 增 ll_limit_times/
+  kpl_statuses 诊断列；新增 `scripts/diag_kpl_streak_sources.py`（秒级）比对三个
+  替代连板来源与 kpl status 的一致率，待确认后用一致率最高的来源（疑似
+  daily_price.limit_times，日更管线按 close>=up_limit-0.01 重算、含今日）。
+- 8/18（kpl 缺席）替代口径演示：pool=79 eligible=14 a1=2（000735.SZ/600598.SH）
+  a4=2，其余 0——结论未达标前仅作演示，不作前向。
+### kpl_list 缺席替代口径对拍验证脚本（2026-08-19）
+
+- 背景：kpl_list（四源最后一道闸）多次 T 日晚缺席、次日早补发，导致 T 收盘后
+  无法产出当日策略；用户要求验证替代口径——T 晚仅用 limit_list_d +
+  daily_price + kpl_concept_cons + 指数 + moneyflow 能否产出与完整口径一致的信号。
+- 代码核对结论（静态）：事件分类 U/D/Z 权威源本就是 limit_list_d.limit；封单强/
+  首封早/成交额/一字板/大盘/概念成员数与 kpl_list 无关；kpl_list.theme 不进判定。
+  真实差异点 3 类：① 连板数（kpl status N连板/首板 vs ll_limit_times，
+  3天2板 等非连续连板边缘分歧）；② source_gap（kpl 缺席=数据缺口硬排除，
+  替代口径需降级为设计内）；③ event_conflict 等交叉审计字段归零。
+- 落地：`scripts/crossval_kpl_substitute.py`（只读 0 写库）历史窗口双口径
+  逐日对拍七线信号（a1/a2/a3/a4/b1/bc1/m6），输出行级/信号级一致率 + 差异分类
+  + kpl 缺席日替代口径演示；门禁=信号级一致率≥95%（--min-signal-consistency）。
+- 校验：`tests/test_crossval_kpl_substitute.py` 15 项离线测试通过；
+  全量 953 通过 / 4 跳过。
+- 未拍板项：对拍结果达标前，kpl 缺席日仍按缺则停（不绕过红线）；达标后
+  再决定是否把替代口径接进 run_daily（当日预案可用）。
 ### 20260817 kpl_concept_cons 按源端最终数据闭合（2594/39 概念，降级标注）（2026-08-19）
 
 - 证据：8/18 00:16 起 4 次 dry-run 的 `20260817.csv.gz` SHA 完全一致

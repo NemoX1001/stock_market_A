@@ -79,26 +79,40 @@ venv/bin/python scripts/publish_limit_list_d.py <计划.json> <备份manifest.js
 各源完整设计与回滚见 `docs/LIMIT_LIST_D_*`、`docs/KPL_LIST_*`、
 `docs/KPL_CONCEPT_CONS_*`、`docs/STK_AUCTION_*` 手册。
 
-### 2.2.1 四源缺口应急（kpl_list 偶发缺日）
+### 2.2.1 四源缺口应急（kpl_list 偶发缺日 → 预览预案，方案 A）
 
 - 每晚 **22:30–23:00** 跑 `venv/bin/python run_daily.py <T>`（四源自动链；
   kpl_list 源端约 22:30 才出当天数据，是四源里最后一道闸）。
-- 若 `kpl_list` 仍报“数据未就绪”（dry-run 五个标签全空，工具红线拒绝静默
-  空分区），按序处理：
-  1. **当晚不再重试**（连续尝试 ≤3 次即可）；
-  2. **次日 9:25 前**再跑一次 `venv/bin/python run_daily.py <T>`（幂等：前三源
-     已发布会自动跳过，kpl_list 会在新提交下重新拉取；开盘啦偶发次日早上补发
-     前日数据，若补发则当日预案仍来得及用）；
-  3. 次日仍空 → **正式登记 `data_gap`**：`m6/s26/s27/daily_log.csv` 的 notes
-     写“kpl_list 缺日（data_gap）”，`CHANGELOG.md` / `PROJECT_STATUS.md` 留档；
-     当日三线策略（M6/A线/BC1）按设计“缺则停”，不产伪信号、不计入样本；
-     不绕过工具红线（不做“显式空分区”例外）。
+- 若当晚 `kpl_list` 仍缺（dry-run 五个标签全空 / `probe_kpl_list_gap.py` 确认
+  源端无数据），**三线策略不再“缺则停”**，而是按**方案 A（2026-08-19 拍板）**
+  自动降级为**预览预案**：
+  - 信号工具（`m6_daily_signal.py` / `s2_6_daily_signal.py` /
+    `s2_7_daily_signal.py`）检测到 kpl 缺席时，用替代口径（T 晚可得：
+    `raw_limit_list_d` + `daily_price` + `raw_kpl_concept_cons` + 指数 +
+    `stock_moneyflow`，v3 run-window NTM 规则 + 日线 is_limit 补齐 has_u，
+    与 `crossval_kpl_substitute.py` 对拍同源）装配信号，CSV 增列 `preview=1`，
+    daily_log notes 标注“kpl缺席预览：待9:25完整口径复核，预览≠下单依据”；
+  - 编排器（`run_m6_daily.py` / `run_s2_6_daily.py` / `run_s2_7_daily.py`）
+    在 Excel / 速览卡顶部红字标注预览警示，**不预登记 trades 行**
+    （预览≠下单依据，9:25 复核后再正式预填）；其余源（`limit_list_d` /
+    `kpl_concept_cons` / `stk_auction` 等）仍缺则停；
+  - 验收器（`verify_*`）按库内 kpl 状态独立复算，并校验 CSV `preview`
+    标记与库态一致（预览=缺席，正式=在场）。
+- **次日 9:25 前**再跑一次 `venv/bin/python run_daily.py <T>`（幂等）：kpl_list
+  补发后四源链自动发布 → 三线信号工具改走完整口径，**覆盖预览为正式信号**
+  （`preview=0`）→ 编排器正式预填 trades → 以正式信号为准操作。
+- 次日仍空 → 正式登记 `data_gap`（daily_log notes / CHANGELOG / PROJECT_STATUS
+  留档），当日维持预览预案不实盘。
+- 对拍结论（2026-08-19）：v3 run-window + dp 补齐后，Aug 短窗口 a1 信号一致
+  **98.08%**、m6 vacuous；全窗口 a1 93.71%、m6 84.62%。预览用于“当晚准备”，
+  差异由 9:25 正式口径兜底——这正是方案 A 接受预览的原因；若后续要求预览即
+  实盘（改冻结策略本体，如 seal_med 口径），需先达到门禁 ≥95% 再讨论。
 - 诊断工具：`venv/bin/python scripts/probe_kpl_list_gap.py <T>`（只读，直接探测
   Tushare 五标签/同族接口/交易日历 + 库内 raw_kpl_list 最新日期，输出“确认缺数据
   还是调用问题”的结论），缺口日复核时先跑它。
 - 实例：**20260817 kpl_list 缺日**（5 次尝试全空：20:08/20:13/20:17/23:20/
-  23:35），其余三源当日已发布；20260817 三线策略缺则停。待 20260818 早
-  9:25 前复核后闭合（补发→回填补跑；否则 data_gap 登记）。
+  23:35），其余三源当日已发布；当日三线策略按当时口径缺则停（方案 A 落地前的
+  历史行为），次日 9:25 后补发复核闭合。
 
 ### 2.3 手动分步（等同 run_strategy_daily_flow 内部步骤）
 

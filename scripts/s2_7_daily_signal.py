@@ -237,63 +237,89 @@ def main() -> None:
         if prev_date is None:
             raise RuntimeError(f"{trade_date} 没有前序交易日，无法计算 B 特征")
 
-        event_source = load_event_sources(conn, prev_date, trade_date)
-        events = event_rows_to_normalized(event_source)
-        day_events = events[events["trade_date"] == trade_date].copy()
-        prev_events = events[events["trade_date"] == prev_date].copy()
-        if day_events.empty:
-            raise RuntimeError(f"事件层在 {trade_date} 无数据")
-
-        prev_first_board_codes = set(
-            str(code) for code in
-            prev_events.loc[
-                (prev_events["event_type"] == "U")
-                & (pd.to_numeric(prev_events["ll_limit_times"], errors="coerce") == 1),
-                "ts_code",
-            ]
+        from kpl_substitute_preview import (
+            preview_note,
+            preview_required,
+            substitute_day_artifacts,
         )
-        day_prices = load_day_prices(conn, trade_date)
-        if day_prices.empty:
-            raise RuntimeError(f"daily_price 在 {trade_date} 无数据")
-        promotion_count = 0
-        if prev_first_board_codes:
-            prev_df = day_prices[day_prices["ts_code"].isin(prev_first_board_codes)]
-            promotion_count = int((prev_df["limit_times"] >= 2).sum())
+        preview = preview_required(conn, trade_date)
+        if preview:
+            # kpl 缺席 → 替代口径预览预案（方案 A：T 晚出策略，9:25 复核）
+            artifacts = substitute_day_artifacts(
+                conn, trade_date, days, prev_date, selection="main",
+            )
+            frame = artifacts["frame"]
+            market_state_value = artifacts["market_state_value"]
+            concept_frame = artifacts["concept_frame"]
+            event_frame = artifacts["event_frame"]
+            concept_frame_prev = artifacts["concept_frame_prev"]
+            event_frame_prev = artifacts["event_frame_prev"]
+            candidate_keys = artifacts["candidate_keys"]
+        else:
+            event_source = load_event_sources(conn, prev_date, trade_date)
+            events = event_rows_to_normalized(event_source)
+            day_events = events[events["trade_date"] == trade_date].copy()
+            prev_events = events[events["trade_date"] == prev_date].copy()
+            if day_events.empty:
+                raise RuntimeError(f"事件层在 {trade_date} 无数据")
 
-        concept_frame, event_frame = load_concept_sources(conn, trade_date)
-        concept_frame_prev, event_frame_prev = load_concept_sources(conn, prev_date)
-        basic_info = load_stock_basic(conn)
-        sh_index = load_sh_index(conn, days)
-        sh_map = {
-            str(row.trade_date): to_float(row.pct_chg)
-            for row in sh_index.itertuples(index=False)
-        }
-        cum20 = sh_cum20_single(sh_map, days)
-        market_state_value = market_state(cum20, S2_CONTRACT)
-        sh_index_pct = sh_map.get(trade_date)
+            prev_first_board_codes = set(
+                str(code) for code in
+                prev_events.loc[
+                    (prev_events["event_type"] == "U")
+                    & (pd.to_numeric(
+                        prev_events["ll_limit_times"], errors="coerce") == 1),
+                    "ts_code",
+                ]
+            )
+            day_prices = load_day_prices(conn, trade_date)
+            if day_prices.empty:
+                raise RuntimeError(f"daily_price 在 {trade_date} 无数据")
+            promotion_count = 0
+            if prev_first_board_codes:
+                prev_df = day_prices[
+                    day_prices["ts_code"].isin(prev_first_board_codes)
+                ]
+                promotion_count = int((prev_df["limit_times"] >= 2).sum())
 
-        candidate_keys: set[tuple[str, str]] = set()
-        dp_index = day_prices.set_index("ts_code").index
-        for _, event in day_events[day_events["event_type"] == "U"].iterrows():
-            streak = board_streak_from_event(event)
-            if streak is None or pd.isna(streak) or int(streak) > 4:
-                continue
-            ts_code = str(event["ts_code"])
-            if ts_code in dp_index:
-                candidate_keys.add((trade_date, ts_code))
+            concept_frame, event_frame = load_concept_sources(
+                conn, trade_date)
+            concept_frame_prev, event_frame_prev = load_concept_sources(
+                conn, prev_date)
+            basic_info = load_stock_basic(conn)
+            sh_index = load_sh_index(conn, days)
+            sh_map = {
+                str(row.trade_date): to_float(row.pct_chg)
+                for row in sh_index.itertuples(index=False)
+            }
+            cum20 = sh_cum20_single(sh_map, days)
+            market_state_value = market_state(cum20, S2_CONTRACT)
+            sh_index_pct = sh_map.get(trade_date)
 
-        theme_leader_map, csd_group = concept_theme_features(
-            concept_frame, event_frame, candidate_keys
-        )
-        position_map = load_position_features(
-            conn, trade_date, [code for _, code in candidate_keys]
-        )
-        frame = assemble_day_signal(
-            day_events, prev_first_board_codes, promotion_count,
-            theme_leader_map, csd_group, day_prices, basic_info,
-            sh_index_pct, market_state_value, selection="main",
-            position_map=position_map,
-        )
+            candidate_keys: set[tuple[str, str]] = set()
+            dp_index = day_prices.set_index("ts_code").index
+            for _, event in day_events[
+                    day_events["event_type"] == "U"].iterrows():
+                streak = board_streak_from_event(event)
+                if streak is None or pd.isna(streak) or int(streak) > 4:
+                    continue
+                ts_code = str(event["ts_code"])
+                if ts_code in dp_index:
+                    candidate_keys.add((trade_date, ts_code))
+
+            theme_leader_map, csd_group = concept_theme_features(
+                concept_frame, event_frame, candidate_keys
+            )
+            position_map = load_position_features(
+                conn, trade_date, [code for _, code in candidate_keys]
+            )
+            frame = assemble_day_signal(
+                day_events, prev_first_board_codes, promotion_count,
+                theme_leader_map, csd_group, day_prices, basic_info,
+                sh_index_pct, market_state_value, selection="main",
+                position_map=position_map,
+            )
+            frame["preview"] = 0
         share_delta_map = concept_share_delta_map(
             concept_frame, event_frame, concept_frame_prev, event_frame_prev
         )
@@ -325,9 +351,15 @@ def main() -> None:
     log_row = daily_log_row(
         trade_date, frame, market_state_value, max_board_height
     )
+    if preview:
+        log_row["notes"] = preview_note()
     update_daily_log(args.log_path, log_row)
 
-    print(f"S2-7 每日信号（{trade_date}，bc1）完成：{out_path}")
+    tag = "预览" if preview else "正式"
+    print(f"S2-7 每日信号（{trade_date}，bc1，{tag}）完成：{out_path}")
+    if preview:
+        print(f"  ⚠️ kpl_list 缺席：替代口径预览预案，待 9:25 完整口径复核；"
+              f"预览≠下单依据")
     print(f"  pool={len(frame)} / eligible={int((~frame['excluded']).sum())} / "
           f"a1={int(frame['is_a1'].sum())} / bc1={int(frame['is_bc1'].sum())} / "
           f"signals={int(frame['is_signal'].sum())}")

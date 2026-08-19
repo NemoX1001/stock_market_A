@@ -53,19 +53,30 @@ from run_m6_daily import (  # noqa: E402
 )
 
 def expected_state(conn: Any, trade_date: str) -> dict[str, Any]:
-    """独立重算 T 日期望：信号集合 / 市场状态 / 空仓原因。"""
-    status, status_note = event_day_status(conn, trade_date)
-    if status in ("error", "data_gap"):
-        raise RuntimeError(f"事件层预检失败/数据不完整：{status_note}")
-    if status == "no_candidates":
-        return {
-            "signals": pd.DataFrame(columns=SIGNAL_COLUMNS),
-            "market_state": day_market_state(conn, trade_date),
-            "max_board_height": 0,
-            "empty_reason": "当日无 U 事件（候选池为空）",
-            "status": status,
-        }
-    frame = daily_signal_frame(conn, trade_date, selection="main_l1_f4")
+    """独立重算 T 日期望：信号集合 / 市场状态 / 空仓原因。
+
+    kpl_list 缺席时按方案 A 用替代口径（preview=1），其余源缺仍报错。
+    """
+    from kpl_substitute_preview import preview_required
+    preview = bool(preview_required(conn, trade_date))
+    status = "ok"
+    if not preview:
+        status, status_note = event_day_status(conn, trade_date)
+        if status in ("error", "data_gap"):
+            raise RuntimeError(f"事件层预检失败/数据不完整：{status_note}")
+        if status == "no_candidates":
+            return {
+                "signals": pd.DataFrame(columns=SIGNAL_COLUMNS),
+                "market_state": day_market_state(conn, trade_date),
+                "max_board_height": 0,
+                "empty_reason": "当日无 U 事件（候选池为空）",
+                "status": status,
+                "preview": preview,
+            }
+    frame = daily_signal_frame(
+        conn, trade_date, selection="main_l1_f4",
+        use_substitute=preview,
+    )
     signals = frame[main_l1_f4_signal_mask(frame)].copy()
     return {
         "signals": signals,
@@ -73,6 +84,7 @@ def expected_state(conn: Any, trade_date: str) -> dict[str, Any]:
         "max_board_height": int(frame["max_board_height"].iloc[0]),
         "empty_reason": "",
         "status": status,
+        "preview": preview,
     }
 
 
@@ -186,23 +198,30 @@ def verify_day(args: argparse.Namespace) -> None:
 
     trades = pd.read_csv(args.trades_path, dtype=str, keep_default_na=False)
     trades_t = trades[trades["signal_date"] == trade_date]
-    if len(trades_t) != signal_count:
-        raise RuntimeError(
-            f"trades.csv T 日行数不合规: {len(trades_t)} != {signal_count}"
-        )
-    by_code = {
-        str(row.ts_code): row
-        for row in trades_t.itertuples(index=False)
-    }
-    for _, sig in signals.iterrows():
-        code = str(sig["ts_code"])
-        if code not in by_code:
-            raise RuntimeError(f"trades.csv 缺少信号 {code}")
-        row = by_code[code]
-        if str(row.layer) != str(sig.get("layer") or ""):
-            raise RuntimeError(f"{code} trades layer 与信号不一致")
-        if fmt(sig["up_limit"]) and str(row.up_limit) != fmt(sig["up_limit"]):
-            raise RuntimeError(f"{code} trades up_limit 与信号不一致")
+    if expected.get("preview"):
+        # 预览≠下单依据：预览日不预登记 trades 行（9:25 完整口径重跑后正式预填）
+        if len(trades_t) != 0:
+            raise RuntimeError(
+                f"预览模式 trades.csv 不应有 T 日预登记行: {len(trades_t)}"
+            )
+    else:
+        if len(trades_t) != signal_count:
+            raise RuntimeError(
+                f"trades.csv T 日行数不合规: {len(trades_t)} != {signal_count}"
+            )
+        by_code = {
+            str(row.ts_code): row
+            for row in trades_t.itertuples(index=False)
+        }
+        for _, sig in signals.iterrows():
+            code = str(sig["ts_code"])
+            if code not in by_code:
+                raise RuntimeError(f"trades.csv 缺少信号 {code}")
+            row = by_code[code]
+            if str(row.layer) != str(sig.get("layer") or ""):
+                raise RuntimeError(f"{code} trades layer 与信号不一致")
+            if fmt(sig["up_limit"]) and str(row.up_limit) != fmt(sig["up_limit"]):
+                raise RuntimeError(f"{code} trades up_limit 与信号不一致")
 
     log = pd.read_csv(args.log_path, dtype=str, keep_default_na=False)
     if not log[log["trade_date"] == trade_date].empty:
@@ -213,6 +232,8 @@ def verify_day(args: argparse.Namespace) -> None:
             raise RuntimeError("daily_log market_state 与重算不一致")
 
     print("run_m6_daily 每日编排独立验收通过")
+    if expected.get("preview"):
+        print("  ⚠️ 预览模式：kpl_list 缺席，替代口径预案；预览≠下单依据")
     print(f"  T={trade_date} / T+1={t1_date}（来源 {t1_source}）/ "
           f"信号={signal_count} / 市场状态={market_state}")
     if empty_reason:
