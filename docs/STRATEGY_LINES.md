@@ -38,6 +38,14 @@
   呈反转方向；叠加 A1 后 `A1+lg_imb≤0` n=808 +2.39%/PF 8.56/回撤 −12.4%。
   B×C 组合 8 条全过，**推荐 A1+B_SHARE+C_LG_NEG（=S2-7 BC1）**。
   详见 `docs/S2_7_FORWARD_DESIGN.md`。
+- **Regime 分层预检（2026-08-19 跑批，只读 0 写库）**：按生产
+  `mom20_pct`（up/range/down）分段验证 A1–A4/B1/CTL。核心证据：A1 三段全过
+  e1–e6（down n=211 +1.83%/回撤 −10.1%），B1 在 range/down 均过（down
+  n=190 +1.68%/−10.1%）；REF 母样本与 CTL 在 down 段回撤 −55.2%/−34.6%
+  不过 e4；候选 `ma60` 的 down 段仅 34 日，所有线只能因 e6 不认证；
+  `breadth_z20` down 段 130 日样本最足。**结论=down 不是 A1/B1 死亡区，
+  风险集中在无封单×扩散过滤的 CTL；制度开关/仓位层暂不落地，待前向证据**。
+  详见 `docs/REGIME_SPLIT_PRECHECK.md`。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 

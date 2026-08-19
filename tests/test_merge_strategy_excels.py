@@ -92,11 +92,11 @@ class MergeTriExcelTest(unittest.TestCase):
             str(workbook[A1_PLAN_SHEET]["A3"].value),
         )
         self.assertIn(
-            "S2-7 BC1（并行探索新线",
+            "S2-7 BC1（题材扩散·大单洗盘线",
             str(workbook[BC1_STRATEGY_SHEET]["A3"].value),
         )
         self.assertIn(
-            "S2-7 BC1——无 M6 v2 空仓规则",
+            "S2-7 BC1（题材扩散·大单洗盘线）——无 M6 v2 空仓规则",
             str(workbook[BC1_PLAN_SHEET]["A3"].value),
         )
         self.assertEqual(

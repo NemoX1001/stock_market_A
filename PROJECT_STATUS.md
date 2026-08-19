@@ -18,6 +18,11 @@
 - **方案 B ✅（2026-08-18）**：`run_daily.py` 留空自动推断最近已收盘交易日
   （Tushare 交易日历，四源链与策略同一日期），定时任务可零参数调用；
   配套 `tests/test_run_daily.py` 4 项离线测试。
+- **Regime 分层预检 ✅（2026-08-19，只读 0 写库）**：生产 `mom20_pct` 下
+  A1 up/range/down 三段全过 e1–e6（down n=211 +1.83%/回撤 −10.1%），
+  B1 range/down 全过；REF/CTL down 不过 e4；`ma60` down 段仅 34 日全不达
+  e6，`breadth_z20` down 段 130 日样本最足。**暂不落地 regime 开关/仓位层**，
+  证据见 `docs/REGIME_SPLIT_PRECHECK.md`。
 - **20260817 题材成分正式闭合（2026-08-19）**：源端停更判定（4 次 dry-run SHA
   一致、36h+ 无补发；8/18 同源完整）→ 接受 2,594（39 概念）为最终数据并发布
   重跑；降级标注：题材覆盖 39/248，a1 保留、a2/a3/a4/BC1 题材项不可信；A线 3

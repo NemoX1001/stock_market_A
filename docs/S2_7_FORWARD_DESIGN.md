@@ -48,7 +48,7 @@
   人工列 filled/fill_reason/notes 仅填空保留；同步回填 `s27/daily_log.csv`。
 - `scripts/run_s2_7_daily.py`（只读，0 写库）：每日编排——BC1 明日策略 + 9:25
   预案 + `s27/plans/next_day_<T+1>.md` 速览卡 + trades 预登记；Excel 追加
-  `🎯明日策略·BC1`/`⏰9：25预案·BC1` 另存
+  `🎯明日策略·题材扩散·大单洗盘线`/`⏰9：25预案·题材扩散·大单洗盘线` 另存
   `reports/复盘_<T>_专业版_明日策略_BC1.xlsx`。
 - `scripts/verify_s2_7_daily_signal.py`（只读，0 写库）：契约/哈希/语义 +
   数据库重算独立验收。

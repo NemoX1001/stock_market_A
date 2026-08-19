@@ -228,6 +228,13 @@
 | `tests/test_run_s2_6_daily.py` | 已通过；10 项离线测试：信号 CSV 装载（fmt 单元格 bool/数值）、a1 可成交掩码、并行记账计数、策略/预案行构建、Excel 追加（幂等与原文件不覆盖 + 差异标注存在 + V1(2%) 条件退出文案）、速览卡（信号日/无信号日） |
 | `docs/S2_6_RUN_DAILY_RUNBOOK.md` | S2-6 每日编排运行手册（2026-08-16；2026-08-19 §2.2.1 改为方案 A 预览预案）：每日操作（s2_6_daily_signal → verify → run_s2_6_daily）、数据新鲜度自检（kpl 缺席→预览降级，其余源仍缺则停）、9:25 人工步骤（完整口径覆盖复核）、Excel 融合说明、与 M6 并行关系表、边界声明 |
 | `docs/S2_6_FORWARD_DESIGN.md` | S2-6 A 线前向模拟设计（2026-08-16）：A 线语义冻结（首封早/扩散/封单强/情绪档）、a1–b1 线定义与角色、工具与记录、前向判据（≥40 交易日/≥30 笔可成交/9:25 人工记录）、20260814 首跑与哈希修复记录、§8 每日编排（run_s2_6_daily + 策略差异标注） |
+| `scripts/regime_split_precheck.py` | regime 分层只读预检（2026-08-19，0 写库）：复用 S2-5 的 `_stats`/`gates`/`max_drawdown` 与 `s2_exit_precheck.simulate_rows`；4 套 regime 定义（生产 `mom20_pct` / S2-5 `mom20_close` / `ma60` / `breadth_z20`）分 up/range/down；输出各 regime 天数占比、A1–A4/B1/CTL 分段 e1–e6 表与 down 段聚焦；可选 JSON 本地输出（0600） |
+| `tests/test_regime_split_precheck.py` | 已通过；14 项离线测试：close ratio / MA60 / breadth / 生产 market_state / 线谓词 / 分段门禁（一字板排除、样本不足） |
+| `docs/REGIME_SPLIT_PRECHECK.md` | Regime 分层预检设计+证据（2026-08-19 跑批完成）：四套 regime 定义天数、A1–A4/B1/CTL 分段 e1–e6、down 段聚焦；结论=down 非 A1/B1 死亡区、CTL 无封单×扩散在 down 不过 e4、ma60 down 段仅 34 日不足 e6、制度开关/仓位层暂不落地 |
+| `scripts/regime_forward_tracker.py` | 前向 regime 分桶样本追踪（2026-08-19，只读本地 0 连库）：读 m6/s26/s27 的 daily_log/trades，按 market_state 累计 up/range/down 日数、交易行、filled、已退出与 realized mean/PF/盈亏比/回撤；e5/e6 进度提示 |
+| `tests/test_regime_forward_tracker.py` | 已通过；7 项离线测试：CSV 缺失、regime 匹配、realized 统计/回撤、filled 语义、progress 计数 |
+| `scripts/window_coverage_audit.py` | 研究窗口市场特征覆盖审计（2026-08-19，只读 0 写库）：market_state(up/range/down) 天数分布与连续 up/down 最长段、sentiment 冷/中/热（冻结池 eligible 三分位，同 s2_5）、涨停家数（kpl tag=涨停 优先/limit_list_d 回退）与最高板波峰-波谷周期轮数（5 日均线平滑）、月度指数收益（000001.SH）与连续负月、数据底库起点探测（扩窗到 3-5 年可行性）、典型市场特征清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/情绪沸点/多轮情绪周期，代理规则标注 覆盖/部分/缺失）；与 `regime_split_precheck`（分段门禁）互补，前者回答“窗口覆盖了哪些特征/能否扩窗”，后者回答“各 regime 段内是否过 e1–e6” |
+| `tests/test_window_coverage_audit.py` | 已通过；20 项离线测试：tercile/sentiment 分档、波峰-波谷周期计数（含退化输入）、月度收益与连续负月、月度范围过滤、连续段计数、特征清单代理判定边界（覆盖/部分/缺失） |
 | `scripts/portfolio_allocation.py` | A 仓位层模拟（2026-08-17，离线 0 连库）：固定双槽/半 Kelly/波动率目标/回撤降杠杆对比；结论=固定双槽与回撤降杠杆 Calmar 最高，半 Kelly/波动率目标降回撤但收益降更多；绝对 final 仅相对排序（A 层无持仓期 mark-to-market） |
 | `tests/test_portfolio_allocation.py` | 已通过；11 项离线测试：Kelly/波动率/回撤仓位分档、双槽跳过第三笔、交易日并集、正收益单槽模拟 |
 | `scripts/theme_lifecycle_features.py` | B 题材生命周期特征构建（2026-08-17，离线读冻结 CSV）：lead 题材 age/hot_num_mom/share_delta/ratio_delta/加速度概念数；输出 `/tmp/theme_lifecycle_features_20260817.csv.gz` |
@@ -242,7 +249,7 @@
 | `scripts/s2_7_daily_signal.py` | S2-7 BC1 每日信号工具（2026-08-17，只读 0 写库）：复用 m6_daily_signal 冻结语义复刻 + `s2_6_daily_signal.add_a_line_markers`；BC1=A1×领涨题材 u_market_share 日变化≥0.0161×lg_imb≤0；`concept_share_delta_map`/`load_lg_imbalance`/`add_bc1_markers`/`apply_selection_bc1` 纯函数；输出 s27/signals/T_YYYYMMDD.csv + s27/daily_log.csv |
 | `scripts/s27_common.py` | S2-7 共享纯函数（2026-08-17）：信号 CSV 装载（fmt 单元格 bool/数值）、`bc1_signal_mask`（eligible∧bc1∧非一字板） |
 | `scripts/fill_s2_7_trades.py` | S2-7 trades 预填/回填（2026-08-17，只读 0 写库）：从库预填 s27/trades.csv（auction/open/exit/net，net 扣 20bp；filled 默认=竞价≤挂单价且非一字板，人工列仅填空保留）；同步回填 s27/daily_log.csv |
-| `scripts/run_s2_7_daily.py` | S2-7 每日编排（2026-08-17，只读 0 写库）：run_daily + s2_7_daily_signal 之后一键产出 BC1 明日策略 + 9:25 预案——数据新鲜度自检（复用 M6 口径，缺则停）→ 读 s27/signals/T_<T>.csv（bc1 判定线）→ 复盘 Excel 追加 `🎯明日策略·BC1`/`⏰9：25预案·BC1` 另存 `复盘_<T>_专业版_明日策略_BC1.xlsx` → s27/plans/next_day_<T+1>.md 速览卡；同时重建 s27/trades.csv 并回填 daily_log |
+| `scripts/run_s2_7_daily.py` | S2-7 每日编排（2026-08-17，只读 0 写库）：run_daily + s2_7_daily_signal 之后一键产出 BC1 明日策略 + 9:25 预案——数据新鲜度自检（复用 M6 口径，缺则停）→ 读 s27/signals/T_<T>.csv（bc1 判定线）→ 复盘 Excel 追加 `🎯明日策略·题材扩散·大单洗盘线`/`⏰9：25预案·题材扩散·大单洗盘线` 另存 `复盘_<T>_专业版_明日策略_BC1.xlsx` → s27/plans/next_day_<T+1>.md 速览卡；同时重建 s27/trades.csv 并回填 daily_log |
 | `scripts/verify_s2_7_daily_signal.py` | S2-7 独立验收器（2026-08-17，只读 0 写库）：契约/行哈希/业务键、BC1 语义（is_a1/is_bc1/is_signal）、数据库独立重算逐行比对（含 theme_lead_share_delta/lg_imb） |
 | `tests/test_s2_7_daily_signal.py` | 已通过；8 项离线测试：bc1_mask 阈值/缺失、add_bc1_markers、apply_selection_bc1 一字板排除、concept_share_delta_map 小样本、load_lg_imbalance 公式 |
 | `tests/test_fill_s2_7_trades.py` | 已通过；13 项离线测试：prefill 全部分支、gross/net 公式、BC1 特征透传、merge 保留人工列、load_all_bc1_signals 聚合、daily_log 回填（含空信号日 fillable/filled/exited 补 0） |

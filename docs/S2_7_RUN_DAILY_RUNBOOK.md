@@ -52,7 +52,7 @@ venv/bin/python scripts/fill_s2_7_trades.py --database stock_db
 ## 5. 9:25 人工步骤（BC1）
 
 - 有 `bc1` 信号时，按 `s27/plans/next_day_<T+1>.md` 与
-  `⏰9：25预案·BC1` sheet 逐笔：
+  `⏰9：25预案·题材扩散·大单洗盘线` sheet 逐笔：
   - 竞价 ≤ 挂单价（`up_limit`）且非一字板 → 按挂单价买入。
   - 竞价 > 挂单价 → 不追价。
   - T 日一字板 → 口径不可买，不挂单。
@@ -66,7 +66,7 @@ venv/bin/python scripts/fill_s2_7_trades.py --database stock_db
 
 `总览 → 🎯明日策略 / ⏰9：25预案（M6 v2）→
 🎯明日策略·A线速翻倍 / ⏰9：25预案·A线速翻倍（S2-6 A线）→
-🎯明日策略·BC1 / ⏰9：25预案·BC1（S2-7 BC1）→ 其余复盘 sheet`
+🎯明日策略·题材扩散·大单洗盘线 / ⏰9：25预案·题材扩散·大单洗盘线（S2-7 BC1）→ 其余复盘 sheet`
 
 每条线 sheet 的 A3 都有策略线标注；原复盘与三条单线文件均不覆盖，合并幂等。
 

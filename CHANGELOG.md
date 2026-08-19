@@ -3,6 +3,17 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-19
+### regime_split_precheck：牛熊制度层前置证据工具（只读 0 写库，已跑批）
+
+- 新增 `scripts/regime_split_precheck.py`：复用 S2-5 门禁与 `s2_exit_precheck.simulate_rows`，
+  按 4 套 regime 定义（生产 `mom20_pct` / S2-5 `mom20_close` / `ma60` /
+  `breadth_z20`）分 up/range/down，逐段输出 A1–A4/B1/CTL 的 e1–e6 表，
+  重点 down 段 e4/e6 与样本量。0 写库，可选 JSON 本地输出（0600）。
+- 新增 `tests/test_regime_split_precheck.py`（14 项离线测试通过）。
+- 跑批结论（2026-08-19）：生产 `mom20_pct` down 段 A1/B1 仍过 e1–e6，REF/CTL down 不过 e4；`ma60` down 段仅 34 日全不达 e6；`breadth_z20` down 段 130 日样本最足。证据见 `docs/REGIME_SPLIT_PRECHECK.md`；制度开关/仓位层暂不落地。
+- 新增 `scripts/regime_forward_tracker.py` + `tests/test_regime_forward_tracker.py`（7 项离线测试通过）：前向三线按 daily_log.market_state 分桶追踪交易日/filled/已退出/realized 收益，当前 M6 down 仅 3 笔、S2-6/S2-7 均 0 filled，全部不足 e5/e6，继续观察不判线。
+- 补充 `scripts/window_coverage_audit.py` + `tests/test_window_coverage_audit.py`（20 项离线测试通过）：特征覆盖清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/沸点/多轮周期，代理规则标注 覆盖/部分/缺失）、数据底库起点探测（daily_price 20240901 起，扩窗 3-5 年受数据可得性约束）、情绪周期轮数与月度收益分布；与 regime_split_precheck 分段门禁互补——**约 1.5 年窗口只覆盖半个牛熊的量化证据由本工具输出，鲁棒性判断仍需完整周期/前向验证**。
+
 ## 2026-08-19
 ### 方案 A 落地：kpl_list 缺席 → 替代口径预览预案（T 晚出策略，9:25 复核；预览≠下单依据）
 

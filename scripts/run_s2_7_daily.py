@@ -52,8 +52,8 @@ from s27_common import (  # noqa: E402
 )
 from s2_7_daily_signal import B_SHARE_THRESHOLD  # noqa: E402
 
-STRATEGY_SHEET = "🎯明日策略·BC1"
-PLAN_SHEET = "⏰9：25预案·BC1"
+STRATEGY_SHEET = "🎯明日策略·题材扩散·大单洗盘线"
+PLAN_SHEET = "⏰9：25预案·题材扩散·大单洗盘线"
 
 STRATEGY_HEADERS = [
     "序号", "ts_code", "名称", "层", "连板", "应挂单价(up_limit)",
@@ -65,7 +65,8 @@ PLAN_HEADERS = [
 ]
 
 DIFF_LINES = [
-    "定位：S2-7 BC1 = 并行探索新线（题材份额扩散 × 大单净卖压反转）；"
+    "定位：S2-7 BC1（题材扩散·大单洗盘线）= 并行探索新线"
+    "（题材份额扩散 × 大单净卖压反转）；"
     "与 M6 v2 冻结线、S2-6 A线 三线并行，互不影响",
     "判定线：BC1 = A1（封单强×扩散≥3×首封早）× 领涨题材 u_market_share "
     f"日变化 ≥ {B_SHARE_THRESHOLD} × lg_imb ≤ 0（大单净卖压）",
@@ -169,7 +170,8 @@ def append_bc1_sheets(
     ws = workbook.create_sheet(STRATEGY_SHEET, strategy_index)
     ws.sheet_view.showGridLines = False
     ws["A1"] = (
-        f"明日策略·BC1（{meta['trade_date']} 收盘 → T+1={meta['t1_date']}）"
+        f"明日策略·题材扩散·大单洗盘线（S2-7 BC1，{meta['trade_date']} 收盘 "
+        f"→ T+1={meta['t1_date']}）"
     )
     ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = (
@@ -222,7 +224,9 @@ def append_bc1_sheets(
 
     ws = workbook.create_sheet(PLAN_SHEET, plan_index)
     ws.sheet_view.showGridLines = False
-    ws["A1"] = f"9:25 竞价预案·BC1（T+1={meta['t1_date']}）"
+    ws["A1"] = (
+        f"9:25 竞价预案·题材扩散·大单洗盘线（S2-7 BC1，T+1={meta['t1_date']}）"
+    )
     ws["A1"].font = Font(bold=True, size=13)
     if meta.get("preview_note"):
         ws["A2"] = f"⚠️ {meta['preview_note']}"

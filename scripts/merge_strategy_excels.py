@@ -27,8 +27,8 @@ M6_STRATEGY_SHEET = "🎯明日策略"
 M6_PLAN_SHEET = "⏰9：25预案"
 A1_STRATEGY_SHEET = "🎯明日策略·A线速翻倍"
 A1_PLAN_SHEET = "⏰9：25预案·A线速翻倍"
-BC1_STRATEGY_SHEET = "🎯明日策略·BC1"
-BC1_PLAN_SHEET = "⏰9：25预案·BC1"
+BC1_STRATEGY_SHEET = "🎯明日策略·题材扩散·大单洗盘线"
+BC1_PLAN_SHEET = "⏰9：25预案·题材扩散·大单洗盘线"
 
 M6_SHEETS = [M6_STRATEGY_SHEET, M6_PLAN_SHEET]
 A1_SHEETS = [A1_STRATEGY_SHEET, A1_PLAN_SHEET]
@@ -54,11 +54,13 @@ ANNOTATIONS = {
         "有 a1 信号即有挂单预案（仍以 9:25 实际竞价为准）。"
     ),
     BC1_STRATEGY_SHEET: (
-        "策略线：S2-7 BC1（并行探索新线）——A1 × 领涨题材份额日变化≥0.0161 "
+        "策略线：S2-7 BC1（题材扩散·大单洗盘线，并行探索新线）——"
+        "A1 × 领涨题材份额日变化≥0.0161 "
         "× lg_imb≤0，全环境交易；与 M6 v2、S2-6 A线 三线并行。"
     ),
     BC1_PLAN_SHEET: (
-        "策略线：S2-7 BC1——无 M6 v2 空仓规则，有 bc1 信号即有挂单预案"
+        "策略线：S2-7 BC1（题材扩散·大单洗盘线）——无 M6 v2 空仓规则，"
+        "有 bc1 信号即有挂单预案"
         "（仍以 9:25 实际竞价为准）；卖出=T+1 开盘卖（封口）。"
     ),
 }
