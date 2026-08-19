@@ -139,3 +139,61 @@ S2-7 均 0 filled，全部远低于 e5(n>=30)/e6(段日>=40)，不形成任何 r
 但题材因子卡在 2024-10**。候选方向：A) 扩窗 2018 验证“无题材维度”结构因子
 （封单×早封×情绪×大盘，旁证不改冻结线）；B) 探测 `raw_kpl_concept` 起点、
 评估用 kpl_list.theme 重建早期题材扩散；C) 维持 1.5 年 + 前向累积（最保守）。
+
+## 10. 方案B：kpl_list.theme 题材重建可行性探测（2026-08-19 跑批）
+
+工具：`scripts/probe_kpl_theme_rebuild.py` + `tests/test_probe_kpl_theme_rebuild.py`
+（7 项离线测试通过；只读 0 写库）。
+
+### 10.1 目的与口径
+- 目的：`raw_kpl_concept_cons` 仅 20241014 起（题材因子硬墙，§9.2）；若
+  `kpl_list.theme`（20180102 起）能重建“题材内涨停成员数≥3”（扩散）与
+  “领涨题材”，题材因子即可扩到 2024-10 之前。
+- 口径：两边事件集均取 kpl `tag='涨停'`；theme 多值按拆分计（一只股可挂
+  1–3 个题材，各计 1 次）；cons 侧按 `raw_kpl_concept_cons` 成分
+  （`ts_code`=题材代码 `.KP` / `con_code`=证券代码 `.SH/.SZ`，与策略
+  `kpl_concept_research.py` 语义一致；join 键 `cons.con_code = kpl.ts_code`）。
+- 一致性：逐日对比“当日最大题材涨停成员数”（top_count）与扩散≥3 旗标
+  （日级代理口径，非候选行级）。
+
+### 10.2 结果（重叠窗口 20241014..20260728，覆盖 435 日）
+- 题材可用性：`kpl_list.theme` 2018–2026 填充率 ≥98.8%（2018=98.8% /
+  2019=99.1% / 2020=99.6% / 2021–2026=100%）；每行 1–3 个题材，分隔符含
+  顿号/逗号/分号/斜杠/空格等，脚本已统一拆分。
+- 扩散≥3 旗标一致率：**430/435 日 = 98.9%**（≥95% 门槛）→ **判定可行**。
+- top_count 差（theme−cons）分布：0 差 23 日 / 正偏 337 日（中位 ≈ +5，
+  最大 +31）/ 负偏 75 日（最小 −17）——**系统性正偏**：theme 侧多标签计数
+  （一只涨停股挂多题材各计 1 次）vs cons 静态成分计数，导致“当日最大题材”
+  家数普遍偏大；对非题材因子无影响，但重建口径会更容易判
+  `theme_diffusion_ge3=True`（假阳性方向）。
+- 5 个分歧日全部为 theme≥3 而 cons<3：20250331（6 vs 2）、20250407
+  （12 vs 2，千股跌停日）、20251031（19 vs 1）、20251107（10 vs 2）、
+  20251112（19 vs 2）。
+
+### 10.3 结论与下一步
+- 结论：**题材扩散≥3 可按 kpl_list.theme 重建（日级代理 98.9%），2024-10
+  题材硬墙可拆**；但 `theme_leader`（最大 u_market_share 题材 +
+  concept_u_rank==1，A2/M6 硬门槛）与候选行级 `theme_diffusion_ge3`
+  （A1/B1 门槛）尚未逐候选对拍——正式扩窗回测前需补一次候选级对拍
+  （kpl_list.lu_time 可重建 u_rank 语义），量化正偏对 a1/a2/b1/M6 信号的影响。
+- 扩窗下界盘点（除题材外其余依赖）：`raw_limit_list_d` 20191128（源 SQL
+  FULL JOIN 参与事件归一化，已有回填工具 `backfill_limit_list_d_dry_run.py`）、
+  `index_daily` 20200102（market_state 20 日动量，无回填工具，tushare 历史
+  覆盖待核）、`stock_moneyflow` 20210330（BC1 资金流因子，无回填工具）、
+  `raw_stk_auction` 20250116（仅记账/竞价回填）。扩窗到哪一年 = 下一决策点。
+
+## 11. 指数长历史标定（待跑批）
+
+```bash
+venv/bin/python scripts/regime_history_audit.py --database stock_db
+```
+
+默认 `20140101` 起；可选：
+
+```bash
+venv/bin/python scripts/regime_history_audit.py --database stock_db   --start 20100101 --end 20260814   --output reports/regime_history_audit.json
+```
+
+对拍定义：`mom20_pct` / `ma60` / `ma250` / `ma250_slope` /
+`ma60_ma250`；对拍阶段：2014-15 牛、2015-16 熊、2018 熊、
+2019-21 结构牛、2021-24 调整、2024-25 修复。
