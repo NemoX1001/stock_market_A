@@ -10,7 +10,8 @@
 | `PROJECT_STATUS.md` | 当前生产基线、已完成能力、限制和下一步 |
 | `CHANGELOG.md` | 架构、口径、迁移和验收的时间线 |
 | `run_daily.py` | 当前每日正式入口（2026-08-17 起一键闭环：四源发布链
-  → 数据入库 + 复盘 Excel → 三线策略 → A线 trades 回填；`--skip-four-sources`
+  → 数据入库 + 复盘 Excel → 三线策略 → A线/M6/BC1 trades 回填 →
+  `regime_forward_tracker.py` 前向 regime 分桶观察；`--skip-four-sources`
   / `--database` 可选；四源逻辑在 `scripts/daily_four_sources.py`） |
 | `run_backfill.py` | 当前日频历史回溯入口 |
 
@@ -232,10 +233,15 @@
 | `scripts/regime_split_precheck.py` | regime 分层只读预检（2026-08-19，0 写库）：复用 S2-5 的 `_stats`/`gates`/`max_drawdown` 与 `s2_exit_precheck.simulate_rows`；4 套 regime 定义（生产 `mom20_pct` / S2-5 `mom20_close` / `ma60` / `breadth_z20`）分 up/range/down；输出各 regime 天数占比、A1–A4/B1/CTL 分段 e1–e6 表与 down 段聚焦；可选 JSON 本地输出（0600） |
 | `tests/test_regime_split_precheck.py` | 已通过；14 项离线测试：close ratio / MA60 / breadth / 生产 market_state / 线谓词 / 分段门禁（一字板排除、样本不足） |
 | `docs/REGIME_SPLIT_PRECHECK.md` | Regime 分层预检设计+证据（2026-08-19 跑批完成）：四套 regime 定义天数、A1–A4/B1/CTL 分段 e1–e6、down 段聚焦；结论=down 非 A1/B1 死亡区、CTL 无封单×扩散在 down 不过 e4、ma60 down 段仅 34 日不足 e6、制度开关/仓位层暂不落地 |
-| `scripts/regime_forward_tracker.py` | 前向 regime 分桶样本追踪（2026-08-19，只读本地 0 连库）：读 m6/s26/s27 的 daily_log/trades，按 market_state 累计 up/range/down 日数、交易行、filled、已退出与 realized mean/PF/盈亏比/回撤；e5/e6 进度提示 |
+| `docs/TREND_MAIN_WAVE_KICKOFF.md` | 趋势/主升浪策略研究交接（2026-08-20，新对话开场继承用）：研究目标与定位（紫金式=商品周期驱动+业绩+板块共振，与打板线正交）、继承的策略线资产（M6 v2 冻结/A方案落地/B证伪/小扩窗证伪→C）、数据起点表（趋势线不受题材硬墙限制，可用 1990+ 长历史含真熊验证）、仓库开发规范铁律、四步研究路线（标注器→PRECHECK→回测→并行记账）、待拍板口径（候选池/买入/离场/成本）与新对话开场词 |
+| `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md` | 主升浪标注器研究设计（2026-08-20 已拍板并落地）：只读 0 写库；复权 `adj_close=close×adj_factor`；事件主口径 W1=250 日新高锚+60 日内 +40%/期间回撤 ≤15%/最短 10 日，−15% 峰值回撤离场+250 日时间止损；敏感性 S1（120日/40日/+30%）、S2（W1+20日内+15%）；候选池=全 A 标注 + amount_ma20 流动性分层（回测池暂定 ≥2亿）；买入次日开盘、成本单边 15bp（暂定）；输出 wave_events/breakout_attempts/summary/manifest |
+| `scripts/trend_main_wave_annotator.py` | 主升浪标注器（2026-08-20，只读 0 写库）：按 ts_code 流式读 `daily_price`，全 A 后视标注 W1/S1/S2（`--variant w1|s1|s2|all`），`adj_close=close×adj_factor` + 上市日过滤 + 复权缺失锚点跳过 + 非重叠波段 + 离场段 adj 缺失截断；默认输出按窗口隔离 `reports/trend_main_wave_annotator/<data_start>_<analysis_start>_<end>/` 的 `wave_events.csv.gz`/`breakout_attempts.csv.gz`/`summary.json`/`manifest.json`（0600），summary 含逐年分布/流动性分层/大盘状态/紫金样例 |
+| `tests/test_trend_main_wave_annotator.py` | 已通过；10 项离线测试：W1 确认与非重叠抑制、假突破、峰值前回撤过滤、S2 快速启动、market_state 阈值、prepare_stock_frame、hash_series 确定性、build_summary 空/单波、离场段 adj 缺失截断 |
+| `docs/TREND_MAIN_WAVE_ANNOTATOR_EVIDENCE.md` | 主升浪标注器首轮跑批证据（2026-08-20，只读 0 写库）：W1 全窗口 6318 波形态分布、真启动 base rate 2.18%、S1/S2 对照、紫金 5 段样例；**数据质量红旗 2021–2023（波 1/10/1、锚点 63/463/12，疑似 daily_price.close 大面积 0/空）**，含只读诊断 SQL，待修复后复核再进 PRECHECK |
+| `scripts/regime_forward_tracker.py` | 前向 regime 分桶样本追踪（2026-08-19，只读本地 0 连库）：读 m6/s26/s27 的 daily_log/trades，按 market_state 累计 up/range/down 日数、交易行、filled、已退出与 realized mean/PF/盈亏比/回撤；e5/e6 进度提示；支持 `--index-history` 追加 ma60/ma250_filtered 宏观标签分桶（仅观察） |
 | `tests/test_regime_forward_tracker.py` | 已通过；7 项离线测试：CSV 缺失、regime 匹配、realized 统计/回撤、filled 语义、progress 计数 |
-| `scripts/regime_history_audit.py` | 上证指数长历史 regime 标定审计（2026-08-19 已跑批，只读 0 写库）：对比 mom20_pct / ma60 / ma250 / ma250_slope / ma60_ma250 五套定义的连续段、切换频率、单日段占比，并与 2014-15牛、2015-16熊、2018熊、2019-21结构牛、2021-24调整、2024-25修复对拍；结论=生产 mom20_pct 太碎不适合作熊市制度开关（2018 熊 down 仅 52%）、ma60 六阶段主导全部正确、需换定义+段长过滤（须 `--start 20100101` 保证 MA250 预热） |
-| `tests/test_regime_history_audit.py` | 已通过；7 项离线测试：ma250/ma250_slope/ma60_ma250 状态、连续段切分、summary 计数与切换、已知阶段主导状态 |
+| `scripts/regime_history_audit.py` | 上证指数长历史 regime 标定审计（2026-08-19 已跑批，只读 0 写库）：对比 mom20_pct / ma60 / ma250 / ma250_slope / ma60_ma250 五套定义的连续段、切换频率、单日段占比，并与 2014-15牛、2015-16熊、2018熊、2019-21结构牛、2021-24调整、2024-25修复对拍；结论=生产 mom20_pct 太碎不适合作熊市制度开关（2018 熊 down 仅 52%）、ma60 六阶段主导全部正确、需换定义+段长过滤（须 `--start 20100101` 保证 MA250 预热）；`--dump-tags` 导出本地标签 CSV（含 ma250_filtered 最小 10 日连续段过滤） |
+| `tests/test_regime_history_audit.py` | 已通过；8 项离线测试：ma250/ma250_slope/ma60_ma250 状态、ma250_filtered 最小连续段、连续段切分、summary 计数与切换、已知阶段主导状态 |
 | `scripts/window_coverage_audit.py` | 研究窗口市场特征覆盖审计（2026-08-19，只读 0 写库）：market_state(up/range/down) 天数分布与连续 up/down 最长段、sentiment 冷/中/热（冻结池 eligible 三分位，同 s2_5）、涨停家数（kpl tag=涨停 优先/limit_list_d 回退）与最高板（池内 max_board_height 列=真实市场高度）波峰-波谷周期轮数（5 日均线平滑）、千股跌停（kpl tag=跌停 优先）、月度指数收益（000001.SH）与连续负月、数据底库起点探测（扩窗到 3-5 年可行性，逐表失败 rollback 不级联）、典型市场特征清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/情绪沸点/多轮情绪周期，代理规则标注 覆盖/部分/缺失）；与 `regime_split_precheck`（分段门禁）互补，前者回答“窗口覆盖了哪些特征/能否扩窗”，后者回答“各 regime 段内是否过 e1–e6” |
 | `tests/test_window_coverage_audit.py` | 已通过；20 项离线测试：tercile/sentiment 分档、波峰-波谷周期计数（含退化输入）、月度收益与连续负月、月度范围过滤、连续段计数、特征清单代理判定边界（覆盖/部分/缺失） |
 | `scripts/probe_kpl_theme_rebuild.py` | kpl_list.theme 题材重建可行性探测（2026-08-19，只读 0 写库）：theme 按年填充率（2018+ ≥98.8%）、重叠窗口 20241014..20260728 逐日对比 theme 重建 vs `raw_kpl_concept_cons` 的当日最大题材涨停成员数与扩散≥3 旗标（一致率 98.9%，判定可行）；SQL join（`cons.con_code=kpl.ts_code`）优先、pandas 兜底+格式诊断（共日数/代码单独匹配/格式占比/样例） |
