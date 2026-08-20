@@ -17,6 +17,8 @@ os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from regime_forward_tracker import (  # noqa: E402
     _is_one,
+    _macro_counts,
+    load_index_tags,
     progress_for_line,
     read_local_csv,
     regime_of,
@@ -55,6 +57,60 @@ class RealizedStatsTest(unittest.TestCase):
         stats = realized_stats([0.02, -0.01, 0.03])
         self.assertAlmostEqual(stats["mean"], 0.0133333, places=6)
         self.assertAlmostEqual(stats["profit_factor"], 5.0)
+
+
+class LoadIndexTagsTest(unittest.TestCase):
+    def test_loads_and_computes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tags.csv"
+            path.write_text(
+                "trade_date,close,ma60,ma250,ma250_filtered\n"
+                "20260814,3000,up,up,up\n"
+                "20260815,2900,range,down,up\n",
+                encoding="utf-8",
+            )
+            tags = load_index_tags(path)
+            self.assertIsNotNone(tags)
+            self.assertEqual(tags["ma60"]["20260815"], "range")
+            self.assertEqual(tags["ma250_filtered"]["20260815"], "up")
+
+    def test_missing_returns_none(self) -> None:
+        self.assertIsNone(load_index_tags(Path("/tmp/no_such_tags.csv")))
+
+
+class MacroCountsTest(unittest.TestCase):
+    def test_counts_by_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "daily_log.csv").write_text(
+                "trade_date,market_state\n"
+                "20260814,up\n"
+                "20260815,down\n",
+                encoding="utf-8",
+            )
+            (root / "trades.csv").write_text(
+                "signal_date,filled,net_return\n"
+                "20260814,1,0.02\n"
+                "20260815,1,-0.01\n",
+                encoding="utf-8",
+            )
+            tags = {
+                "ma250_filtered": {
+                    "20260814": "up",
+                    "20260815": "down",
+                }
+            }
+            spec = {
+                "label": "test",
+                "root": root,
+                "trade_date_col": "signal_date",
+            }
+            counts = _macro_counts(spec, "ma250_filtered", tags)
+            self.assertEqual(counts["days"]["up"], 1)
+            self.assertEqual(counts["days"]["down"], 1)
+            self.assertEqual(counts["filled"]["up"], 1)
+            self.assertEqual(counts["filled"]["down"], 1)
+            self.assertEqual(counts["stats"]["up"]["n"], 1)
 
 
 class IsOneTest(unittest.TestCase):

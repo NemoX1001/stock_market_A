@@ -98,8 +98,11 @@ venv/bin/python scripts/regime_forward_tracker.py --output reports/regime_forwar
 
 追踪口径：regime 取各线 `daily_log.market_state`；M6 交易日期列 `signal_date`，
 S2-6/S2-7 为 `trade_date`；收益主口径 `net_return`（T+1 开盘卖 20bp），
-S2-6 `cond_*` 不并入主口径。当前快照：M6 down 段 4 日/3 filled，S2-6 与
-S2-7 均 0 filled，全部远低于 e5(n>=30)/e6(段日>=40)，不形成任何 regime 判定。
+S2-6 `cond_*` 不并入主口径。当前快照（2026-08-19）：M6 v2 记录 9 日
+（up=3/range=2/down=4），down 段 4 日/filled=3/已退出=3/mean=−2.54%/
+回撤=−7.6%；S2-6 A线 记录 4 日（up=3/range=1），up filled=1/mean=−0.69%；
+S2-7 BC1 记录 4 日（up=3/range=1），filled=0。三线全部远低于 e5(n>=30)/
+e6(段日>=40)，不形成任何 regime 判定。
 
 ## 9. 窗口覆盖审计（window_coverage_audit，2026-08-19 跑批）
 
@@ -297,3 +300,37 @@ venv/bin/python scripts/regime_history_audit.py --database stock_db \
   信号只会更少（≤3），转正结论不受影响。证据资产（gitignored）：
   `reports/m6_window_evidence_20241014_20250115_96289aac641e_*` 等三份
   `window_trades.csv.gz` + `audit.json`。
+
+## 13. 前向宏观标签当前快照（2026-08-19）
+
+> 状态：仅观察，不判线。宏观标签来自 `reports/index_regime_tags.csv`
+> （`regime_history_audit.py --dump-tags` 本地导出，0 写库），由
+> `regime_forward_tracker.py --index-history` 叠加到三线前向分桶。
+> 主口径仍是 §8 的 `market_state`；本节只看 `ma60` / `ma250_filtered`
+> 两个候选宏观 regime 下三线当前落段。
+
+### 13.1 `ma60` 宏观标签
+
+| 线 | up | range | down |
+|---|---|---|---|
+| M6 v2 | 0 日 | 3 日：filled 2/已退出 2，mean −1.53%，回撤 −3.1% | 6 日：filled 1/已退出 1，mean −4.55%，回撤 −4.5% |
+| S2-6 A线(a1) | 0 日 | 1 日：filled 1/已退出 1，mean −0.69%，回撤 −0.7% | 3 日：filled 0 |
+| S2-7 BC1 | 0 日 | 1 日：filled 0 | 3 日：filled 0 |
+
+### 13.2 `ma250_filtered` 宏观标签
+
+| 线 | up | range | down |
+|---|---|---|---|
+| M6 v2 | 3 日：filled 3/已退出 3，mean −2.54%，回撤 −7.6% | 0 日 | 6 日：filled 0 |
+| S2-6 A线(a1) | 0 日 | 0 日 | 4 日：filled 1/已退出 1，mean −0.69%，回撤 −0.7% |
+| S2-7 BC1 | 0 日 | 0 日 | 4 日：filled 0 |
+
+### 13.3 判读
+
+- 两种宏观定义下所有线段的 `e5(n>=30)` 与 `e6(段日>=40)` 均为 ✗，没有任何
+  一段满足样本门，更谈不上进入 e1–e4 收益/回撤判线。
+- 当前宏观标签只完成“把已发生的前向记录分桶”：例如 M6 主口径 down 的 3 笔
+  已退出在 `ma250_filtered` 下全部落在 up。这是两套 regime 对近期行情的
+  分类差异，不是策略优劣证据。
+- **不据此开制度开关/仓位层**；继续跑 `regime_forward_tracker.py`，待任一
+  候选 regime 段的 e5/e6 达标后再看 mean/PF/盈亏比/回撤。

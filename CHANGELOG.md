@@ -2,6 +2,40 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
+## 2026-08-20
+### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
+
+- 新增 `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md`：主升浪后视标注器研究设计
+  （继承 `docs/TREND_MAIN_WAVE_KICKOFF.md` §6 步骤 1）。数据窗口 2005+（2004
+  预热，覆盖 2005–08/2015–16/2018 熊）；复权 `adj_close=close×adj_factor`；
+  主口径 W1=250 日新高锚 + 60 日内 +40% / 期间回撤 ≤15% / 最短 10 日 + 峰值
+  回撤 −15% 离场；候选池推荐「全 A 标注 + amount_ma20 流动性分层」；买入次日
+  开盘、成本单边 15bp（暂定）；产出 wave_events/breakout_attempts/summary 分布。
+  2026-08-20 用户按推荐 D1–D6 拍板；数据窗口最终为 `data_start=20030101`
+  / `analysis_start=20050101`。
+- 新增 `scripts/trend_main_wave_annotator.py`（只读 0 写库）：按 ts_code 流式读
+  `daily_price`，全 A 标注 W1/S1/S2（`--variant w1|s1|s2|all`），输出
+  `reports/trend_main_wave_annotator/` 下 `wave_events.csv.gz` /
+  `breakout_attempts.csv.gz` / `summary.json` / `manifest.json`（0600）；
+  `adj_close=close×adj_factor`，锚点前后复权序列缺失即跳过，`stock_basic.list_date`
+  过滤上市前，`amount_ma20_yi=amount/100000` 分流动性层。
+- 新增 `tests/test_trend_main_wave_annotator.py`（10 项离线测试通过）：W1 确认与
+  非重叠抑制、假突破、峰值前回撤过滤、S2 快速启动、market_state 阈值、
+  prepare_stock_frame、hash_series、build_summary 空/单波、离场段 adj 缺失截断。
+- 跑批加固（2026-08-20）：默认输出目录按窗口隔离
+  `reports/trend_main_wave_annotator/<data_start>_<analysis_start>_<end>/`，避免
+  不同窗口重跑互相覆盖；离场搜索遇 `adj_factor` 缺失即截断，`ret_to_end` 不再
+  因 2026 复权缺失产生 NaN。
+- 首轮全窗口跑批结论（2026-08-20，W1/S1/S2，analysis 2005+，只读 0 写库）：
+  W1=6318 波 / 289846 锚点 / 真启动 base rate 2.18%；峰值中位 +62.0%、持续
+  50 交易日、峰值前回撤中位 −10.7%、终点 +39.1%；启动日 up 72.2% / range 18.2%
+  / down 9.5%，流动性 <2亿 75.4% / 2–5亿 16.8% / ≥5亿 7.8%。紫金 601899.SH
+  抓到 5 段商品周期主升浪。**数据红旗：2021–2023 波段 1/10/1、锚点 63/463/12
+  明显异常，疑似 `daily_price.close` 在该段大面积 0/空，待诊断后复核**；新增
+  `docs/TREND_MAIN_WAVE_ANNOTATOR_EVIDENCE.md`。
+- `docs/STRATEGY_LINES.md` §2 趋势/主升浪线状态更新为「已拍板，标注器已实现待跑批」，
+  并登记候选池例外（非事件策略，不沿用 board_ladder v2）。只读、0 写库、commit 由用户执行。
+
 ## 2026-08-19
 ### 小扩窗评估：冻结策略本体扩到 20241014（`--auction-missing-assume-filled`，已跑批）
 
@@ -41,6 +75,9 @@
 - 跑批结论（2026-08-19）：生产 `mom20_pct` down 段 A1/B1 仍过 e1–e6，REF/CTL down 不过 e4；`ma60` down 段仅 34 日全不达 e6；`breadth_z20` down 段 130 日样本最足。证据见 `docs/REGIME_SPLIT_PRECHECK.md`；制度开关/仓位层暂不落地。
 - 新增 `scripts/regime_forward_tracker.py` + `tests/test_regime_forward_tracker.py`（7 项离线测试通过）：前向三线按 daily_log.market_state 分桶追踪交易日/filled/已退出/realized 收益，当前 M6 down 仅 3 笔、S2-6/S2-7 均 0 filled，全部不足 e5/e6，继续观察不判线。
 - 新增 `scripts/regime_history_audit.py` + `tests/test_regime_history_audit.py`（7 项离线测试通过）：指数长历史对比 5 套 regime 定义连续段与已知牛熊阶段，为是否/如何做真牛熊制度层提供证据。跑批结论（2026-08-19，窗口 20100104..20260818 共 4037 交易日，`--start 20100101` 保证 MA250 预热）：生产 `mom20_pct` down 段中位 4 日/单日段 35.9%，**不适合当熊市制度开关**（2018 熊内 down 仅 52%、up 13%）；`ma60` 六阶段对拍全部主导正确（段中位 7.5 日）；`ma250_slope` down 段最长但 2015-16 滞后判 range；2021-24 调整五套定义分歧（range/down 混合）。详见 `docs/REGIME_SPLIT_PRECHECK.md` §11。
+- 宏观标签落地（2026-08-19）：`regime_history_audit.py` 增 `--dump-tags`（本地导出 `trade_date/close/pct_chg/mom20_pct/ma60/ma250/ma250_filtered`，0 写库），新增 `ma250_filtered_regime`（ma250 二分类 + 最小 10 日连续段过滤）；`regime_forward_tracker.py` 增 `--index-history` 读取该 CSV，把 ma60/ma250_filtered 作为宏观观察标签并入三线前向分桶。相关离线测试增至 32 项通过。
+- 前向宏观标签当前快照（2026-08-19，只读本地）：`ma60`/`ma250_filtered` 下 M6 v2、S2-6 A线、S2-7 BC1 所有段 e5/e6 均为 ✗（最大样本 M6 ma250_filtered up=3 日/3 filled），不形成任何 regime 判定；继续观察，不开制度开关/仓位层。详见 `docs/REGIME_SPLIT_PRECHECK.md` §13。
+- 前向追踪自动化（2026-08-19）：`run_daily.py` 末尾新增三线 trades 回填（`fill_m6_trades` / `fill_s2_7_trades` 并入原有 `fill_s2_6_trades`）与 `regime_forward_tracker.py` 只读观察（输出 `reports/regime_forward_tracker_latest.json`）；均为幂等 `allow_fail`，不阻断数据流水线。`tests/test_run_daily.py` 增任务顺序离线测试，相关 37 项测试通过。
 - 补充 `scripts/window_coverage_audit.py` + `tests/test_window_coverage_audit.py`（20 项离线测试通过）：特征覆盖清单（完整主升浪/阴跌熊市/震荡市/急牛脉冲/千股跌停/情绪冰点/沸点/多轮周期，代理规则标注 覆盖/部分/缺失）、数据底库起点探测（逐表 rollback 防级联）、情绪周期轮数与月度收益分布；与 regime_split_precheck 分段门禁互补。
 - 跑批结论（2026-08-19，窗口 20250116..20260818）：特征覆盖=主升浪（连续 up 58 天）/千股跌停（单日最多 603 家，kpl tag=跌停）/情绪沸点（真实最高板≥7 共 75 天，池内 max_board_height）有样本；**缺真熊市（无连续负月）、急牛（单月最高 +8.4%）、情绪冰点（涨停<30 仅 0.3%）**。数据起点：`raw_kpl_list` 20180102 / `raw_limit_list_d` 20191128 / `daily_price` 19901219 / **`raw_kpl_concept_cons` 仅 20241014（题材因子硬墙）** / `raw_stk_auction` 20250116 / `stock_moneyflow` 20210330。扩窗候选：A) 2018 起验证无题材结构因子（旁证不改冻结线）/ B) 探测 `raw_kpl_concept` 起点、评估 kpl_list.theme 重建早期题材扩散 / C) 维持 1.5 年+前向累积（最保守）。详见 `docs/REGIME_SPLIT_PRECHECK.md` §9。
 

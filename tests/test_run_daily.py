@@ -58,5 +58,23 @@ class ResolveTargetDateTests(unittest.TestCase):
                 run_daily.resolve_target_date(None, pro_factory=lambda: FakePro())
 
 
+class SmartTasksTests(unittest.TestCase):
+    def test_close_tasks_include_fills_and_regime_tracker(self) -> None:
+        tasks = run_daily.get_smart_tasks("20260819", "stock_db")
+        scripts = [item[0] for item in tasks]
+        self.assertIn("fill_s2_6_trades.py", scripts)
+        self.assertIn("fill_m6_trades.py", scripts)
+        self.assertIn("fill_s2_7_trades.py", scripts)
+        self.assertIn("regime_forward_tracker.py", scripts)
+        self.assertLess(
+            scripts.index("fill_s2_6_trades.py"),
+            scripts.index("regime_forward_tracker.py"),
+        )
+        self.assertLess(
+            scripts.index("fill_m6_trades.py"),
+            scripts.index("regime_forward_tracker.py"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

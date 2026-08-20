@@ -75,6 +75,33 @@ def ma250_regime(
     return out
 
 
+def ma250_filtered_regime(
+    close: Mapping[str, float],
+    dates: list[str],
+    min_run: int = 10,
+) -> dict[str, str]:
+    """ma250 二分类 + 最小连续段过滤（默认 10 日）。
+
+    原始 close vs MA250 会在均线附近反复抖动；过滤规则=只有同一新状态
+    连续出现 min_run 个交易日才切换，其余时间保持旧状态。
+    """
+    raw = ma250_regime(close, dates)
+    known = [day for day in dates if raw.get(day) not in ("unknown", None)]
+    current = raw.get(known[0], "unknown") if known else "unknown"
+    window: list[str] = []
+    out: dict[str, str] = {}
+    for day in dates:
+        state = raw.get(day, "unknown")
+        if state == "unknown":
+            out[day] = current
+            continue
+        window.append(state)
+        if len(window) >= min_run and len(set(window[-min_run:])) == 1:
+            current = window[-1]
+        out[day] = current
+    return out
+
+
 def ma250_slope_regime(
     close: Mapping[str, float], dates: list[str]
 ) -> dict[str, str]:
@@ -265,6 +292,14 @@ def main() -> None:
     parser.add_argument("--start", default="20140101")
     parser.add_argument("--end", default="99991231")
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument(
+        "--dump-tags",
+        type=Path,
+        nargs="?",
+        const=PROJECT_ROOT / "reports" / "index_regime_tags.csv",
+        default=None,
+        help="导出 trade_date/close/pct_chg/mom20_pct/ma60/ma250/ma250_filtered 到本地 CSV",
+    )
     args = parser.parse_args()
 
     engine = engine_for_database(args.database)
@@ -290,6 +325,28 @@ def main() -> None:
         raise RuntimeError("index_daily 上证指数长历史为空，请检查 --start/--end")
 
     definitions = build_definitions(sh)
+    if args.dump_tags:
+        close_map = dict(zip(sh["trade_date"], pd.to_numeric(sh["close"], errors="coerce")))
+        dates = sh["trade_date"].tolist()
+        dump = pd.DataFrame({
+            "trade_date": dates,
+            "close": [close_map.get(day) for day in dates],
+            "pct_chg": [
+                pd.to_numeric(sh.loc[sh["trade_date"] == day, "pct_chg"].iloc[0], errors="coerce")
+                for day in dates
+            ],
+            "mom20_pct": [definitions["mom20_pct"].get(day) for day in dates],
+            "ma60": [definitions["ma60"].get(day) for day in dates],
+            "ma250": [definitions["ma250"].get(day) for day in dates],
+            "ma250_filtered": [
+                ma250_filtered_regime(close_map, dates).get(day)
+                for day in dates
+            ],
+        })
+        args.dump_tags.parent.mkdir(parents=True, exist_ok=True)
+        dump.to_csv(args.dump_tags, index=False)
+        os.chmod(args.dump_tags, 0o600)
+        print(f"regime 标签 CSV 已写：{args.dump_tags}\n")
     print(f"数据库 {database}（用户 {user}）只读事务；数据库写入 0 行\n")
     print_report(sh, definitions)
 

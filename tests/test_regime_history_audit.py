@@ -14,6 +14,7 @@ os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from regime_history_audit import (  # noqa: E402
     episode_table,
+    ma250_filtered_regime,
     ma250_regime,
     ma250_slope_regime,
     ma60_ma250_regime,
@@ -38,6 +39,17 @@ class Ma250RegimeTest(unittest.TestCase):
         close = {day: 3000.0 for day in dates}
         state = ma250_regime(close, dates)
         self.assertEqual(state[dates[0]], "unknown")
+
+
+class Ma250FilteredRegimeTest(unittest.TestCase):
+    def test_filters_one_day_noise(self) -> None:
+        dates = make_dates(300)
+        # 长期上升，最后 1 日跌到均线下方：过滤后不应立即翻 down。
+        close = {day: 3000.0 + i for i, day in enumerate(dates)}
+        close[dates[-1]] = 1000.0
+        state = ma250_filtered_regime(close, dates, min_run=10)
+        self.assertEqual(state[dates[-1]], "up")
+        self.assertEqual(state[dates[-2]], "up")
 
 
 class Ma250SlopeRegimeTest(unittest.TestCase):

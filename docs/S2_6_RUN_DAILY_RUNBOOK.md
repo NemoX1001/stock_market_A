@@ -27,7 +27,10 @@
 `run_daily.py <T>` 是每晚唯一入口，顺序执行：① 四源发布链（§2.2 自动版，
 dry-run → prepare → backup → publish，行数自动取、幂等、单源失败不阻断）→
 ② 数据入库 + 复盘 Excel → ③ `run_strategy_daily_flow.py`（M6 + A线 + BC1
-三线明日策略，合并 Excel）→ ④ `fill_s2_6_trades.py`（T+1 收盘后回填，幂等）。
+三线明日策略，合并 Excel）→ ④ `fill_s2_6_trades.py` / `fill_m6_trades.py` /
+`fill_s2_7_trades.py`（三线 T+1 收盘后回填，幂等）→ ⑤
+`regime_forward_tracker.py`（前向 regime 分桶观察，只读本地，输出
+`reports/regime_forward_tracker_latest.json`）。
 策略与四源环节均为 allow_fail：数据缺口日按设计停止并醒目提示，不阻断数据流水线。
 **`<T>` 可留空（2026-08-18 起）**：自动推断最近已收盘交易日（Tushare 交易日历，
 四源链与三线策略使用同一日期），适合定时任务零参数调用；推断失败会明确提示并

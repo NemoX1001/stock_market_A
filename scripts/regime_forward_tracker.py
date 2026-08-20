@@ -32,11 +32,18 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
 from s2_5_gated_precheck import _stats  # noqa: E402
+from regime_history_audit import (  # noqa: E402
+    ma250_filtered_regime,
+    ma250_regime,
+)
+from regime_split_precheck import ma60_regime  # noqa: E402
 
 STATES = ("up", "range", "down")
 M6_ROOT = PROJECT_ROOT / "m6"
 S26_ROOT = PROJECT_ROOT / "s26"
 S27_ROOT = PROJECT_ROOT / "s27"
+
+INDEX_HISTORY_DEFAULT = PROJECT_ROOT / "reports" / "index_regime_tags.csv"
 
 LINE_SPECS = {
     "m6": {
@@ -95,6 +102,106 @@ def regime_of(logs: pd.DataFrame, date: Any) -> str:
         return "unknown"
     state = str(match.iloc[0].get("market_state", "")).strip()
     return state if state in STATES else "unknown"
+
+
+def load_index_tags(path: Path) -> dict[str, Any] | None:
+    if path is None or not path.exists():
+        return None
+    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if frame.empty or "trade_date" not in frame.columns:
+        return None
+    frame["trade_date"] = frame["trade_date"].astype(str)
+    dates = frame["trade_date"].tolist()
+    close = dict(zip(
+        frame["trade_date"],
+        pd.to_numeric(frame["close"], errors="coerce"),
+    ))
+
+    def tag_column(name: str, builder):
+        if name in frame.columns:
+            values = frame[[name]].copy()
+            values[name] = values[name].astype(str)
+            return dict(zip(frame["trade_date"], values[name]))
+        return builder(close, dates)
+
+    return {
+        "dates": dates,
+        "ma60": tag_column("ma60", ma60_regime),
+        "ma250": tag_column("ma250", ma250_regime),
+        "ma250_filtered": tag_column(
+            "ma250_filtered", ma250_filtered_regime
+        ),
+    }
+
+
+def _macro_counts(
+    spec: Mapping[str, Any],
+    tag_name: str,
+    tags: Mapping[str, Any],
+) -> dict[str, Any]:
+    root: Path = spec["root"]
+    logs = read_local_csv(root / "daily_log.csv")
+    trades = read_local_csv(root / "trades.csv")
+    date_col = spec["trade_date_col"]
+    state_map = tags[tag_name]
+
+    counts = {"up": 0, "range": 0, "down": 0, "unknown": 0}
+    for day in logs["trade_date"].astype(str).unique():
+        state = state_map.get(day, "unknown")
+        counts[state] = counts.get(state, 0) + 1
+
+    filled_counts = {"up": 0, "range": 0, "down": 0, "unknown": 0}
+    nets: dict[str, list[float]] = {
+        "up": [], "range": [], "down": [], "unknown": []
+    }
+    if not trades.empty:
+        for row in trades.itertuples(index=False):
+            day = str(getattr(row, date_col))
+            state = state_map.get(day, "unknown")
+            if not _is_one(getattr(row, "filled", "")):
+                continue
+            filled_counts[state] += 1
+            value = _to_float(getattr(row, "net_return", None))
+            if value is not None:
+                nets[state].append(value)
+    return {
+        "days": counts,
+        "filled": filled_counts,
+        "exited": {state: len(nets[state]) for state in nets},
+        "stats": {state: realized_stats(nets[state]) for state in nets},
+    }
+
+
+def print_macro_summary(
+    specs: Mapping[str, Any],
+    tags: Mapping[str, Any] | None,
+) -> None:
+    print("\n=== 宏观标签（ma60 / ma250_filtered，仅观察） ===\n")
+    if tags is None:
+        print("  未找到 index_history，无法显示宏观标签；先跑 regime_history_audit --dump-tags。\n")
+        return
+    for tag_name in ("ma60", "ma250_filtered"):
+        print(f"--- {tag_name} ---")
+        for key, spec in specs.items():
+            counts = _macro_counts(spec, tag_name, tags)
+            print(f"  {spec['label']:<18} 日数 " + "  ".join(
+                f"{state}={counts['days'][state]}" for state in ("up", "range", "down")
+            ))
+            for state in ("up", "range", "down"):
+                stats = counts["stats"][state]
+                n = stats.get("n", 0)
+                e5 = n >= 30
+                e6 = counts["days"][state] >= 40
+                verdict = "样本不足/观察中" if (not e5 or not e6) else "样本足待读收益"
+                print(
+                    f"    {state:<6} filled={counts['filled'][state]:>3} "
+                    f"已退出={counts['exited'][state]:>3} "
+                    f"mean={_fmt(stats.get('mean'), '{:+.2%}')} "
+                    f"PF={_fmt(stats.get('profit_factor'), '{:.2f}')} "
+                    f"回撤={_fmt(stats.get('max_drawdown'), '{:.1%}')} "
+                    f"[e5:{'✓' if e5 else '✗'} e6:{'✓' if e6 else '✗'}] {verdict}"
+                )
+        print()
 
 
 def progress_for_line(spec: Mapping[str, Any]) -> dict[str, Any]:
@@ -191,6 +298,11 @@ def print_progress(specs: Mapping[str, Any]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument(
+        "--index-history",
+        type=Path,
+        default=INDEX_HISTORY_DEFAULT,
+    )
     args = parser.parse_args()
 
     specs = {
@@ -198,6 +310,8 @@ def main() -> None:
         for key, spec in LINE_SPECS.items()
     }
     results = print_progress(specs)
+    tags = load_index_tags(args.index_history)
+    print_macro_summary(specs, tags)
 
     if args.output:
         payload = {

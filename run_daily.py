@@ -123,6 +123,18 @@ def get_smart_tasks(target_date=None, database='stock_db'):
     tasks.append(("fill_s2_6_trades.py", "📥 [回填] A线 T+1 收盘后回填（幂等）", True,
                   ["--database", database]))
 
+    # --- 7. M6 / BC1 trades 回填（T+1 收盘后，幂等；只读库，0 写生产）---
+    tasks.append(("fill_m6_trades.py", "📥 [回填] M6 v2 T+1 收盘后回填（幂等）", True,
+                  ["--database", database]))
+    tasks.append(("fill_s2_7_trades.py", "📥 [回填] BC1 T+1 收盘后回填（幂等）", True,
+                  ["--database", database]))
+
+    # --- 8. 前向 regime 分桶观察（只读本地，0 连库；不判线/不改生产）---
+    tasks.append(("regime_forward_tracker.py",
+                  "🧭 [观察] 前向 regime 分桶追踪（只读本地）", True,
+                  ["--index-history", "reports/index_regime_tags.csv",
+                   "--output", "reports/regime_forward_tracker_latest.json"]))
+
     return tasks
 
 def run_four_sources_step(target_date, database):
@@ -213,6 +225,7 @@ def main():
     print(f"\n{'='*60}")
     print(f"🎉 全部流程结束！总耗时: {total_time/60:.1f} 分钟")
     print(f"📂 报表已生成至 reports 文件夹，请查收。")
+    print(f"🧭 regime 前向观察: reports/regime_forward_tracker_latest.json")
     if failed_optional:
         print(f"⚠️ 可选任务失败: {', '.join(failed_optional)}")
     print(f"{'='*60}")
