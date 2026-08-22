@@ -144,6 +144,25 @@ class LabelStockMissingAdjExitTest(unittest.TestCase):
         self.assertAlmostEqual(wave["ret_to_end"], wave["peak_ret"], places=6)
 
 
+class LabelStockLookbackGapTest(unittest.TestCase):
+    def test_single_missing_adj_in_lookback_does_not_kill_anchors(self) -> None:
+        n = 400
+        p = np.full(n, 10.0)
+        p[250] = np.nan
+        for i in range(251, n):
+            p[i] = 10.0 * (1.01 ** (i - 250))
+        frame = make_frame(p)
+        waves, attempts = label_stock(
+            "000001.SZ", frame, VARIANT_PARAMS["w1"],
+            ANALYSIS_START, {}, INFO,
+        )
+        expected_t0 = frame["trade_date"].iloc[251]
+        self.assertGreater(len(attempts), 0)
+        self.assertEqual(attempts[0]["t0"], expected_t0)
+        self.assertEqual(len(waves), 1)
+        self.assertEqual(waves[0]["t0"], expected_t0)
+
+
 class BuildMarketStateTest(unittest.TestCase):
     def test_thresholds(self) -> None:
         dates = pd.date_range("2020-01-01", periods=30, freq="B").strftime("%Y%m%d").tolist()

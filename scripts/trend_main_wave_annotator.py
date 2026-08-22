@@ -186,8 +186,15 @@ def label_stock(
     if n < lookback + 1:
         return waves, attempts
 
+    # 前复权序列常有孤立缺失（如单日 adj_factor 缺失/非正）。直接用原始序列
+    # 计算 250 日新高，会让一个 NaN 污染整个滚动窗口（min_periods=lookback），
+    # 造成该股在之后约一年内都不产生锚点。因此 prior high 用 ffill 后的序列，
+    # 只要求「锚点当日 + 前向确认窗口」真实有效；前视窗口仍用原始 adj_close
+    # 严格校验，避免用无效复权价确认主升浪。
+    adj_ffill = pd.Series(adj_close).ffill().to_numpy(dtype="float64")
+
     prior_high = (
-        pd.Series(adj_close).shift(1)
+        pd.Series(adj_ffill).shift(1)
         .rolling(lookback, min_periods=lookback).max().to_numpy(dtype="float64")
     )
     anchor_mask = (
@@ -204,8 +211,8 @@ def label_stock(
         end_window = anchor + 1 + window
         if start < 0 or end_window > n:
             continue
-        # 红线：锚点前后复权序列必须全程有效，任一缺失/非正即跳过该锚点。
-        if not np.isfinite(adj_close[start:end_window]).all():
+        # 红线：锚点当日与前向确认窗口必须全程有效，任一缺失/非正即跳过该锚点。
+        if not np.isfinite(adj_close[anchor:end_window]).all():
             continue
         t0_close = float(adj_close[anchor])
         segment = adj_close[anchor + 1:end_window]
@@ -280,14 +287,14 @@ def label_stock(
                     if amount_valid.size else None
                 )
                 pre_20d = (
-                    float(adj_close[anchor] / adj_close[anchor - 20] - 1.0)
-                    if anchor >= 20 else None
+                    float(adj_close[anchor] / adj_ffill[anchor - 20] - 1.0)
+                    if anchor >= 20 and np.isfinite(adj_ffill[anchor - 20]) else None
                 )
                 pre_60d = (
-                    float(adj_close[anchor] / adj_close[anchor - 60] - 1.0)
-                    if anchor >= 60 else None
+                    float(adj_close[anchor] / adj_ffill[anchor - 60] - 1.0)
+                    if anchor >= 60 and np.isfinite(adj_ffill[anchor - 60]) else None
                 )
-                prior_slice = adj_close[anchor - lookback:anchor]
+                prior_slice = adj_ffill[anchor - lookback:anchor]
                 prior_high_rel = int(np.argmax(prior_slice))
                 prior_base_days = lookback - prior_high_rel
 

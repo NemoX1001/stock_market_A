@@ -27,8 +27,10 @@
 | 成交额 | `amount` 千元，`/100000` 转亿元；`amount_ma20_yi = mean(amount[-20:]) / 100000` |
 | 数据窗口 | 主口径：`data_start=20030101`，`analysis_start=20050101`（约 2 年预热保证 250 日窗口，2005+ 出锚点，覆盖 2005–08、2015–16、2018 熊）。敏感性：`analysis_start=20100101`（与 `regime_history_audit` 同窗，最保守）。可选最大历史 1990+（注意 1996 前涨跌停制度不同，先不设主口径） |
 
-复权红线：锚点前后 `[t0−LOOKBACK, t0+W]` 内任一 `adj_factor` 缺失/非正 →
-该锚点跳过；脚本先输出 `adj_factor` 按年覆盖审计，覆盖不足先报告再定，不做静默原始价兜底。
+复权红线（2026-08-22 修正）：`prior high` 用 `adj_close` 的 `ffill` 序列计算，
+孤立单日 `adj_factor` 缺失/非正不会污染 250 日滚动窗口；锚点当日与前向确认窗口
+`[t0, t0+W]` 内任一 `adj_close` 缺失/非正 → 该锚点跳过。脚本先输出
+`adj_factor` 按年覆盖审计，覆盖不足先报告再定，不做静默原始价兜底。
 
 ## 3. 候选池（待拍板，推荐「全 A 标注 + 流动性分层」）
 
@@ -109,9 +111,10 @@ PRECHECK 做「真启动 vs 假突破」对比。
   输出 CSV/JSON 到 `reports/`，0 写库。
 - 离线 `unittest`（`venv/bin/python -m unittest`，无 pytest）纯函数覆盖：
   `adj_close`、250 日新高锚检测、60 日前向结果（hit/peak/dd/duration）、
-  峰值回撤离场、非重叠抑制、分布聚合、行哈希。合成价格序列测试，不连库。
+  峰值回撤离场、非重叠抑制、分布聚合、行哈希，以及「lookback 内孤立缺失不
+  扼杀锚点」回归测试。合成价格序列测试，不连库。
 - 已落地：`scripts/trend_main_wave_annotator.py` +
-  `tests/test_trend_main_wave_annotator.py`（10 项离线测试通过）；只读流式处理，
+  `tests/test_trend_main_wave_annotator.py`（11 项离线测试通过）；只读流式处理，
   支持 `--variant w1|s1|s2|all`；默认输出按窗口隔离到
   `reports/trend_main_wave_annotator/<data_start>_<analysis_start>_<end>/`，
   离场段遇 `adj_factor` 缺失即截断，保证 `end_close/ret_to_end` 不产生 NaN。

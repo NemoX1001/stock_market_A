@@ -36,6 +36,28 @@
 - `docs/STRATEGY_LINES.md` §2 趋势/主升浪线状态更新为「已拍板，标注器已实现待跑批」，
   并登记候选池例外（非事件策略，不沿用 board_ladder v2）。只读、0 写库、commit 由用户执行。
 
+## 2026-08-22
+### 趋势/主升浪线：修复 2021–2023 锚点异常的复权窗口污染
+
+- 首轮全窗口跑批发现 2021–2023 waves/attempts 异常少（W1 波段 1/10/1、锚点
+  63/463/12）；诊断确认 300750.SZ 三年 `adj_close` 完整、仅个别单日缺失，排除
+  `daily_price.close` 大面积 0/空。
+- 根因：`20210330`/`20220809`/`20230201` 三个全市场单日 `adj_factor` 全为
+  NULL（`close` 正常）使 `adj_close` 当日为 NaN，旧实现
+  `rolling(250, min_periods=250).max()` 加「锚点前后全程有效」红线让单个 NaN
+  污染 lookback，普通个股之后约 250 个交易日不产生锚点，2021→2023 连年重复。
+- 修复 `scripts/trend_main_wave_annotator.py`：`prior high` 改用
+  `adj_close.ffill()` 计算，前向确认窗口 `[t0, t0+W]` 仍严格要求有效；启动前
+  20/60 日涨幅与前高平台天数同步改用 ffill 序列，避免特征 NaN。
+- `tests/test_trend_main_wave_annotator.py` +1 项离线回归测试
+  `LabelStockLookbackGapTest`；11 项全部通过。
+- 更新 `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md` §2 复权红线与
+  `docs/TREND_MAIN_WAVE_ANNOTATOR_EVIDENCE.md` 诊断结论并刷新全窗口分布。
+- 修复后全窗口重跑（2026-08-22，W1/S1/S2，analysis 2005+，只读 0 写库）：
+  W1=7017 波 / 331548 锚点 / base rate 2.12%；2021/2022/2023 波段从
+  1/10/1 恢复为 424/70/218，锚点从 63/463/12 恢复为 18348/6564/16374；
+  S1=12948 波 / 502691 锚点，S2=6227 波 / 331548 锚点。紫金样例不变。
+
 ## 2026-08-19
 ### 小扩窗评估：冻结策略本体扩到 20241014（`--auction-missing-assume-filled`，已跑批）
 
