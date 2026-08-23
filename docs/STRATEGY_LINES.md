@@ -46,7 +46,7 @@
   `breadth_z20` down 段 130 日样本最足。**结论=down 不是 A1/B1 死亡区，
   风险集中在无封单×扩散过滤的 CTL；制度开关/仓位层暂不落地，待前向证据**。
   详见 `docs/REGIME_SPLIT_PRECHECK.md`。
-- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK/回测 v1/v2 已跑批，技术/基本面分支均已证伪封存）**：抓紫金式主升浪
+- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK/回测 v1/v2/v3 已跑批，技术/基本面分支均证伪，整线封存）**：抓紫金式主升浪
   （商品周期驱动 + 业绩 + 板块共振），与打板线正交的第二策略族（up 段吃主升，
   持有周–月）。交接文档 `docs/TREND_MAIN_WAVE_KICKOFF.md`；标注器设计已拍板
   `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md`（W1=250日新高+60日内+40%/回撤≤15%/
@@ -98,6 +98,14 @@
   按设计 §5 口径封存该分支；证据见 `docs/TREND_MAIN_WAVE_FUNDAMENTAL_PRECHECK_EVIDENCE.md`。
   下一步=回归 regime 离场（v2 A 路径已把 e4 回撤从 −99.5% 收到 −35%~−71%）
   或封存技术分支。
+  **回测 v3（更快 regime 离场）**：设计已拍板 `docs/TREND_MAIN_WAVE_BACKTEST_V3_DESIGN.md`（D-v3-1..7：主 regime=ma20
+  close<MA20，敏感 ma10/ma20s/state10(10日动量≤−2%)，ma60 基线；离场 trail15 主/trail20/label_exit；池 P1 主/P0/P3；并发 10 主/20 敏感；
+  硬停=全表 e4 仍不过 −30% 则封存整线）；脚本 `scripts/trend_main_wave_backtest_v3.py` +
+  `tests/test_trend_main_wave_backtest_v3.py`（10 项离线测试通过），已跑批。
+  结论=更快 regime 离场仍不可交易，触发硬停封存整线：主口径 P1:trail15:ma20@10
+  max_dd −62.5%（v2 ma60 −71.4%），P1 无一线 e4 过 −30%；唯一 e4 过的
+  P0/P3:trail15:ma10 中位持有仅 5–6 日、PF 1.30/1.42、近三年 mean 近零
+  ——是退化快翻转而非主升浪。证据见 `docs/TREND_MAIN_WAVE_BACKTEST_V3_EVIDENCE.md`。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 
@@ -106,7 +114,10 @@
   并行记账研究线，不参与判定）；买点 = T 日涨停排队买（T+1 竞价买/开盘买为负收益，
   已否定）。
 - **已否定登记**：连板线（L2∪L3 整体负收益）、反转/量比/炸板率低等一批叠加筛选
-  （无稳定增益）。再次提出必须带**新的证据设计**，不能重复已跑过的假设。
+  （无稳定增益）；**趋势/主升浪线（紫金式）**——标注器→技术 PRECHECK→回测
+  v1/v2/v3→基本面/商品周期共振 PRECHECK 全链路跑完，技术信号 e4 全表不过
+  （最快 −21.7% 是持有 5 日的退化快翻转）、商品周期/业绩共振无增量，整线
+  封存。再次提出必须带**新的证据设计**，不能重复已跑过的假设。
 - **候选层**：board_ladder v2（L1/L2/L3，N∈[1,4]，eligible≈6085）为统一地基，
   新线沿用，不另起候选池（除非有明确理由；趋势/主升浪线=已登记的非事件例外，
   见 §2）。

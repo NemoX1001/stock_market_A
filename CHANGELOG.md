@@ -97,6 +97,14 @@
   基本面+商品周期共振分支无增量、封存，不进入回测；静态资源行业留档为弱先验。
   下一步=回归 regime 离场或封存技术分支。
 
+### 趋势/主升浪线：回测 v3（更快 regime 离场，已跑批，整线封存）
+
+- 新增 `docs/TREND_MAIN_WAVE_BACKTEST_V3_DESIGN.md`（D-v3-1..7 已拍板）：在 v2 基础上只把指数 regime 离场从 MA60/20 日动量换成「更快」——主口径 ma20（close<MA20），敏感 ma10/ma20s（MA20 斜率确认）/state10（10 日动量≤−2%），ma60 作基线参照；离场 trail15 主/trail20/label_exit；池 P1 主/P0/P3；并发 10 主/20 敏感；动作同 v2（down 当日收盘清仓+不开新仓）；硬停=全表 e4 仍不过 −30% 则封存整条趋势线。
+- 新增 `scripts/trend_main_wave_backtest_v3.py`（只读 0 写库）：复用 v2 的apply_regime_exit/trade_daily_map/simulate_portfolio，新增 `build_regime_off_v3` 产出 5 个 regime 的 down 日集合；输出 `reports/trend_main_wave_backtest_v3/<窗口>/`（0600）。
+- 新增 `tests/test_trend_main_wave_backtest_v3.py`（10 项离线测试通过）。
+- 新增 `docs/TREND_MAIN_WAVE_BACKTEST_V3_EVIDENCE.md`。
+- 跑批结论（2026-08-23，只读 0 写库）：regime down 日 ma20=2672/ma10=2695/ma20s=1884/state10=1538/ma60=2007；主口径 P1:trail15:ma20@10 n=639、mean +0.88%/PF 1.221/max_dd −62.5%。P1 无一线 e4 过 −30%（最好 label_exit:state10 −40.5%、label_exit:ma20s −41.1%）；唯一 e4 过的 P0/P3:trail15:ma10（−26.3%/−21.7%）中位持有仅 5–6 日、PF 1.30/1.42、近三年 mean 近零，是退化快翻转而非主升浪。触发设计 §8 硬停：封存整条趋势/主升浪线。
+
 ## 2026-08-20
 ### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
 
