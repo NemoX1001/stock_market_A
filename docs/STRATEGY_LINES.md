@@ -106,6 +106,15 @@
   max_dd −62.5%（v2 ma60 −71.4%），P1 无一线 e4 过 −30%；唯一 e4 过的
   P0/P3:trail15:ma10 中位持有仅 5–6 日、PF 1.30/1.42、近三年 mean 近零
   ——是退化快翻转而非主升浪。证据见 `docs/TREND_MAIN_WAVE_BACKTEST_V3_EVIDENCE.md`。
+  **超级周期择时 PRECHECK（新证据设计，重开路线）**：改入场门为「超级周期先行、
+  突破后行、平时空仓」。设计已拍板 `docs/TREND_MAIN_WAVE_SUPERCYCLE_PRECHECK_DESIGN.md`
+  （S1 主=指数 close>MA200 且 MA50>MA200；S2/S3 敏感；S0 参照；窗口=连续
+  满足且 ≥60 交易日；判据=覆盖 ≥50% 真启动 × inside lift≥1.2× × 无 lookahead）；
+  脚本 `scripts/trend_main_wave_supercycle_precheck.py` + `tests/test_trend_main_wave_supercycle_precheck.py`
+  （12 项离线测试通过），已跑批。结论=不过判据，封存此路线：S1 覆盖 71.1%
+  真启动但 P1 主口径 lift 仅 1.198×（<1.2×）、fwd60 仍 −8.6% 且 2016/2017/
+  2018/2019/2020/2024 六年逐年反向；S0（up 连续≥60 日）lift 2.43× 但覆盖仅
+  12.3% 且漏掉 2015/2020–2021。证据见 `docs/TREND_MAIN_WAVE_SUPERCYCLE_PRECHECK_EVIDENCE.md`。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 

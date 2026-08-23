@@ -105,6 +105,14 @@
 - 新增 `docs/TREND_MAIN_WAVE_BACKTEST_V3_EVIDENCE.md`。
 - 跑批结论（2026-08-23，只读 0 写库）：regime down 日 ma20=2672/ma10=2695/ma20s=1884/state10=1538/ma60=2007；主口径 P1:trail15:ma20@10 n=639、mean +0.88%/PF 1.221/max_dd −62.5%。P1 无一线 e4 过 −30%（最好 label_exit:state10 −40.5%、label_exit:ma20s −41.1%）；唯一 e4 过的 P0/P3:trail15:ma10（−26.3%/−21.7%）中位持有仅 5–6 日、PF 1.30/1.42、近三年 mean 近零，是退化快翻转而非主升浪。触发设计 §8 硬停：封存整条趋势/主升浪线。
 
+### 趋势/主升浪线：超级周期择时 PRECHECK（新证据设计，已跑批，封存）
+
+- 新增 `docs/TREND_MAIN_WAVE_SUPERCYCLE_PRECHECK_DESIGN.md`（已拍板）：把入场门从「250 日新高突破常开」改为「超级周期先行、突破后行、平时空仓」；S1 主=指数 close>MA200 且 MA50>MA200，S2/S3 敏感，S0 参照；窗口=连续满足且 ≥60 交易日；判据=覆盖 ≥50% 真启动 × inside lift≥1.2× × 无 lookahead。
+- 新增 `scripts/trend_main_wave_supercycle_precheck.py`（只读 0 写库）：读 PRECHECK feature_bucket.csv.gz + 指数 000001.SH 长周期 regime，按 inside/outside 分桶 true_rate lift + fwd_ret_60 + 覆盖度 + 逐年分布；输出 `reports/trend_main_wave_supercycle_precheck/<窗口>/`（0600）。
+- 新增 `tests/test_trend_main_wave_supercycle_precheck.py`（12 项离线测试通过）。
+- 新增 `docs/TREND_MAIN_WAVE_SUPERCYCLE_PRECHECK_EVIDENCE.md`。
+- 跑批结论（2026-08-23，只读 0 写库）：S1 覆盖 71.1% 真启动但 P1 主口径 lift 仅 1.198×（<1.2×）、fwd60 中位仍 −8.6%，且 2016/2017/2018/2019/2020/2024 六年 inside/outside 真启动率反向；S0（up 连续≥60 日）lift 2.43×、fwd60 转正 +2.09%，但覆盖仅 12.3% 且只抓到 2006–2007/2009。按设计 §5 判据不过，封存超级周期择时路线，趋势/主升浪线维持整线封存。
+
 ## 2026-08-20
 ### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
 
