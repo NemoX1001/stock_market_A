@@ -65,6 +65,7 @@ from m6_daily_signal import (  # noqa: E402
 )
 from walk_forward import market_state  # noqa: E402
 from walk_forward_s2 import load_contract as load_s2_contract  # noqa: E402
+from strategy_terms import M6_GLOSSARY  # noqa: E402（三线共用术语口径）
 
 S2_CONTRACT = load_s2_contract()
 
@@ -316,9 +317,13 @@ def append_plan_sheets(
         f"题材领涨：{meta['theme_leaders']} 只"
     )
     ws["A10"] = f"信号数：{signal_count}（判定线 {meta['selection']}）"
-    ws["A12"] = "【信号清单】"
-    ws["A12"].font = Font(bold=True)
-    header_row = 13
+    term_row = 12
+    ws.cell(row=term_row, column=1, value="【判定线口径】").font = Font(bold=True)
+    for offset, line in enumerate(M6_GLOSSARY, 1):
+        ws.cell(row=term_row + offset, column=1, value=line)
+    header_row = term_row + len(M6_GLOSSARY) + 2
+    ws.cell(row=header_row, column=1, value="【信号清单】").font = Font(bold=True)
+    header_row += 1
     for column, header in enumerate(STRATEGY_HEADERS, 1):
         ws.cell(row=header_row, column=column, value=header).font = (
             Font(bold=True)
@@ -452,6 +457,10 @@ def build_md_card(
         lines.append("## 9:25 检查清单（T+1）")
         lines.append("")
         lines.append("- [ ] 今日空仓，无挂单操作")
+    lines.append("")
+    lines.append("## 判定线口径")
+    lines.append("")
+    lines += [f"- {line}" for line in M6_GLOSSARY]
     lines.append("")
     lines.append(
         "> 纸上模拟：不构成交易指令；真实成交以次日 9:25 竞价为准"

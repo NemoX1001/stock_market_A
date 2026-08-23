@@ -41,6 +41,7 @@ from s26_common import (  # noqa: E402（与 fill_s2_6_trades 共用）
     load_a_line_signal_csv,
     parallel_counts,
 )
+from strategy_terms import A1_GLOSSARY  # noqa: E402（三线共用术语口径）
 
 
 from openpyxl import load_workbook  # noqa: E402
@@ -98,6 +99,8 @@ DIFF_LINES = [
     "一字板：相同 —— 不可买、不挂单",
     "状态：M6 = 冻结固化；A线 = 前向判据 ≥40 交易日 / ≥30 笔可成交，"
     "a2/a3/a4/b1 仅并行记账不判定",
+    "—— 术语口径 ——",
+    *A1_GLOSSARY,
 ]
 
 

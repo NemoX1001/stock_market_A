@@ -51,6 +51,7 @@ from s27_common import (  # noqa: E402
     load_bc1_signal_csv,
 )
 from s2_7_daily_signal import B_SHARE_THRESHOLD  # noqa: E402
+from strategy_terms import BC1_GLOSSARY  # noqa: E402（三线共用术语口径）
 
 STRATEGY_SHEET = "🎯明日策略·题材扩散·大单洗盘线"
 PLAN_SHEET = "⏰9：25预案·题材扩散·大单洗盘线"
@@ -75,6 +76,8 @@ DIFF_LINES = [
     "卖点：同封口 —— T+1 开盘卖（20bp）；无 S2-6 的 V1(2%) 条件退出",
     "一字板：不可买、不挂单",
     "状态：前向判据 ≥40 交易日 / ≥30 笔可成交 / ≥2 自然月；未过则否定登记",
+    "—— 术语口径 ——",
+    *BC1_GLOSSARY,
 ]
 
 

@@ -3,6 +3,23 @@
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
 ## 2026-08-23
+### 三线报告补「判定线口径」术语定义（首封早/封单强/题材扩散等）
+
+- 新增 `scripts/strategy_terms.py`：M6 v2 / S2-6 A线 / S2-7 BC1 三份每日报告的
+  判定线因子口径单一事实来源（纯常量、可离线测试），`FACTOR_DEFINITIONS` +
+  `glossary_lines()` + `M6_GLOSSARY` / `A1_GLOSSARY` / `BC1_GLOSSARY`。定义与
+  实现逐字段对应：首封早=ll_first_time≤111039.0（11:10:39 前首封）、
+  封单强=ll_fd_amount/ll_amount≥当日 eligible 中位数（seal_med）、
+  题材扩散≥3=所属任一题材当日涨停成员数 u_member_count≥3、题材领涨=当日
+  u_market_share 最大题材内 concept_u_rank==1、L1=board_streak=1、
+  BC1 两因子=theme_lead_share_delta≥0.0161 × lg_imb≤0。
+- `scripts/run_m6_daily.py`：Excel 在【信号清单】前新增【判定线口径】块，
+  markdown 速览卡新增「## 判定线口径」小节。
+- `scripts/run_s2_6_daily.py` / `scripts/run_s2_7_daily.py`：`DIFF_LINES` 末尾
+  追加「—— 术语口径 ——」+ A1/BC1 术语表（sheet 差异对照与速览卡共用）。
+- 新增 `tests/test_strategy_terms.py`（5 项离线测试通过）：术语表非空唯一、
+  BC1⊇A1、M6⊆A1、字段引用齐全、未知键报错。
+
 ### 趋势/主升浪线：PRECHECK 设计拍板并实现（只读 0 写库，已跑批）
 
 - 新增 `docs/TREND_MAIN_WAVE_PRECHECK_DESIGN.md`：在标注器 250 日新高锚点 t0
