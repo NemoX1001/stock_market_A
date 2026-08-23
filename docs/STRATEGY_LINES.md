@@ -62,7 +62,15 @@
   `tests/test_trend_main_wave_precheck.py`（6 项离线测试通过）已跑批。结论：
   `prior_base_days`（长平台）+ `volume_ratio`（突破放量）+ 相对行业低位 + up
   环境，P1 真启动率从 2.42% 提到 9.97%（lift 4.13×）且不牺牲真波段 payoff；
-  证据见 `docs/TREND_MAIN_WAVE_PRECHECK_EVIDENCE.md`，下一步=最简信号+回测设计。
+  证据见 `docs/TREND_MAIN_WAVE_PRECHECK_EVIDENCE.md`。
+  **回测（最简信号）**：设计已拍板 `docs/TREND_MAIN_WAVE_BACKTEST_DESIGN.md`
+  （信号=冻结阈值 P1 门禁；T+1 开盘买；trail15 主离场；15bp；walk-forward）；
+  脚本 `scripts/trend_main_wave_backtest.py` + `tests/test_trend_main_wave_backtest.py`
+  （18 项离线测试通过，只读 0 写库）已跑批。结论：P1:trail15 n=1866、
+  mean +1.83%/PF 1.232/盈亏比 2.394，过 e1/e2/e3/e5/e6，**但 e4 组合回撤
+  −99.5% 惨败**（根因=无持有期 regime 离场，熊市反弹反复开仓流血）；证据见
+  `docs/TREND_MAIN_WAVE_BACKTEST_EVIDENCE.md`，下一步=加 regime 离场（大盘/指数
+  转 down 或跌破 MA60 清仓）后重跑。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 

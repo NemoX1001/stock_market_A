@@ -31,6 +31,26 @@
   lift 4.13×，且真波段 payoff 不衰减（峰值中位 +57.4%/终点中位 +31.2%）。
   下一步=步骤 3「最简信号+回测」设计。
 
+### 趋势/主升浪线：最简信号回测（只读 0 写库，e4 组合回撤惨败）
+
+- 新增 `docs/TREND_MAIN_WAVE_BACKTEST_DESIGN.md`：D1–D8 已拍板——信号=冻结
+  PRECHECK 阈值（P1 × pbd≥9 × vr≥1.70 × spread≤0.068 × up）；T+1 开盘买、
+  一字板/停牌/复权缺失不可买；trail15 主离场 + trail10/20/atr20/ma60/label_exit
+  敏感性；成本单边 15bp（敏感性 10/20bp）；组合=每笔等额资金逐日 mark-to-market
+  等权（不设并发上限）；walk-forward 扩窗年度步进 2015+ OOS。
+- 新增 `scripts/trend_main_wave_backtest.py`（只读 0 写库）：读 PRECHECK
+  `feature_bucket.csv.gz` 过滤信号，服务端游标流式读 `daily_price` 逐股撮合
+  （修复整表缓冲导致 3.7GB WSL OOM），输出 `trades.csv.gz`/`equity_daily.csv.gz`/
+  `summary.json`/`manifest.json`（0600）。
+- 新增 `tests/test_trend_main_wave_backtest.py`（18 项离线测试通过）：信号过滤、
+  label 解析、买卖/离场/复权/跌停顺延/成本/净值回撤/门禁/walk-forward/流式分组。
+- 全窗口跑批结论（2026-08-23，只读 0 写库）：P1:trail15 n=1866 mean +1.83%/
+  PF 1.232/盈亏比 2.394/中位持有 28 日，过 e1/e2/e3/e5/e6，**但 e4 组合最大回撤
+  −99.5% 惨败**（门槛 ≥−30%）。label_exit 最优仍 −86.4%。根因=只有 entry 时点
+  up 过滤、无持有期 regime 离场，250 日新高信号在熊市反弹反复开仓流血。
+  证据见 `docs/TREND_MAIN_WAVE_BACKTEST_EVIDENCE.md`。下一步=加 regime 离场
+  （大盘/指数转 down 或跌破 MA60 清仓）后重跑；walk-forward 暂缓。
+
 ## 2026-08-20
 ### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
 
