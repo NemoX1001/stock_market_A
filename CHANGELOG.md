@@ -83,6 +83,20 @@
 - 新增离线测试 `tests/test_backfill_fina_history.py`（24 项）、`tests/test_backfill_fut_daily.py`（11 项），全过。
 - 执行结果（2026-08-23）：`fut_daily` 写入 AU.SHF/CU.SHF 2010-01-01..2026-08-21 各 4040 交易日（共 8080 行）；`fina_indicator` 回填 2017Q1..2025Q2 共 31 个缺失期 75369 行（总行数 31355→106724、37 期），逐期 ann_date/netprofit_yoy 非空率 100%。下一步=「基本面+商品周期共振」PRECHECK。
 
+### 趋势/主升浪线：基本面+商品周期共振 PRECHECK 跑批（无增量，封存）
+
+- 新增 `docs/TREND_MAIN_WAVE_FUNDAMENTAL_PRECHECK_DESIGN.md`（D1–D6）：在技术锚点（`feature_bucket.csv.gz`）上叠加业绩共振（`fina_indicator` 点对点：`ann_date ≤ t0` 最近一期取 `netprofit_yoy/tr_yoy/roe`）+ 商品周期共振（`fut_daily` AU/CU 的 ret20/60 与 close>MA60）+ 资源行业旗标与交互；窗口 2019+ 主口径；P1 主/P0/P2/P3 敏感；只做 true_rate lift + fwd_ret60，不引入 ML、不定收益门禁。
+- 新增 `scripts/trend_main_wave_fundamental_precheck.py`（只读 0 写库）：读 `feature_bucket.csv.gz`，`fina_indicator` 与 `fut_daily` 点对点 merge_asof（后向），输出 `feature_bucket_fund.csv.gz`/`summary.json`/`manifest.json`（0600）。
+- 新增 `tests/test_trend_main_wave_fundamental_precheck.py`（15 项离线测试通过）。
+- 新增 `docs/TREND_MAIN_WAVE_FUNDAMENTAL_PRECHECK_EVIDENCE.md`。
+- 跑批结论（2026-08-23，只读 0 写库，min_t0=20190101 锚点 98669）：
+  `commodity_up` 各池 lift 0.95–0.99×（`commodity_up=0` 反而更高，黄金高动量档
+  真启动率最低）；`resource_commodity_up` 1.03–1.40× 系统性弱于静态
+  `is_resource`（1.16–1.49×）；业绩 `netprofit_yoy`/`tr_yoy` 顶档仅 1.17×/1.18×、
+  `roe` 无单调；全锚点 `fwd_ret_60` 中位仍负。按设计 §5 口径裁决：
+  基本面+商品周期共振分支无增量、封存，不进入回测；静态资源行业留档为弱先验。
+  下一步=回归 regime 离场或封存技术分支。
+
 ## 2026-08-20
 ### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
 

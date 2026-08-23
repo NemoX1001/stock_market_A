@@ -46,7 +46,7 @@
   `breadth_z20` down 段 130 日样本最足。**结论=down 不是 A1/B1 死亡区，
   风险集中在无封单×扩散过滤的 CTL；制度开关/仓位层暂不落地，待前向证据**。
   详见 `docs/REGIME_SPLIT_PRECHECK.md`。
-- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK/回测 v1/v2 已跑批，技术分支证伪，待基本面回补）**：抓紫金式主升浪
+- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK/回测 v1/v2 已跑批，技术/基本面分支均已证伪封存）**：抓紫金式主升浪
   （商品周期驱动 + 业绩 + 板块共振），与打板线正交的第二策略族（up 段吃主升，
   持有周–月）。交接文档 `docs/TREND_MAIN_WAVE_KICKOFF.md`；标注器设计已拍板
   `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md`（W1=250日新高+60日内+40%/回撤≤15%/
@@ -87,7 +87,17 @@
   `scripts/backfill_fut_daily_dry_run.py`（沪金/沪铜 2010 起）+ 建表迁移
   `sql/migrations/009_create_fut_daily.sql`。**已执行回填**：期货 AU.SHF/
   CU.SHF 2010+ 各 4040 交易日（共 8080 行）；财务 2017Q1 起 31 期 75369 行
-  （总 37 期 106724 行）。下一步=基本面+商品周期共振 PRECHECK。
+  （总 37 期 106724 行）。**共振 PRECHECK 已拍板并落地**：设计
+  `docs/TREND_MAIN_WAVE_FUNDAMENTAL_PRECHECK_DESIGN.md`（D1–D6），脚本
+  `scripts/trend_main_wave_fundamental_precheck.py` + 离线测试（15 项），已跑批。
+  结论=基本面/商品周期共振无增量：`commodity_up` 各池 lift 0.95–0.99×（黄金
+  高动量档反而真启动率最低），`resource_commodity_up` 系统性弱于静态
+  `is_resource`；业绩侧 `netprofit_yoy`/`tr_yoy` 顶档仅 ~1.2× 弱 lift、`roe`
+  无单调，且全锚点 `fwd_ret_60` 中位仍负。唯一弱信号=静态资源行业
+  ~1.2–1.5× lift（绝对率 ~3%、fwd60 −8.65%），留档为弱先验、不可单独交易。
+  按设计 §5 口径封存该分支；证据见 `docs/TREND_MAIN_WAVE_FUNDAMENTAL_PRECHECK_EVIDENCE.md`。
+  下一步=回归 regime 离场（v2 A 路径已把 e4 回撤从 −99.5% 收到 −35%~−71%）
+  或封存技术分支。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 
