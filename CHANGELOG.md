@@ -2,6 +2,35 @@
 
 本项目从 2026-07-28 开始使用本文件记录架构、数据口径和生产行为变化。更早的实验脚本保留在 `archive/` 和 `scripts/archive/`，不作为正式运行入口。
 
+## 2026-08-23
+### 趋势/主升浪线：PRECHECK 设计拍板并实现（只读 0 写库，已跑批）
+
+- 新增 `docs/TREND_MAIN_WAVE_PRECHECK_DESIGN.md`：在标注器 250 日新高锚点 t0
+  上做「真启动 vs 假突破」特征预检。真启动=W1 波段 t0；假突破=非重叠未确认锚点
+  （`wave_id=""` 且 `inside_wave=False`）；波内锚点排除。主口径候选池
+  P1=`amount_ma20_yi≥2亿`，敏感性 P2≥5亿/P3<2亿/P0 全 A；特征=ret20/60/120/250、
+  MA20/60/120/250 乖离与多头排列、prior_base_days、amount_ratio、
+  daily_basic 换手/量比/流通市值、行业 ret20/60 中位数与相对强弱；只做分档
+  true_rate lift + fwd_ret(20/40/60/120)，不引入 ML、不定 e1–e6 收益门禁。
+  用户按推荐 D1–D6 拍板。
+- 新增 `scripts/trend_main_wave_precheck.py`（只读 0 写库）：读标注器
+  `wave_events.csv.gz`/`breakout_attempts.csv.gz` 打 true/false/interior 标签，
+  流式读 `daily_price` 算启动日特征，`tdx_industries`×`daily_price` 算行业
+  ret20/60 中位数，`daily_basic` 按 (ts_code,trade_date) 精确批量读换手/量比/
+  流通市值；输出 `reports/trend_main_wave_precheck/<窗口>/` 的
+  `feature_bucket.csv.gz`/`summary.json`/`manifest.json`（0600）。
+- 新增 `tests/test_trend_main_wave_precheck.py`（6 项离线测试通过）：真/假/
+  interior 标签、候选池分层、合成序列特征计算、四分位分档、summary 空/双样本。
+- 同步 `docs/STRATEGY_LINES.md` §2 与 `docs/TECHNICAL_INDEX.md`；新增
+  `docs/TREND_MAIN_WAVE_PRECHECK_EVIDENCE.md`。
+- 全窗口跑批结论（2026-08-23，只读 0 写库）：true=7017 / false=197316 /
+  interior=127215。池 base rate P1 2.42% / P2 2.11% / P3 4.03% / P0 3.43%。
+  最强区分特征是 `prior_base_days`（长平台）与 `volume_ratio`（突破放量）；
+  低自身动量、少 MA 多头、相对行业低位反而更易真启动。P1 候选门禁
+  （pbd≥9 × vr≥1.70 × industry_ret20_spread≤0.068 × up）true_rate 9.97%、
+  lift 4.13×，且真波段 payoff 不衰减（峰值中位 +57.4%/终点中位 +31.2%）。
+  下一步=步骤 3「最简信号+回测」设计。
+
 ## 2026-08-20
 ### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
 

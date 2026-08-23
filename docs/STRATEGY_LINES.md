@@ -46,17 +46,23 @@
   `breadth_z20` down 段 130 日样本最足。**结论=down 不是 A1/B1 死亡区，
   风险集中在无封单×扩散过滤的 CTL；制度开关/仓位层暂不落地，待前向证据**。
   详见 `docs/REGIME_SPLIT_PRECHECK.md`。
-- **趋势/主升浪线（2026-08-20 已拍板，标注器已跑批+数据红旗待诊断）**：抓紫金式主升浪
+- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK 已跑批，待回测设计）**：抓紫金式主升浪
   （商品周期驱动 + 业绩 + 板块共振），与打板线正交的第二策略族（up 段吃主升，
   持有周–月）。交接文档 `docs/TREND_MAIN_WAVE_KICKOFF.md`；标注器设计已拍板
   `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md`（W1=250日新高+60日内+40%/回撤≤15%/
   ≥10日，D1–D6 按推荐落地）。脚本 `scripts/trend_main_wave_annotator.py` +
-  `tests/test_trend_main_wave_annotator.py`（10 项离线测试通过，只读 0 写库）。
+  `tests/test_trend_main_wave_annotator.py`（11 项离线测试通过，只读 0 写库）。
   **候选池例外**：非事件策略，不沿用 board_ladder v2 候选层，已按「全 A 标注 +
-  流动性分层、回测池暂定 amount_ma20≥2亿」登记。首轮跑批 W1=6318 波/真启动
-  base rate 2.18%，形态合理；但 **2021–2023 段 daily_price 疑似异常（波数
-  1/10/1、锚点 63/463/12），待诊断后复核**，证据见
+  流动性分层、回测池暂定 amount_ma20≥2亿」登记。修复后跑批 W1=7017 波/真启动
+  base rate 2.12%（2021–2023 已从 1/10/1 恢复为 424/70/218），证据见
   `docs/TREND_MAIN_WAVE_ANNOTATOR_EVIDENCE.md`。
+  **PRECHECK**：设计已拍板 `docs/TREND_MAIN_WAVE_PRECHECK_DESIGN.md`
+  （真启动=W1 波段 t0 / 假突破=非重叠未确认锚点；P1=amount_ma20≥2亿主口径；
+  价格/量能/MA/行业共振特征）；脚本 `scripts/trend_main_wave_precheck.py` +
+  `tests/test_trend_main_wave_precheck.py`（6 项离线测试通过）已跑批。结论：
+  `prior_base_days`（长平台）+ `volume_ratio`（突破放量）+ 相对行业低位 + up
+  环境，P1 真启动率从 2.42% 提到 9.97%（lift 4.13×）且不牺牲真波段 payoff；
+  证据见 `docs/TREND_MAIN_WAVE_PRECHECK_EVIDENCE.md`，下一步=最简信号+回测设计。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 
