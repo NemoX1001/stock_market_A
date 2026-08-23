@@ -246,6 +246,14 @@
 | `scripts/trend_main_wave_backtest.py` | 趋势/主升浪 最简信号+回测（2026-08-23，只读 0 写库）：读 PRECHECK `feature_bucket.csv.gz` 按冻结阈值过滤信号，服务端游标流式读 `daily_price` 逐股撮合（避免整表缓冲），T+1 开盘买、一字板不可买、trailing/ATR/MA60/label 离场、一字跌停顺延上限 5 日、对称复权缺失跳过；输出 `reports/trend_main_wave_backtest/<窗口>/` 的 `trades.csv.gz`/`equity_daily.csv.gz`/`summary.json`/`manifest.json`（0600） |
 | `tests/test_trend_main_wave_backtest.py` | 已通过；18 项离线测试：冻结阈值过滤、label "false" 字符串解析、T+1 买入/一字板/复权缺失跳过、trailing 离场/时间止损、跌停顺延、成本统计、逐日净值与回撤、门禁 e1–e6、walk-forward P1 过滤、跨批次流式分组 |
 | `docs/TREND_MAIN_WAVE_BACKTEST_EVIDENCE.md` | 趋势/主升浪 回测跑批证据（2026-08-23，只读 0 写库）：P1:trail15 n=1866 mean +1.83%/PF 1.232/盈亏比 2.394，过 e1/e2/e3/e5/e6 但 e4 组合回撤 −99.5% 惨败；根因=无持有期 regime 离场，熊市反弹反复开仓；label_exit 最优但仍 −86%；下一步=加 regime 离场后重跑 |
+| `docs/TREND_MAIN_WAVE_BACKTEST_V2_DESIGN.md` | 趋势/主升浪 回测 v2 研究设计（2026-08-23 已拍板并落地）：D-v2-1..5——A=持有期 regime 离场（ma60 六阶段 down / state 20 日动量 down），B=并发上限 cap∈[10,20] + 固定总资金每笔等权 1/cap（满仓跳过），离场 trail15/trail20/label_exit，成本 15bp，复用 v1 冻结阈值信号，门禁 e1–e6 + 中位持有≥15 日 |
+| `scripts/trend_main_wave_backtest_v2.py` | 趋势/主升浪 回测 v2（2026-08-23，只读 0 写库）：复用 v1 信号过滤/逐股撮合/统计，新增持有期 regime 离场（ma60/state）与并发上限+固定资金组合口径；服务端游标流式读 `daily_price`（3.7GB WSL 防 OOM）；输出 `reports/trend_main_wave_backtest_v2/<窗口>/` 的 `trades.csv.gz`/`equity_daily.csv.gz`/`summary.json`/`manifest.json`（0600） |
+| `tests/test_trend_main_wave_backtest_v2.py` | 已通过；8 项离线测试：regime 离场过滤、并发上限满仓跳过/固定资金组合、A+B 统计、回撤、门禁 e1–e6 |
+| `docs/TREND_MAIN_WAVE_BACKTEST_V2_EVIDENCE.md` | 趋势/主升浪 回测 v2 跑批证据（2026-08-23，只读 0 写库）：regime down 日 ma60=2007/state=1897；主口径 P1:trail15:ma60@10 成交 464、mean +1.17%/PF 1.171/max_dd −71.4%（峰值 2015-06-03→谷值 2025-06-20 十年水下）；全表 e4 均不过（最接近 P3 −34.8%/P0 −37.0%）；A+B 把回撤从 −99.5% 收到 −35%~−71% 但纯价格/量能/行业共振技术分支仍不可交易；下一步 A=回补基本面/商品周期、B=更快 regime 离场、C=封存技术分支 |
+| `scripts/backfill_fina_history_dry_run.py` | 趋势/主升浪线 基本面历史补数（2026-08-23，默认 dry-run 0 写库）：按 tushare `fina_indicator`（必填 ts_code）分批回补 2017Q1 起历史报告期；按上市日过滤、逐批校验、(ts_code,end_date) 保留最新 ann_date，反射表类型 `INSERT ... ON CONFLICT DO NOTHING` 幂等只补缺 |
+| `tests/test_backfill_fina_history.py` | 已通过；24 项离线测试：报告期生成、缺失期判定、代码分批、上市日过滤、单批校验、ann_date 去重（含 NaN 语义）、库表列对齐 NaN→None、参数校验 |
+| `scripts/backfill_fut_daily_dry_run.py` | 趋势/主升浪线 商品期货补数（2026-08-23，默认 dry-run 0 写库）：按年分块拉 tushare `fut_daily` 沪金 AU.SHF/沪铜 CU.SHF 主力连续（2010+），逐块校验/三分类重叠，`ON CONFLICT DO NOTHING` 幂等 |
+| `tests/test_backfill_fut_daily.py` | 已通过；11 项离线测试：单块校验（缺字段/错代码/坏日期/区间外/重复键/空块）、参数校验 |
 | `scripts/regime_forward_tracker.py` | 前向 regime 分桶样本追踪（2026-08-19，只读本地 0 连库）：读 m6/s26/s27 的 daily_log/trades，按 market_state 累计 up/range/down 日数、交易行、filled、已退出与 realized mean/PF/盈亏比/回撤；e5/e6 进度提示；支持 `--index-history` 追加 ma60/ma250_filtered 宏观标签分桶（仅观察） |
 | `tests/test_regime_forward_tracker.py` | 已通过；7 项离线测试：CSV 缺失、regime 匹配、realized 统计/回撤、filled 语义、progress 计数 |
 | `scripts/regime_history_audit.py` | 上证指数长历史 regime 标定审计（2026-08-19 已跑批，只读 0 写库）：对比 mom20_pct / ma60 / ma250 / ma250_slope / ma60_ma250 五套定义的连续段、切换频率、单日段占比，并与 2014-15牛、2015-16熊、2018熊、2019-21结构牛、2021-24调整、2024-25修复对拍；结论=生产 mom20_pct 太碎不适合作熊市制度开关（2018 熊 down 仅 52%）、ma60 六阶段主导全部正确、需换定义+段长过滤（须 `--start 20100101` 保证 MA250 预热）；`--dump-tags` 导出本地标签 CSV（含 ma250_filtered 最小 10 日连续段过滤） |
@@ -402,6 +410,7 @@
 | `sql/schema.sql` | 新环境参考结构；通过 `\ir` 引用阶段 B 规范迁移模块 |
 | `sql/migrations/001`–`007` | 已有完整性、连板和策略版本迁移 |
 | `sql/migrations/008_create_limit_event_raw_schema.sql` | 阶段 B 已执行迁移 |
+| `sql/migrations/009_create_fut_daily.sql` | 趋势线已执行迁移（2026-08-23）：新增 `fut_daily` 商品期货主力连续日线表（AU.SHF/CU.SHF，2010+ 共 8080 行） |
 | `sql/verify_restore.sql` | 独立恢复库验收 |
 | `sql/reconcile_report.sql` | 指定交易日生产源对账 |
 | `tests/` | 默认离线测试；PostgreSQL 集成测试需显式开启 |

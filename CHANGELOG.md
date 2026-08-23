@@ -51,6 +51,38 @@
   证据见 `docs/TREND_MAIN_WAVE_BACKTEST_EVIDENCE.md`。下一步=加 regime 离场
   （大盘/指数转 down 或跌破 MA60 清仓）后重跑；walk-forward 暂缓。
 
+### 趋势/主升浪线：回测 v2（regime 离场 + 并发上限，e4 仍全表不过）
+
+- 新增 `docs/TREND_MAIN_WAVE_BACKTEST_V2_DESIGN.md`：D-v2-1..5 已拍板——在 v1
+  冻结阈值信号上叠加 A=持有期 regime 离场（ma60 六阶段 down 主口径 / state 20
+  日动量 down 敏感性）+ B=并发上限 cap∈[10,20] + 固定总资金每笔等权 1/cap
+  （满仓跳过）；离场 trail15/trail20/label_exit；成本 15bp；门禁 e1–e6 +
+  中位持有≥15 日。
+- 新增 `scripts/trend_main_wave_backtest_v2.py`（只读 0 写库）：复用 v1 信号
+  过滤/服务端游标流式撮合/统计，新增持有期 regime 离场与并发上限+固定资金
+  组合口径；输出 `reports/trend_main_wave_backtest_v2/<窗口>/` 的
+  `trades.csv.gz`/`equity_daily.csv.gz`/`summary.json`/`manifest.json`（0600）。
+- 新增 `tests/test_trend_main_wave_backtest_v2.py`（8 项离线测试通过）：regime
+  离场过滤、并发上限满仓跳过/固定资金、A+B 统计、回撤、门禁 e1–e6。
+- 全窗口跑批结论（2026-08-23，只读 0 写库）：regime down 日 ma60=2007 /
+  state=1897。主口径 P1:trail15:ma60@10 成交 464、mean +1.17%/PF 1.171/盈亏比
+  2.246/**max_dd −71.4%**（峰值 2015-06-03 → 谷值 2025-06-20，十年水下）。
+  **全表 e4 均不过（≥−30%）**：最接近 P3 −34.8%、P0 −37.0%，P1 大票主口径仍
+  −71.4%。A+B 把组合回撤从 v1 −99.5% 收到 −35%~−71%，证明 regime 离场确为
+  v1 致命伤，但纯价格/量能/行业共振技术分支仍不可交易；原 thesis 的商品周期 +
+  业绩维度尚未进入信号。证据见 `docs/TREND_MAIN_WAVE_BACKTEST_V2_EVIDENCE.md`。
+  下一步=拍板 A（回补基本面/商品周期共振，推荐）、B（更快 regime 离场）或
+  C（封存技术分支）。
+
+### 趋势/主升浪线：基本面+商品周期数据回补（已执行，2026-08-23）
+
+- 数据盘点（只读 0 写库）确认：`fina_indicator` 仅 20231231 起 6 期（缺 20240331/20250331/20250630，20250930/20251231 的 ann_date 全 NULL）；无 `income/cashflow/balancesheet/forecast/express`；无商品期货表；`index_daily` 仅 7 个宽基指数。tushare 期货接口（`fut_daily`/`fut_mapping`）已探测可用，`fina_indicator`/`income` 历史须按 `ts_code` 分批拉取。
+- 新增 `sql/migrations/009_create_fut_daily.sql`（已执行）：`fut_daily` 商品期货主力连续日线表（ts_code/trade_date/OHLC/settle/vol/amount/oi/oi_chg）。
+- 新增 `scripts/backfill_fina_history_dry_run.py`（默认 dry-run 0 写库，`--apply` 幂等）：回补 `fina_indicator` 2017Q1 起历史报告期，按上市日过滤+分批+保留最新 ann_date+反射表类型 ON CONFLICT DO NOTHING。
+- 新增 `scripts/backfill_fut_daily_dry_run.py`（默认 dry-run 0 写库，`--apply` 幂等）：回补 `fut_daily` 沪金 AU.SHF/沪铜 CU.SHF 2010+。
+- 新增离线测试 `tests/test_backfill_fina_history.py`（24 项）、`tests/test_backfill_fut_daily.py`（11 项），全过。
+- 执行结果（2026-08-23）：`fut_daily` 写入 AU.SHF/CU.SHF 2010-01-01..2026-08-21 各 4040 交易日（共 8080 行）；`fina_indicator` 回填 2017Q1..2025Q2 共 31 个缺失期 75369 行（总行数 31355→106724、37 期），逐期 ann_date/netprofit_yoy 非空率 100%。下一步=「基本面+商品周期共振」PRECHECK。
+
 ## 2026-08-20
 ### 趋势/主升浪线：主升浪标注器设计拍板并实现（只读 0 写库，待跑批）
 

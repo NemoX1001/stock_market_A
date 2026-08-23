@@ -46,7 +46,7 @@
   `breadth_z20` down 段 130 日样本最足。**结论=down 不是 A1/B1 死亡区，
   风险集中在无封单×扩散过滤的 CTL；制度开关/仓位层暂不落地，待前向证据**。
   详见 `docs/REGIME_SPLIT_PRECHECK.md`。
-- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK 已跑批，待回测设计）**：抓紫金式主升浪
+- **趋势/主升浪线（2026-08-20 已拍板；标注器/PRECHECK/回测 v1/v2 已跑批，技术分支证伪，待基本面回补）**：抓紫金式主升浪
   （商品周期驱动 + 业绩 + 板块共振），与打板线正交的第二策略族（up 段吃主升，
   持有周–月）。交接文档 `docs/TREND_MAIN_WAVE_KICKOFF.md`；标注器设计已拍板
   `docs/TREND_MAIN_WAVE_ANNOTATOR_DESIGN.md`（W1=250日新高+60日内+40%/回撤≤15%/
@@ -71,6 +71,23 @@
   −99.5% 惨败**（根因=无持有期 regime 离场，熊市反弹反复开仓流血）；证据见
   `docs/TREND_MAIN_WAVE_BACKTEST_EVIDENCE.md`，下一步=加 regime 离场（大盘/指数
   转 down 或跌破 MA60 清仓）后重跑。
+  **回测 v2（regime 离场 + 并发上限）**：设计已拍板
+  `docs/TREND_MAIN_WAVE_BACKTEST_V2_DESIGN.md`（A=持有期 regime 离场：ma60 六阶段
+  down / state 20 日动量 down；B=并发上限 cap∈[10,20] + 固定资金 1/cap）；脚本
+  `scripts/trend_main_wave_backtest_v2.py` + `tests/test_trend_main_wave_backtest_v2.py`
+  （8 项离线测试通过，只读 0 写库）已跑批。结论：A+B 把组合回撤从 v1 −99.5% 收到
+  −35%~−71%，**但全表 e4 仍不过（≥−30%）**；主口径 P1:trail15:ma60@10 成交 464、
+  mean +1.17%/PF 1.171/盈亏比 2.246/max_dd −71.4%（峰值 2015-06-03 → 谷值
+  2025-06-20 十年水下）；最接近 P3 −34.8%、P0 −37.0%。证伪的是「纯价格/量能/
+  行业共振」技术分支，原 thesis 的商品周期 + 业绩维度尚未进入信号；证据见
+  `docs/TREND_MAIN_WAVE_BACKTEST_V2_EVIDENCE.md`。**已拍板走 A=回补基本面/商品周期
+  共振**：数据盘点确认 `fina_indicator` 仅 6 期（20231231 起，缺期且
+  20250930/20251231 的 ann_date 全 NULL）、无商品期货表；已编写历史回补脚本
+  `scripts/backfill_fina_history_dry_run.py`（财务 2017Q1 起）与
+  `scripts/backfill_fut_daily_dry_run.py`（沪金/沪铜 2010 起）+ 建表迁移
+  `sql/migrations/009_create_fut_daily.sql`。**已执行回填**：期货 AU.SHF/
+  CU.SHF 2010+ 各 4040 交易日（共 8080 行）；财务 2017Q1 起 31 期 75369 行
+  （总 37 期 106724 行）。下一步=基本面+商品周期共振 PRECHECK。
 
 ## 3. 硬边界（不要再研究 / 不要改动）
 
