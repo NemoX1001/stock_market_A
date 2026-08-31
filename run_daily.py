@@ -175,6 +175,40 @@ def resolve_target_date(target_date, pro_factory=None):
     return inferred
 
 
+
+
+RUNNING_RECORD_FILES = [
+    "m6/daily_log.csv", "m6/trades.csv",
+    "s26/daily_log.csv", "s26/trades.csv",
+    "s27/daily_log.csv", "s27/trades.csv",
+]
+
+
+def auto_commit_running_records():
+    """四源 dry-run 要求干净工作树；运行记录每晚必变，先自动留痕。
+
+    只提交运行记录文件，不碰其它未提交内容；无变化时不产生空提交。
+    """
+    import os as _os
+    import datetime as _dt
+    import subprocess as _sp
+    existing = [f for f in RUNNING_RECORD_FILES
+                if _os.path.exists(_os.path.join(BASE_DIR, f))]
+    if not existing:
+        return
+    changed = _sp.run(
+        ["git", "diff", "--quiet", "HEAD", "--", *existing], cwd=BASE_DIR
+    ).returncode != 0
+    if not changed:
+        return
+    stamp = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    _sp.run(
+        ["git", "commit", "-m", "chore: 运行记录自动留痕 %s" % stamp,
+         "--", *existing],
+        cwd=BASE_DIR, check=True,
+    )
+
+
 def main():
     print(f"\n{'#'*60}")
     print("🔥 A股游资复盘流水线 v4.1 (路径修复版)")
@@ -206,6 +240,9 @@ def main():
     print(f"📋 今日待执行任务数: {len(task_list)}\n")
 
     failed_optional = []
+
+    auto_commit_running_records()
+
 
     # 四源发布链（数据新鲜度前置：M6/A线 策略需要四张源表当日分区）
     four_sources_ok = True
