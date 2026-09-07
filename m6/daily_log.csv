@@ -19,3 +19,4 @@ trade_date,pool,eligible,theme_leaders,signals,signals_sel_f4,overheat_skip,mark
 20260901,74,19,0,0,0,1,up,1,7,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据
 20260902,45,9,5,2,2,0,range,0,4,0,0,0,kpl缺席预览：待9:25完整口径复核，预览≠下单依据
 20260903,37,8,1,0,0,0,range,0,5,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据
+20260904,37,8,5,0,0,0,range,0,5,0,0,0,预填自 fill_m6_trades，待人工复核
