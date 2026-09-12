@@ -104,10 +104,10 @@ class NamingAndSelectionTest(unittest.TestCase):
 
     def test_glob_templates(self) -> None:
         self.assertEqual(
-            PLAN_GLOB.format(source="kpl_list"),
+            PLAN_GLOB.format(source="kpl_list", database="stock_db"),
             "kpl_list_publication_plan_stock_db_*.json")
         self.assertEqual(
-            BACKUP_GLOB.format(source="stk_auction", date="20260817"),
+            BACKUP_GLOB.format(source="stk_auction", date="20260817", database="stock_db"),
             "before_stk_auction_publish_stock_db_20260817_20260817_*/manifest.json")
         self.assertEqual(
             DRY_RUN_GLOB.format(source="limit_list_d", date="20260817"),

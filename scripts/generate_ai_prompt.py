@@ -1,3 +1,4 @@
+from business_rules import at_price_limit, limit_sql
 import pandas as pd
 from sqlalchemy import text, inspect
 import datetime
@@ -57,7 +58,7 @@ def get_market_volume_warning(conn, date):
     except: return "量能数据暂缺"
 
 def get_advanced_sentiment(conn, date):
-    sql_today = f"SELECT COUNT(CASE WHEN limit_times >= 1 THEN 1 END) as zt, COUNT(CASE WHEN high >= up_limit-0.01 AND close < up_limit-0.01 THEN 1 END) as broken, COUNT(CASE WHEN pct_chg <= -9.0 THEN 1 END) as dt FROM daily_price WHERE trade_date = '{date}'"
+    sql_today = f"SELECT COUNT(CASE WHEN limit_times >= 1 THEN 1 END) as zt, COUNT(CASE WHEN {limit_sql('high')} AND NOT {limit_sql()} THEN 1 END) as broken, COUNT(CASE WHEN {limit_sql('close', 'down_limit', down=True)} THEN 1 END) as dt FROM daily_price WHERE trade_date = '{date}'"
     zt, broken, dt = conn.execute(text(sql_today)).fetchone()
     total_touch = zt + broken
     broken_rate = (broken / total_touch * 100) if total_touch > 0 else 0.0
@@ -68,7 +69,7 @@ def get_advanced_sentiment(conn, date):
     if prev_date:
         try: promo_rate = (conn.execute(text(f"WITH prev_zt AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND limit_times>=1) SELECT COUNT(CASE WHEN dp.limit_times >= 2 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_zt p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'")).scalar() or 0) * 100
         except: pass
-        try: repair_rate = (conn.execute(text(f"WITH prev_broken AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND high>=up_limit-0.01 AND close<up_limit-0.01) SELECT COUNT(CASE WHEN dp.pct_chg > 0 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_broken p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'")).scalar() or 0) * 100
+        try: repair_rate = (conn.execute(text(f"WITH prev_broken AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND {limit_sql('high')} AND NOT {limit_sql()}) SELECT COUNT(CASE WHEN dp.pct_chg > 0 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_broken p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'")).scalar() or 0) * 100
         except: pass
 
     if broken_rate > 35 or dt > 30: cycle_txt = "退潮冰点 (慎接力)"

@@ -190,9 +190,9 @@ class UpdateDailyLogPrefillTest(unittest.TestCase):
             ])
             update_daily_log_prefill(log_path, trades)
             log = pd.read_csv(log_path, dtype=str, keep_default_na=False)
-            self.assertEqual(log.loc[0, "fillable"], "1")
-            self.assertEqual(log.loc[0, "filled"], "1")
-            self.assertEqual(log.loc[0, "exited"], "1")
+            self.assertEqual(log.loc[0, "fillable"], "")
+            self.assertEqual(log.loc[0, "filled"], "")
+            self.assertEqual(log.loc[0, "exited"], "")
             self.assertIn("fill_s2_7_trades", log.loc[0, "notes"])
 
     def test_zero_signal_day_zeroes_manual_columns(self) -> None:

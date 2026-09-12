@@ -218,13 +218,13 @@ class LimitUpTests(unittest.TestCase):
             is_limit_up(self.row(close=10.2, up_limit=11.0, pct_chg=10.0))
         )
 
-    def test_main_board_st_fallback(self):
-        self.assertTrue(
+    def test_main_board_st_missing_limit_is_not_confirmed(self):
+        self.assertFalse(
             is_limit_up(self.row(name="ST测试", close=10.5, up_limit=None, pct_chg=4.9))
         )
 
-    def test_chinext_fallback(self):
-        self.assertTrue(
+    def test_chinext_missing_limit_is_not_confirmed(self):
+        self.assertFalse(
             is_limit_up(
                 self.row(ts_code="300001.SZ", close=12.0, up_limit=None, pct_chg=19.8)
             )

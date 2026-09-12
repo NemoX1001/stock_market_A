@@ -6,6 +6,7 @@ import sys
 import time
 
 import pandas as pd
+from business_rules import at_price_limit, require_previous_partition
 
 from runtime import (
     concat_frames,
@@ -45,6 +46,8 @@ def _fetch_moneyflow(date: str) -> pd.DataFrame:
 
 def update_daily_data(date: str | None = None) -> None:
     date = validate_trade_date(date) if date else latest_open_trade_date(pro)
+    with engine.connect() as conn:
+        require_previous_partition(conn, date)
     print(f"🚀 正在完整下载并更新 {date} 的日数据...")
 
     print("   ⬇️  下载日线行情、复权因子与涨跌停价格...")
@@ -75,7 +78,7 @@ def update_daily_data(date: str | None = None) -> None:
     if daily[required_columns].isna().any().any():
         missing = daily[required_columns].isna().sum().to_dict()
         raise RuntimeError(f"行情附属字段不完整，拒绝入库: {missing}")
-    daily["is_limit"] = daily["close"] >= (daily["up_limit"] - 0.01)
+    daily["is_limit"] = [at_price_limit(c, u) for c, u in zip(daily['close'], daily['up_limit'])]
     daily["limit_times"] = 0
 
     print("   ⬇️  下载资金流向...")

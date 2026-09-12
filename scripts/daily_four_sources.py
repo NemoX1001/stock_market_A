@@ -34,8 +34,8 @@ FOUR_SOURCES: tuple[dict[str, str], ...] = (
 )
 
 _RAW_TABLE_BY_SOURCE = {item["source"]: item["raw_table"] for item in FOUR_SOURCES}
-PLAN_GLOB = "{source}_publication_plan_stock_db_*.json"
-BACKUP_GLOB = "before_{source}_publish_stock_db_{date}_{date}_*/manifest.json"
+PLAN_GLOB = "{source}_publication_plan_{database}_*.json"
+BACKUP_GLOB = "before_{source}_publish_{database}_{date}_{date}_*/manifest.json"
 DRY_RUN_GLOB = "{source}_backfill_dry_run_{date}_{date}_*"
 
 
@@ -187,27 +187,27 @@ def run_source_chain(spec: dict[str, str], trade_date: str, database: str,
         return {"source": source, "status": "failed", "detail": f"dry-run 失败 {hint}"}
 
     # ② prepare（只读计划，行数取自计划 JSON）
-    plan_threshold = max_mtime(reports_dir, PLAN_GLOB.format(source=source))
+    plan_threshold = max_mtime(reports_dir, PLAN_GLOB.format(source=source, database=database))
     if not run_step(runner, scripts_dir / script_name("prepare", source),
                     prepare_args(source, run_dir, database), project_root,
                     f"{label} ② prepare（只读计划）"):
         return {"source": source, "status": "failed", "detail": "prepare 失败"}
     plan_path = newest_matching_file(
-        reports_dir, PLAN_GLOB.format(source=source), older_than=plan_threshold)
+        reports_dir, PLAN_GLOB.format(source=source, database=database), older_than=plan_threshold)
     if plan_path is None:
         return {"source": source, "status": "failed",
                 "detail": "prepare 后未找到发布计划 JSON"}
 
     # ③ backup（只读备份 manifest）
     backup_threshold = max_mtime(
-        backups_dir, BACKUP_GLOB.format(source=source, date=trade_date))
+        backups_dir, BACKUP_GLOB.format(source=source, date=trade_date, database=database))
     if not run_step(runner, scripts_dir / script_name("backup", source),
                     backup_args(source, plan_path), project_root,
                     f"{label} ③ backup（只读备份）"):
         return {"source": source, "status": "failed", "detail": "backup 失败"}
     manifest_path = newest_matching_file(
         backups_dir,
-        BACKUP_GLOB.format(source=source, date=trade_date),
+        BACKUP_GLOB.format(source=source, date=trade_date, database=database),
         older_than=backup_threshold)
     if manifest_path is None:
         return {"source": source, "status": "failed",
@@ -231,5 +231,11 @@ def run_four_sources(trade_date: str, database: str = "stock_db", *,
     """按序执行四源发布链；返回每源状态，单源失败不抛异常。"""
     root = Path(project_root) if project_root is not None else PROJECT_ROOT
     engine = engine or engine_for_database(database)
-    return [run_source_chain(spec, trade_date, database, root, runner, engine)
-            for spec in FOUR_SOURCES]
+    statuses = []
+    for spec in FOUR_SOURCES:
+        try:
+            statuses.append(run_source_chain(spec, trade_date, database, root, runner, engine))
+        except Exception as exc:
+            statuses.append({'source': spec['source'], 'status': 'failed',
+                             'detail': f'{type(exc).__name__}: {exc}'})
+    return statuses

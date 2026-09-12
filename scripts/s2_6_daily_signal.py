@@ -169,19 +169,8 @@ def daily_log_row(
 
 
 def update_daily_log(log_path: Path, row: dict[str, Any]) -> None:
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    rows: list[dict[str, Any]] = []
-    if log_path.exists():
-        existing = pd.read_csv(log_path, dtype=str, keep_default_na=False)
-        rows = [
-            {column: str(existing.loc[idx, column]) if column in existing.columns else ""
-             for column in DAILY_LOG_COLUMNS}
-            for idx in existing.index
-        ]
-    rows = [r for r in rows if r["trade_date"] != row["trade_date"]]
-    rows.append({column: str(row[column]) for column in DAILY_LOG_COLUMNS})
-    rows.sort(key=lambda r: (r["trade_date"], r["selection"]))
-    pd.DataFrame(rows, columns=DAILY_LOG_COLUMNS).to_csv(log_path, index=False)
+    from trade_record_rules import write_signal_log
+    write_signal_log(log_path, row, DAILY_LOG_COLUMNS)
 
 
 def main() -> None:

@@ -67,12 +67,15 @@ from m6_daily_signal import (  # noqa: E402
 )
 from walk_forward import market_state  # noqa: E402
 
+from trade_record_rules import EXTRA_TRADE_COLUMNS, merge_trade_state, update_log
+
 TRADES_COLUMNS = [
     "signal_date", "ts_code", "name", "layer", "theme_leader", "overheat",
     "market_state_up", "up_limit", "is_sel_f4", "auction_price", "filled",
     "fill_reason", "exit_date", "open_price", "gross_return", "net_return",
     "notes",
 ]
+TRADES_COLUMNS += EXTRA_TRADE_COLUMNS
 MANUAL_COLUMNS = ["filled", "fill_reason", "notes"]
 DB_COLUMNS = [
     "auction_price", "exit_date", "open_price", "gross_return", "net_return",
@@ -184,6 +187,10 @@ def prefill_trade_row(
         row["net_return"] = f"{gross - COST_BPS:.6f}"
     suffix = "预填自 DB，9:25 人工复核"
     row["notes"] = ";".join(notes + [suffix]) if notes else suffix
+    row['auto_filled'] = row['filled']
+    row['filled_source'] = 'auto'
+    row['auto_fill_reason'] = row['fill_reason']
+    row['auto_notes'] = row['notes']
     return row
 
 
@@ -205,10 +212,8 @@ def merge_existing(
     for row in new_rows:
         key = (row["signal_date"], row["ts_code"])
         prev = by_key.get(key)
+        row = merge_trade_state(row, prev)
         if prev:
-            for column in MANUAL_COLUMNS:
-                if prev.get(column):
-                    row[column] = prev[column]
             by_key.pop(key, None)
         merged.append(row)
     for key in sorted(by_key):
@@ -218,10 +223,8 @@ def merge_existing(
 
 
 def next_trading_day(conn: Any, trade_date: str) -> str | None:
-    day = conn.execute(text(
-        "SELECT min(trade_date) FROM daily_price WHERE trade_date > :d"
-    ), {"d": trade_date}).scalar()
-    return str(day) if day is not None else None
+    from business_rules import next_stored_open_day
+    return next_stored_open_day(conn, trade_date)
 
 
 def load_auction_prices(
@@ -287,33 +290,7 @@ def prefilled_rows_from_signals(
 def update_daily_log_prefill(
     log_path: Path, trades: pd.DataFrame
 ) -> None:
-    """把 trades 预填结果回填 daily_log 人工列（仅填空，保留已有值）。"""
-    if not log_path.exists():
-        return
-    log = pd.read_csv(log_path, dtype=str, keep_default_na=False)
-    for column in ("fillable", "filled", "exited", "notes"):
-        if column not in log.columns:
-            log[column] = ""
-    by_date = {
-        str(date): group
-        for date, group in trades.groupby("signal_date", sort=True)
-    }
-    for idx in log.index:
-        date = str(log.loc[idx, "trade_date"])
-        group = by_date.get(date)
-        if group is None or group.empty:
-            continue
-        if not str(log.loc[idx, "fillable"]):
-            log.loc[idx, "fillable"] = str(int((group["filled"] == "1").sum()))
-        if not str(log.loc[idx, "filled"]):
-            log.loc[idx, "filled"] = str(int((group["filled"] == "1").sum()))
-        if not str(log.loc[idx, "exited"]):
-            log.loc[idx, "exited"] = str(
-                int(group["open_price"].ne("").sum())
-            )
-        if not str(log.loc[idx, "notes"]):
-            log.loc[idx, "notes"] = "预填自 fill_m6_trades，待人工复核"
-    log.to_csv(log_path, index=False)
+    update_log(log_path, trades, 'signal_date', empty_is_zero=False, source_name="fill_m6_trades")
 
 
 def event_day_status(conn: Any, trade_date: str) -> tuple[str, str]:

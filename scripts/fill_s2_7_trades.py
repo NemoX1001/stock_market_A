@@ -43,6 +43,8 @@ from s27_common import (  # noqa: E402
     load_bc1_signal_csv,
 )
 
+from trade_record_rules import EXTRA_TRADE_COLUMNS, merge_trade_state, update_log
+
 TRADES_COLUMNS = [
     "trade_date", "ts_code", "name", "layer", "board_streak", "theme_leader",
     "up_limit", "one_word_t_open", "selection", "line",
@@ -51,6 +53,7 @@ TRADES_COLUMNS = [
     "exit_date", "open_price", "exit_price",
     "gross_return", "net_return", "notes",
 ]
+TRADES_COLUMNS += EXTRA_TRADE_COLUMNS
 MANUAL_COLUMNS = ["filled", "fill_reason", "notes"]
 BUSINESS_KEY = ["trade_date", "ts_code"]
 COST_BPS = 0.002
@@ -119,6 +122,10 @@ def prefill_trade_row(
 
     suffix = "预填自 DB，9:25 人工复核"
     row["notes"] = ";".join(notes + [suffix]) if notes else suffix
+    row['auto_filled'] = row['filled']
+    row['filled_source'] = 'auto'
+    row['auto_fill_reason'] = row['fill_reason']
+    row['auto_notes'] = row['notes']
     return row
 
 
@@ -140,10 +147,8 @@ def merge_existing(
     for row in new_rows:
         key = (row["trade_date"], row["ts_code"])
         prev = by_key.get(key)
+        row = merge_trade_state(row, prev)
         if prev:
-            for column in MANUAL_COLUMNS:
-                if prev.get(column):
-                    row[column] = prev[column]
             by_key.pop(key, None)
         merged.append(row)
     for key in sorted(by_key):
@@ -182,40 +187,7 @@ def prefilled_rows_from_signals(
 def update_daily_log_prefill(
     log_path: Path, trades: pd.DataFrame
 ) -> None:
-    """把 trades 预填结果回填 daily_log 人工列（仅填空，保留已有值）。"""
-    if not log_path.exists():
-        return
-    log = pd.read_csv(log_path, dtype=str, keep_default_na=False)
-    for column in ("fillable", "filled", "exited", "notes"):
-        if column not in log.columns:
-            log[column] = ""
-    by_date: dict[str, pd.DataFrame] = {}
-    if "trade_date" in trades.columns and not trades.empty:
-        by_date = {
-            str(date): group
-            for date, group in trades.groupby("trade_date", sort=True)
-        }
-    for idx in log.index:
-        date = str(log.loc[idx, "trade_date"])
-        group = by_date.get(date)
-        if group is None or group.empty:
-            for column in ("fillable", "filled", "exited"):
-                if not str(log.loc[idx, column]):
-                    log.loc[idx, column] = "0"
-            if not str(log.loc[idx, "notes"]):
-                log.loc[idx, "notes"] = "无 bc1 信号（预填自 fill_s2_7_trades，待人工复核）"
-            continue
-        if not str(log.loc[idx, "fillable"]):
-            log.loc[idx, "fillable"] = str(int((group["filled"] == "1").sum()))
-        if not str(log.loc[idx, "filled"]):
-            log.loc[idx, "filled"] = str(int((group["filled"] == "1").sum()))
-        if not str(log.loc[idx, "exited"]):
-            log.loc[idx, "exited"] = str(
-                int(group["open_price"].ne("").sum())
-            )
-        if not str(log.loc[idx, "notes"]):
-            log.loc[idx, "notes"] = "预填自 fill_s2_7_trades，待人工复核"
-    log.to_csv(log_path, index=False)
+    update_log(log_path, trades, 'trade_date', empty_is_zero=True, source_name="fill_s2_7_trades")
 
 
 def load_all_bc1_signals(signals_dir: Path) -> pd.DataFrame:

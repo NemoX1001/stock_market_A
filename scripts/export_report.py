@@ -1,3 +1,4 @@
+from business_rules import at_price_limit, limit_sql
 import pandas as pd
 import numpy as np
 import os
@@ -238,7 +239,7 @@ def get_sentiment_pk(conn, today_date):
     if not prev_date: return pd.DataFrame()
     data = []
     for d in [prev_date, today_date]:
-        sql = f"""SELECT COUNT(CASE WHEN limit_times >= 1 THEN 1 END), COUNT(CASE WHEN pct_chg <= -9.5 THEN 1 END), COUNT(CASE WHEN pct_chg > 0 THEN 1 END), COUNT(CASE WHEN pct_chg < 0 THEN 1 END) FROM daily_price WHERE trade_date = '{d}'"""
+        sql = f"""SELECT COUNT(CASE WHEN limit_times >= 1 THEN 1 END), COUNT(CASE WHEN {limit_sql('close', 'down_limit', down=True)} THEN 1 END), COUNT(CASE WHEN pct_chg > 0 THEN 1 END), COUNT(CASE WHEN pct_chg < 0 THEN 1 END) FROM daily_price WHERE trade_date = '{d}'"""
         res = conn.execute(text(sql)).fetchone()
         data.append({'日期': d, '涨停': res[0], '跌停': res[1], '红盘': res[2], '绿盘': res[3]})
     df = pd.DataFrame(data).set_index('日期').T
@@ -314,7 +315,7 @@ def get_index_anatomy(conn, date):
     return res
 
 def get_overview_memo(conn, date):
-    sql = f"""SELECT COUNT(CASE WHEN limit_times>=1 THEN 1 END), COUNT(CASE WHEN high>=up_limit-0.01 AND close<up_limit-0.01 THEN 1 END) FROM daily_price WHERE trade_date='{date}'"""
+    sql = f"""SELECT COUNT(CASE WHEN limit_times>=1 THEN 1 END), COUNT(CASE WHEN {limit_sql('high')} AND NOT {limit_sql()} THEN 1 END) FROM daily_price WHERE trade_date='{date}'"""
     res = conn.execute(text(sql)).fetchone()
     zt, broken = res[0] or 0, res[1] or 0
     prev_sql = f"SELECT MAX(trade_date) FROM daily_price WHERE trade_date < '{date}'"
@@ -331,7 +332,7 @@ def get_overview_memo(conn, date):
         except Exception as e: 
             conn.rollback() # 🌟 修复2: 发生意外强制释放连接
             
-        sql_repair = f"""WITH prev_broken AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND high>=up_limit-0.01 AND close<up_limit-0.01) SELECT COUNT(CASE WHEN dp.pct_chg > 0 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_broken p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'"""
+        sql_repair = f"""WITH prev_broken AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND {limit_sql('high')} AND NOT {limit_sql()}) SELECT COUNT(CASE WHEN dp.pct_chg > 0 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_broken p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'"""
         try: 
             repair_rate = conn.execute(text(sql_repair)).scalar() or 0
         except Exception as e: 
@@ -366,7 +367,7 @@ def get_sentiment_trend(conn, end_date):
     if dates_df.empty: return pd.DataFrame()
     dates = sorted(dates_df['trade_date'].tolist()); dates_str = str(tuple(dates))
     sql = f"""
-    SELECT trade_date, COUNT(CASE WHEN limit_times >= 1 THEN 1 END) as zt_count, COUNT(CASE WHEN high >= up_limit-0.01 AND close < up_limit-0.01 THEN 1 END) as broken_count, COUNT(CASE WHEN close >= up_limit-0.01 THEN 1 END) as sealed_count
+    SELECT trade_date, COUNT(CASE WHEN limit_times >= 1 THEN 1 END) as zt_count, COUNT(CASE WHEN {limit_sql('high')} AND NOT {limit_sql()} THEN 1 END) as broken_count, COUNT(CASE WHEN {limit_sql()} THEN 1 END) as sealed_count
     FROM daily_price WHERE trade_date IN {dates_str} GROUP BY trade_date ORDER BY trade_date
     """
     df = pd.read_sql(text(sql), conn)
@@ -405,7 +406,7 @@ def get_ladder_detail(conn, date):
         dp.limit_times, dp.ts_code, sb.name, sb.industry, 
         dp.pct_chg/100 as pct, dp.amount/100000 as amount, 
         COALESCE(ld.first_limit_time, '未知') as first_limit_time,
-        COALESCE(ld.limit_amount, 0) as vol_ratio,
+        ld.limit_amount as vol_ratio,
         ld.open_times,
         STRING_AGG(DISTINCT tc.block_name, ', ') as concepts 
     FROM daily_price dp 
@@ -429,14 +430,17 @@ def get_ladder_detail(conn, date):
     # 2. 生成情绪 Tag (堂主心法)
     def get_status(row):
         t = row['first_limit_time']
-        v = float(row['vol_ratio'])
+        raw_ratio = row['vol_ratio']
+        if pd.isna(raw_ratio):
+            return '❔ 成交额倍数未知'
+        v = float(raw_ratio)
         if t == '未知':
             return "❔ 封板时间未知"
         if t == '09:25:00':
             return "🔒 缩量一字" if v < 0.7 else "😐 放量一字"
         else:
             if v > 8.0: return "⚠️ 死亡爆量"
-            if v > 1.5: return "🔥 爆量回封"
+            if v > 1.5: return "🔥 成交额放大"
             if v < 0.8: return "🚀 缩量加速"
             return "🤝 换手板"
 
@@ -475,8 +479,8 @@ def get_broken_detail(conn, date):
     JOIN stock_basic sb ON dp.ts_code = sb.ts_code 
     LEFT JOIN tdx_concepts tc ON dp.ts_code = tc.ts_code
     WHERE dp.trade_date = '{date}' 
-      AND dp.high >= (dp.up_limit - 0.01) 
-      AND dp.close < (dp.up_limit - 0.01) 
+      AND {limit_sql('dp.high', 'dp.up_limit')}
+      AND NOT {limit_sql('dp.close', 'dp.up_limit')}
     GROUP BY dp.ts_code, sb.name, sb.industry, dp.close, dp.pct_chg, dp.up_limit, dp.pre_close, dp.amount
     ORDER BY drop_pct ASC
     """
@@ -730,7 +734,7 @@ def write_sector_rank(writer, df_sector, df_ladder, df_mid, limit_count):
     
     # --- 3. 连板梯队 (含断层) ---
     ws.cell(3, start_col, "🏆 连板梯队 (空间板)").font = FONT_SUBTITLE
-    lad_headers = ['连板', '时间', '状态', '量比', '名称', '聚合题材']
+    lad_headers = ['连板', '触板时间(约)', '状态', '较前日成交额倍数', '名称', '聚合题材']
     for i, h in enumerate(lad_headers):
         c = ws.cell(4, start_col+i, h); c.fill = FILL_HEADER_30; c.font = FONT_HEADER
     
@@ -786,7 +790,7 @@ def write_sector_rank(writer, df_sector, df_ladder, df_mid, limit_count):
             ws.cell(r_lad, start_col, stock['first_limit_time']).font = FONT_DATA
             ws.cell(r_lad, start_col+1, stock['ts_code']).font = FONT_DATA
             ws.cell(r_lad, start_col+2, stock['name']).font = FONT_DATA_BOLD
-            ws.cell(r_lad, start_col+3, f"量比{stock['vol_ratio']:.1f}").font = FONT_DATA
+            ws.cell(r_lad, start_col+3, f"额比{stock['vol_ratio']:.1f}").font = FONT_DATA
             ws.cell(r_lad, start_col+4, stock['agg_theme']).font = FONT_BLUE
             r_lad += 1
 
@@ -1149,7 +1153,7 @@ def get_main_force_picks(conn, date, history_frame=None, basic_info_frame=None):
         acc_amp = (hhv3 - llv3) / llv3 * 100
         
         # 是否涨停/一字板 (通达信 NOT(IS_LIMIT))
-        is_limit = (c_now >= curr['up_limit'] - 0.01)
+        is_limit = at_price_limit(c_now, curr['up_limit'])
 
         # --- 公式 1: 趋势共振 ---
         # 逻辑: 资金强 + 业绩强 + 形态稳
@@ -1580,7 +1584,7 @@ def write_sub_ladder(ws, df, start_col, title, color_fill):
     ws.merge_cells(start_row=2, start_column=start_col, end_row=2, end_column=start_col+9)
     
     # 表头
-    headers = ['连板', '时间', '状态', '量比', '名称', '代码', '行业', '题材', '聚合题材', '涨幅']
+    headers = ['连板', '触板时间(约)', '状态', '较前日成交额倍数', '名称', '代码', '行业', '题材', '聚合题材', '涨幅']
     for i, h in enumerate(headers): 
         c = ws.cell(3, start_col+i, h)
         c.fill = color_fill

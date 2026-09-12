@@ -1,4 +1,5 @@
 import pandas as pd
+from business_rules import at_price_limit
 import baostock as bs
 from sqlalchemy import text
 import datetime
@@ -125,7 +126,7 @@ def fetch_limit_details_main(date_str=None):
                     df_min['high'] = df_min['high'].astype(float)
                     
                     # 找触板时间 (允许0.01误差)
-                    limit_mins = df_min[df_min['high'] >= (row['high'] - 0.01)]
+                    limit_mins = df_min[df_min['high'].map(lambda price: at_price_limit(price, row['high']))]
                     
                     if not limit_mins.empty:
                         raw_t = limit_mins.iloc[0]['time'] # 格式: 20250101093500000
@@ -133,7 +134,7 @@ def fetch_limit_details_main(date_str=None):
                             h = raw_t[8:10]
                             m = raw_t[10:12]
                             first_time = f"{h}:{m}:00"
-                            method = "BS真实"
+                            method = "BS五分钟触板区间终点"
             except Exception as exc:
                 print(f"   ⚠️ {ts_code} 分钟线获取失败: {exc}")
         elif use_baostock and bs_code:
@@ -148,7 +149,7 @@ def fetch_limit_details_main(date_str=None):
         # --- C. 计算量比 (核心情绪指标) ---
         amt = float(row['amount']) if row['amount'] else 0
         pre_amt = float(row['prev_amount']) if pd.notnull(row['prev_amount']) else 0
-        vol_ratio = round(amt / pre_amt, 2) if pre_amt > 0 else 1.0
+        vol_ratio = round(amt / pre_amt, 2) if pre_amt > 0 else None
         
         # 打印日志 (可选)
         # print(f"   [{idx+1}/{len(df_merge)}] {ts_code} {row['name']} -> {first_time} ({method}) | 量比: {vol_ratio}")
@@ -157,8 +158,8 @@ def fetch_limit_details_main(date_str=None):
             'ts_code': ts_code,
             'trade_date': date_str,
             'first_limit_time': first_time,
-            'last_limit_time': first_time, # 暂不计算最后封板
-            'open_times': 0,               # 暂不计算炸板次数
+            'last_limit_time': None, # 未观测最终封板时间
+            'open_times': None,            # 未观测开板次数
             'limit_amount': vol_ratio,
             'limit_times': row['limit_times'],
             'data_source': method,
@@ -185,7 +186,7 @@ def fetch_limit_details_main(date_str=None):
         print(f"✅ 数据处理完成! 已更新 {len(results)} 条记录。")
         
         # 统计统计
-        real_cnt = len([r for r in results if r['data_source'] == 'BS真实'])
+        real_cnt = len([r for r in results if r['data_source'] == 'BS五分钟触板区间终点'])
         one_cnt = len([r for r in results if r['first_limit_time'] == '09:25:00'])
         local_cnt = len([r for r in results if r['data_source'] == '推演失败'])
         

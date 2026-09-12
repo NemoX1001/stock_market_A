@@ -38,6 +38,19 @@ TRADES_COLUMNS = [
     "fill_reason", "exit_date", "open_price", "gross_return", "net_return",
     "notes",
 ]
+# Accept the frozen legacy schema and the provenance-aware schema, but no
+# arbitrary extras or missing columns. Keep this independent of the writer.
+EXTENDED_COLUMNS = TRADES_COLUMNS + [
+    'auto_filled', 'filled_source', 'auto_fill_reason', 'auto_notes',
+    'actual_entry_price', 'actual_exit_price', 'actual_fees',
+    'actual_gross_return', 'actual_net_return',
+]
+
+
+def valid_trade_columns(columns):
+    return list(columns) in (TRADES_COLUMNS, EXTENDED_COLUMNS)
+
+
 SIGNAL_DERIVED = [
     "signal_date", "ts_code", "name", "layer", "theme_leader", "overheat",
     "market_state_up", "up_limit", "is_sel_f4",
@@ -107,7 +120,7 @@ def check_trades_csv(
     if not path.exists():
         raise RuntimeError(f"trades CSV 不存在: {path}")
     frame = pd.read_csv(path, dtype=str, keep_default_na=False)
-    if list(frame.columns) != TRADES_COLUMNS:
+    if not valid_trade_columns(frame.columns):
         raise RuntimeError("trades CSV 契约列不一致")
     if frame.empty:
         raise RuntimeError("trades CSV 为空（信号日应为空仓日）")
@@ -226,7 +239,7 @@ def check_window_asset(conn, run_dir: Path) -> dict[str, int]:
         gzip.open(trades_path, "rt", encoding="utf-8"),
         dtype=str, keep_default_na=False,
     )
-    if list(frame.columns) != TRADES_COLUMNS:
+    if not valid_trade_columns(frame.columns):
         raise RuntimeError("窗口证据 trades 契约列不一致")
     unique = frame[["signal_date", "ts_code"]].drop_duplicates().shape[0]
     if unique != len(frame):

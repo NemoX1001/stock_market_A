@@ -142,8 +142,8 @@ def run_four_sources_step(target_date, database):
     print(f"\n{'='*60}")
     print(f"🚀 正在执行: 四源发布链（{target_date}）")
     print(f"{'='*60}")
-    from daily_four_sources import run_four_sources, default_runner
     try:
+        from daily_four_sources import run_four_sources, default_runner
         statuses = run_four_sources(target_date, database, runner=default_runner)
     except Exception as exc:  # 引擎初始化/数据库不可达等
         print(f"❌ 四源发布链初始化失败: {exc}")
@@ -227,6 +227,7 @@ def main():
                         help="跳过四源发布链（默认自动执行）")
     parser.add_argument("--database", default="stock_db",
                         help="四源 publish 与 trades 回填的目标数据库（默认 stock_db）")
+    parser.add_argument('--plan', action='store_true', help='仅打印执行计划，不入库、不提交 Git')
     args = parser.parse_args()
 
     try:
@@ -235,13 +236,29 @@ def main():
         print(f"❌ 无法确定交易日: {exc}")
         print("   请显式指定：venv/bin/python run_daily.py <YYYYMMDD>")
         sys.exit(1)
+    if args.plan:
+        for script, description, allow_fail, child_args in get_smart_tasks(target_date, args.database):
+            print(f'{script} {child_args}: {description}; optional={allow_fail}')
+        return
+    from runtime import get_engine, latest_stored_trade_date
+    from business_rules import require_previous_partition
+    daily_engine = get_engine()
+    if target_date < latest_stored_trade_date(daily_engine):
+        raise RuntimeError('历史日期请走隔离回放与连续重算，run_daily 禁止单日覆盖旧行情')
+    with daily_engine.connect() as conn:
+        require_previous_partition(conn, target_date)
     task_list = get_smart_tasks(target_date, args.database)
 
     print(f"📋 今日待执行任务数: {len(task_list)}\n")
 
     failed_optional = []
 
-    auto_commit_running_records()
+    if not args.skip_four_sources:
+        try:
+            auto_commit_running_records()
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f'⚠️ 运行记录留痕失败，继续核心数据任务: {exc}')
+            failed_optional.append('运行记录留痕')
 
 
     # 四源发布链（数据新鲜度前置：M6/A线 策略需要四张源表当日分区）

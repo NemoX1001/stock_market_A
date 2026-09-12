@@ -142,27 +142,11 @@ def next_weekday(value: str) -> str:
 
 
 def resolve_next_trading_day(conn: Any, trade_date: str) -> tuple[str, str]:
-    """返回 (T+1 交易日, 来源)。来源：db → tushare → heuristic 回退。"""
-    db_day = next_trading_day(conn, trade_date)
-    if db_day is not None:
-        return db_day, "db"
-    start = next_weekday(trade_date)
-    try:
-        from runtime import get_tushare_pro
-        pro = get_tushare_pro()
-        end = (datetime.strptime(start, "%Y%m%d") + timedelta(days=21)
-               ).strftime("%Y%m%d")
-        cal = pro.trade_cal(
-            exchange="SSE", start_date=start, end_date=end,
-            is_open="1", fields="cal_date",
-        )
-        if cal is not None and not cal.empty and "cal_date" in cal.columns:
-            day = str(cal["cal_date"].astype(str).min())
-            if day > trade_date:
-                return day, "tushare"
-    except Exception:
-        pass
-    return start, "heuristic"
+    """Only a confirmed calendar day may be used for T+1/T+2."""
+    from business_rules import adjacent_open_day
+    expected = adjacent_open_day(trade_date, 1)
+    stored = next_trading_day(conn, trade_date)
+    return expected, 'db' if stored is not None else 'tushare'
 
 
 def day_market_state(conn: Any, trade_date: str) -> str:
