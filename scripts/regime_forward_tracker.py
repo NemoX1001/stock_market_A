@@ -10,6 +10,7 @@
 
 口径：
   - regime 取 daily_log 的 `market_state` 原值（up/range/down），不重算指数。
+  - 只统计各线正式前向起点后的非预览日；成交行须命中对应冻结判定线信号键。
   - M6 交易表日期列 = `signal_date`；S2-6/S2-7 = `trade_date`。
   - 收益主口径 = `net_return`（T+1 开盘卖，20bp）；S2-6 的 V1(2%) `cond_*`
     不并入主口径（仍为并行记账研究线）。
@@ -50,16 +51,22 @@ LINE_SPECS = {
         "label": "M6 v2",
         "root": M6_ROOT,
         "trade_date_col": "signal_date",
+        "forward_start": "20260817",
+        "signal_selector": "m6_v2",
     },
     "s26": {
         "label": "S2-6 A线(a1)",
         "root": S26_ROOT,
         "trade_date_col": "trade_date",
+        "forward_start": "20260814",
+        "signal_selector": "s26_a1",
     },
     "s27": {
         "label": "S2-7 BC1",
         "root": S27_ROOT,
         "trade_date_col": "trade_date",
+        "forward_start": "20260814",
+        "signal_selector": "s27_bc1",
     },
 }
 
@@ -84,6 +91,111 @@ def _to_float(value: Any) -> float | None:
 
 def _is_one(value: Any) -> bool:
     return str(value).strip() in {"1", "1.0", "True", "true"}
+
+
+def _truthy(series: pd.Series) -> pd.Series:
+    return series.astype(str).str.strip().str.lower().isin(
+        {"1", "1.0", "true", "yes"}
+    )
+
+
+def _load_signal_history(root: Path) -> pd.DataFrame:
+    frames = [
+        pd.read_csv(path, dtype=str, keep_default_na=False)
+        for path in sorted((root / "signals").glob("T_*.csv"))
+    ]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _selected_signal_mask(
+    signals: pd.DataFrame, selector: str,
+) -> pd.Series:
+    if selector == "m6_v2":
+        return (
+            (~_truthy(signals["excluded"]))
+            & _truthy(signals["theme_leader"])
+            & (~_truthy(signals["overheat"]))
+            & (~_truthy(signals["market_state_up"]))
+            & _truthy(signals["is_sel_f4"])
+            & signals["layer"].astype(str).eq("L1")
+        )
+    line_column = {"s26_a1": "is_a1", "s27_bc1": "is_bc1"}[selector]
+    return (
+        (~_truthy(signals["excluded"]))
+        & _truthy(signals[line_column])
+        & (~_truthy(signals["one_word_t_open"]))
+    )
+
+
+def _scope_forward_records(
+    spec: Mapping[str, Any], logs: pd.DataFrame, trades: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Keep only formal forward days and the configured line's trade keys.
+
+    Legacy fixtures or exports without signal provenance retain their previous
+    behavior. Production signal histories provide the preview flag and frozen
+    line markers needed to exclude preview days, pre-forward history and rows
+    from other strategy definitions.
+    """
+    selector = spec.get("signal_selector")
+    forward_start = spec.get("forward_start")
+    if not selector or not forward_start:
+        return logs, trades
+
+    signals = _load_signal_history(spec["root"])
+    base_required = {"trade_date", "ts_code", "preview", "excluded"}
+    selector_required = {
+        "m6_v2": {
+            "theme_leader", "overheat", "market_state_up", "is_sel_f4", "layer",
+        },
+        "s26_a1": {"is_a1", "one_word_t_open"},
+        "s27_bc1": {"is_bc1", "one_word_t_open"},
+    }[selector]
+    if signals.empty or not (base_required | selector_required).issubset(
+        signals.columns
+    ):
+        return logs, trades
+
+    signal_dates = signals["trade_date"].astype(str).str.strip()
+    formal = (
+        (~_truthy(signals["preview"]))
+        & signal_dates.ge(forward_start)
+    )
+    formal_signals = signals.loc[formal].copy()
+    preview = _truthy(signals["preview"])
+    preview_dates = (
+        set(signal_dates[preview]) - set(signal_dates[~preview])
+    )
+
+    scoped_logs = logs.copy()
+    if not scoped_logs.empty:
+        log_dates = scoped_logs["trade_date"].astype(str).str.strip()
+        log_formal = (
+            log_dates.ge(forward_start)
+            & (~log_dates.isin(preview_dates))
+        )
+        if "notes" in scoped_logs.columns:
+            preview_note = scoped_logs["notes"].astype(str).str.contains(
+                "预览|preview", case=False, regex=True, na=False
+            )
+            log_formal &= ~preview_note
+        scoped_logs = scoped_logs.loc[log_formal].copy()
+
+    if trades.empty:
+        return scoped_logs, trades
+    selected = _selected_signal_mask(
+        formal_signals, selector
+    )
+    keys = set(zip(
+        formal_signals.loc[selected, "trade_date"].astype(str),
+        formal_signals.loc[selected, "ts_code"].astype(str),
+    ))
+    date_col = spec["trade_date_col"]
+    keep = [
+        (str(day), str(code)) in keys
+        for day, code in zip(trades[date_col], trades["ts_code"])
+    ]
+    return scoped_logs, trades.loc[keep].copy()
 
 
 def realized_stats(nets: list[float]) -> dict[str, Any]:
@@ -142,6 +254,7 @@ def _macro_counts(
     root: Path = spec["root"]
     logs = read_local_csv(root / "daily_log.csv")
     trades = read_local_csv(root / "trades.csv")
+    logs, trades = _scope_forward_records(spec, logs, trades)
     date_col = spec["trade_date_col"]
     state_map = tags[tag_name]
 
@@ -208,6 +321,7 @@ def progress_for_line(spec: Mapping[str, Any]) -> dict[str, Any]:
     root: Path = spec["root"]
     logs = read_local_csv(root / "daily_log.csv")
     trades = read_local_csv(root / "trades.csv")
+    logs, trades = _scope_forward_records(spec, logs, trades)
     date_col = spec["trade_date_col"]
 
     output: dict[str, Any] = {
