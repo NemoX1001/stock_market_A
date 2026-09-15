@@ -145,7 +145,7 @@ class MergeExistingTest(unittest.TestCase):
 class LoadAllBc1SignalsTest(unittest.TestCase):
     CSV_HEADERS = (
         "trade_date,ts_code,name,layer,board_streak,theme_leader,up_limit,"
-        "one_word_t_open,excluded,is_a1,is_bc1,theme_lead_share_delta,lg_imb\n"
+        "one_word_t_open,excluded,is_a1,is_bc1,theme_lead_share_delta,lg_imb,preview\n"
     )
 
     def test_aggregates_bc1_mask(self) -> None:
@@ -153,20 +153,22 @@ class LoadAllBc1SignalsTest(unittest.TestCase):
             directory = Path(tmp)
             (directory / "T_20260814.csv").write_text(
                 self.CSV_HEADERS
-                + "20260814,601609.SH,金田,L1,1,0,10.95,0,0,1,1,0.02,-0.1\n"
-                + "20260814,600001.SH,一字,L1,1,0,10.0,1,0,1,1,0.02,-0.1\n"
-                + "20260814,600002.SH,非bc1,L1,1,0,10.2,0,0,1,0,-0.1,-0.2\n",
+                + "20260814,601609.SH,金田,L1,1,0,10.95,0,0,1,1,0.02,-0.1,0\n"
+                + "20260814,600001.SH,一字,L1,1,0,10.0,1,0,1,1,0.02,-0.1,0\n"
+                + "20260814,600002.SH,非bc1,L1,1,0,10.2,0,0,1,0,-0.1,-0.2,0\n"
+                + "20260814,600003.SH,预览,L1,1,0,10.3,0,0,1,1,0.03,-0.2,1\n",
                 encoding="utf-8",
             )
             (directory / "T_20260728.csv").write_text(
                 self.CSV_HEADERS
-                + "20260728,600775.SH,熊猫,L2,2,0,10.35,0,0,1,1,0.03,0.0\n",
+                + "20260728,600775.SH,熊猫,L2,2,0,10.35,0,0,1,1,0.03,0.0,0\n",
                 encoding="utf-8",
             )
             signals = load_all_bc1_signals(directory)
             self.assertEqual(len(signals), 2)
             self.assertNotIn("600001.SH", set(signals["ts_code"]))
             self.assertNotIn("600002.SH", set(signals["ts_code"]))
+            self.assertNotIn("600003.SH", set(signals["ts_code"]))
             self.assertFalse(bool(signals.iloc[0]["theme_leader"]))
             self.assertEqual(sorted(signals["trade_date"]),
                              ["20260728", "20260814"])

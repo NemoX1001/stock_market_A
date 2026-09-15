@@ -23,10 +23,31 @@ STOCK_DB_URL=postgresql+psycopg2://用户名:密码@localhost:5432/stock_db
 
 ```bash
 source venv/bin/activate
+python -m pip install -r requirements.txt
 python run_daily.py
 ```
 
+手工运行默认不改变 Git 历史。四源 dry-run 需要干净工作树，因此应先人工审阅并提交
+运行记录；只有明确接受自动提交六个运行记录 CSV 时，才传入
+`--auto-commit-running-records`。定时入口 `entry_point.sh` 已显式选择该行为。
+
+`--database` 必须与 `STOCK_DB_URL` URL 中的数据库名一致；不一致时流水线会在首个
+数据库写操作前拒绝启动，避免一次运行写入两个数据库。
+
 成功标准：核心步骤均显示成功，最终生成当天 Excel。可选任务失败会在结尾单独列出。
+
+## 磁盘容量与保留策略
+
+先只读盘点，不直接删除运行证据：
+
+```bash
+du -sh venv backups reports 2>/dev/null
+find backups reports -type f | wc -l
+```
+
+`backups/` 与 `reports/` 可能包含发布、回滚和审计证据。删除前必须先确定保留期限、
+确认目标绝对路径并生成待删清单；不要把 `venv/`、整个仓库或未审阅的通配结果作为
+递归删除目标。虚拟环境可在确认依赖清单可重建后单独重建。
 
 ## 重跑单日
 

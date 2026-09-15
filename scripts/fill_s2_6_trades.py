@@ -45,7 +45,12 @@ from s26_common import (  # noqa: E402（与 run_s2_6_daily 共用）
     load_a_line_signal_csv,
 )
 
-from trade_record_rules import EXTRA_TRADE_COLUMNS, merge_trade_state, update_log
+from trade_record_rules import (
+    EXTRA_TRADE_COLUMNS,
+    merge_trade_state,
+    non_preview_signal_mask,
+    update_log,
+)
 
 TRADES_COLUMNS = [
     "trade_date", "ts_code", "name", "layer", "board_streak", "theme_leader",
@@ -237,7 +242,9 @@ def load_all_a1_signals(signals_dir: Path) -> pd.DataFrame:
         for path in files
     ]
     frame = pd.concat(frames, ignore_index=True)
-    return frame[a1_signal_mask(frame)].copy()
+    return frame[
+        non_preview_signal_mask(frame) & a1_signal_mask(frame)
+    ].copy()
 
 
 def main() -> None:

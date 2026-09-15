@@ -7,6 +7,7 @@
 ```bash
 cd /home/xin_1001/workspace/stock_data
 source venv/bin/activate
+python -m pip install -r requirements.txt
 cp .env.example .env
 # 编辑 .env，填写 TUSHARE_TOKEN 和 STOCK_DB_URL
 python run_daily.py
@@ -16,6 +17,19 @@ python run_daily.py
 
 ```bash
 python run_daily.py 20260728
+```
+
+手工运行默认不会创建 Git 提交。只有明确接受自动提交六个运行记录 CSV 时才使用：
+
+```bash
+python run_daily.py --auto-commit-running-records
+```
+
+运行离线测试：
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
 历史区间回溯：

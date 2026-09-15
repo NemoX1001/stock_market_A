@@ -67,7 +67,12 @@ from m6_daily_signal import (  # noqa: E402
 )
 from walk_forward import market_state  # noqa: E402
 
-from trade_record_rules import EXTRA_TRADE_COLUMNS, merge_trade_state, update_log
+from trade_record_rules import (
+    EXTRA_TRADE_COLUMNS,
+    merge_trade_state,
+    non_preview_signal_mask,
+    update_log,
+)
 
 TRADES_COLUMNS = [
     "signal_date", "ts_code", "name", "layer", "theme_leader", "overheat",
@@ -121,6 +126,17 @@ def main_l1_f4_signal_mask(frame: pd.DataFrame) -> pd.Series:
         & frame["is_sel_f4"].astype(bool)
         & frame["layer"].astype(str).eq("L1")
     )
+
+
+def selection_mask(frame: pd.DataFrame, selection: str) -> pd.Series:
+    """Select the configured formal M6 line for trade-record filling."""
+    if selection == "main_l1_f4":
+        return main_l1_f4_signal_mask(frame)
+    if selection == "main":
+        return main_signal_mask(frame)
+    if selection == "sel_f4":
+        return main_signal_mask(frame) & frame["is_sel_f4"].astype(bool)
+    raise ValueError(f"未知选择线: {selection}")
 
 
 def prefill_trade_row(
@@ -566,6 +582,11 @@ def main() -> None:
                         default=PROJECT_ROOT / "m6" / "trades.csv")
     parser.add_argument("--log-path", type=Path,
                         default=PROJECT_ROOT / "m6" / "daily_log.csv")
+    parser.add_argument(
+        "--selection", choices=("main_l1_f4", "main", "sel_f4"),
+        default="main_l1_f4",
+        help="正式回填判定线（默认冻结 M6 v2: main_l1_f4）",
+    )
     parser.add_argument("--date", help="只处理指定信号日 T（YYYYMMDD）")
     parser.add_argument("--window", nargs=2, metavar=("START", "END"),
                         help="窗口外重放（YYYYMMDD YYYYMMDD），输出 reports/ 证据资产")
@@ -645,7 +666,9 @@ def main() -> None:
     frame["market_state_up"] = frame["market_state_up"].astype(str).eq("True").astype(bool)
     frame["is_sel_f4"] = frame["is_sel_f4"].astype(str).eq("True").astype(bool)
     frame["one_word_t_open"] = frame["one_word_t_open"].astype(str).eq("True").astype(bool)
-    signals = frame[main_signal_mask(frame)].copy()
+    signals = frame[
+        non_preview_signal_mask(frame) & selection_mask(frame, args.selection)
+    ].copy()
 
     with engine.connect() as conn:
         transaction = conn.begin()

@@ -58,6 +58,15 @@ class ResolveTargetDateTests(unittest.TestCase):
                 run_daily.resolve_target_date(None, pro_factory=lambda: FakePro())
 
 
+class SafetyGuardTests(unittest.TestCase):
+    def test_database_target_must_match_url(self) -> None:
+        engine = mock.Mock()
+        engine.url.database = "stock_db"
+        run_daily.require_matching_database(engine, "stock_db")
+        with self.assertRaisesRegex(RuntimeError, "数据库目标不一致"):
+            run_daily.require_matching_database(engine, "other_db")
+
+
 class SmartTasksTests(unittest.TestCase):
     def test_close_tasks_include_fills_and_regime_tracker(self) -> None:
         tasks = run_daily.get_smart_tasks("20260819", "stock_db")

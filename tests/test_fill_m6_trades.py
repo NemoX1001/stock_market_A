@@ -25,7 +25,9 @@ from fill_m6_trades import (  # noqa: E402
     line_metrics,
     main_signal_mask,
     merge_existing,
+    non_preview_signal_mask,
     prefill_trade_row,
+    selection_mask,
 )
 
 
@@ -230,6 +232,26 @@ class MainSignalMaskTest(unittest.TestCase):
         ])
         mask = main_signal_mask(frame)
         self.assertEqual(list(mask), [True, False, False, False, False])
+
+
+class FormalSelectionMaskTest(unittest.TestCase):
+    def test_default_v2_excludes_legacy_and_preview_rows(self) -> None:
+        frame = pd.DataFrame([
+            {"excluded": False, "theme_leader": True, "overheat": False,
+             "market_state_up": False, "is_sel_f4": True, "layer": "L1",
+             "preview": "False"},
+            {"excluded": False, "theme_leader": True, "overheat": False,
+             "market_state_up": False, "is_sel_f4": False, "layer": "L1",
+             "preview": "False"},
+            {"excluded": False, "theme_leader": True, "overheat": False,
+             "market_state_up": False, "is_sel_f4": True, "layer": "L1",
+             "preview": "True"},
+        ])
+        mask = (
+            non_preview_signal_mask(frame)
+            & selection_mask(frame, "main_l1_f4")
+        )
+        self.assertEqual(list(mask), [True, False, False])
 
 
 class LineMetricsTest(unittest.TestCase):

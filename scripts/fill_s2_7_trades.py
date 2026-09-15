@@ -43,7 +43,12 @@ from s27_common import (  # noqa: E402
     load_bc1_signal_csv,
 )
 
-from trade_record_rules import EXTRA_TRADE_COLUMNS, merge_trade_state, update_log
+from trade_record_rules import (
+    EXTRA_TRADE_COLUMNS,
+    merge_trade_state,
+    non_preview_signal_mask,
+    update_log,
+)
 
 TRADES_COLUMNS = [
     "trade_date", "ts_code", "name", "layer", "board_streak", "theme_leader",
@@ -198,7 +203,9 @@ def load_all_bc1_signals(signals_dir: Path) -> pd.DataFrame:
     frame = pd.concat(
         [load_bc1_signal_csv(path) for path in files], ignore_index=True
     )
-    return frame[bc1_signal_mask(frame)].copy()
+    return frame[
+        non_preview_signal_mask(frame) & bc1_signal_mask(frame)
+    ].copy()
 
 
 def main() -> None:

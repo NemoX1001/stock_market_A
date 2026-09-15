@@ -209,6 +209,16 @@ def auto_commit_running_records():
     )
 
 
+def require_matching_database(engine, database):
+    """Prevent one run from splitting writes across two databases."""
+    configured = getattr(engine.url, "database", None)
+    if configured != database:
+        raise RuntimeError(
+            "数据库目标不一致：STOCK_DB_URL 指向 "
+            f"{configured!r}，--database 指向 {database!r}；拒绝启动流水线"
+        )
+
+
 def main():
     print(f"\n{'#'*60}")
     print("🔥 A股游资复盘流水线 v4.1 (路径修复版)")
@@ -227,6 +237,10 @@ def main():
                         help="跳过四源发布链（默认自动执行）")
     parser.add_argument("--database", default="stock_db",
                         help="四源 publish 与 trades 回填的目标数据库（默认 stock_db）")
+    parser.add_argument(
+        "--auto-commit-running-records", action="store_true",
+        help="显式允许提交六个运行记录 CSV；默认不改变 Git 历史",
+    )
     parser.add_argument('--plan', action='store_true', help='仅打印执行计划，不入库、不提交 Git')
     args = parser.parse_args()
 
@@ -243,6 +257,7 @@ def main():
     from runtime import get_engine, latest_stored_trade_date
     from business_rules import require_previous_partition
     daily_engine = get_engine()
+    require_matching_database(daily_engine, args.database)
     if target_date < latest_stored_trade_date(daily_engine):
         raise RuntimeError('历史日期请走隔离回放与连续重算，run_daily 禁止单日覆盖旧行情')
     with daily_engine.connect() as conn:
@@ -253,12 +268,14 @@ def main():
 
     failed_optional = []
 
-    if not args.skip_four_sources:
+    if not args.skip_four_sources and args.auto_commit_running_records:
         try:
             auto_commit_running_records()
         except (OSError, subprocess.CalledProcessError) as exc:
             print(f'⚠️ 运行记录留痕失败，继续核心数据任务: {exc}')
             failed_optional.append('运行记录留痕')
+    elif not args.skip_four_sources:
+        print("⏭️ 未启用 --auto-commit-running-records，不自动修改 Git 历史")
 
 
     # 四源发布链（数据新鲜度前置：M6/A线 策略需要四张源表当日分区）

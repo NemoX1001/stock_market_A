@@ -215,7 +215,7 @@ class LoadAllA1SignalsTest(unittest.TestCase):
     CSV_HEADERS = (
         "trade_date,ts_code,name,layer,board_streak,theme_leader,up_limit,"
         "one_word_t_open,excluded,market_state,sentiment,seal_med,"
-        "max_board_height,is_a1,is_a2,is_a3,is_a4,is_b1\n"
+        "max_board_height,is_a1,is_a2,is_a3,is_a4,is_b1,preview\n"
     )
 
     def test_aggregates_a1_mask(self) -> None:
@@ -224,20 +224,23 @@ class LoadAllA1SignalsTest(unittest.TestCase):
             (directory / "T_20260814.csv").write_text(
                 self.CSV_HEADERS
                 + "20260814,601609.SH,金田,L1,1,0,10.95,0,0,up,中,0.0662555,"
-                  "5,1,0,0,1,0\n"
+                  "5,1,0,0,1,0,0\n"
                 + "20260814,600001.SH,一字,L1,1,0,10.0,1,0,up,中,0.0662555,"
-                  "5,1,0,0,0,0\n",
+                  "5,1,0,0,0,0,0\n"
+                + "20260814,600002.SH,预览,L1,1,0,10.2,0,0,down,冷,0.05,"
+                  "3,1,0,0,0,0,1\n",
                 encoding="utf-8",
             )
             (directory / "T_20260728.csv").write_text(
                 self.CSV_HEADERS
                 + "20260728,600775.SH,熊猫,L2,2,0,10.35,0,0,down,冷,0.05,"
-                  "3,1,0,0,0,0\n",
+                  "3,1,0,0,0,0,0\n",
                 encoding="utf-8",
             )
             signals = load_all_a1_signals(directory)
             self.assertEqual(len(signals), 2)
             self.assertNotIn("600001.SH", set(signals["ts_code"]))
+            self.assertNotIn("600002.SH", set(signals["ts_code"]))
             self.assertFalse(bool(signals.iloc[0]["theme_leader"]))  # CSV "0" → False（回归：字符串 "0" 曾被判真）
             self.assertEqual(
                 sorted(signals["trade_date"]),

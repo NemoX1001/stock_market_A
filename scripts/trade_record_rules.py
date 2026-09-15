@@ -10,6 +10,19 @@ ACTUAL_INPUT_COLUMNS = ['actual_entry_price', 'actual_exit_price', 'actual_fees'
 COUNTERS = ('fillable', 'filled', 'exited')
 
 
+def non_preview_signal_mask(frame: pd.DataFrame) -> pd.Series:
+    """Return True only for signals that may enter formal trade records.
+
+    Older signal assets predate the ``preview`` column and are formal by
+    definition. Current M6 assets serialize booleans as True/False, while the
+    S2 lines use 1/0, so normalize both representations here.
+    """
+    if 'preview' not in frame.columns:
+        return pd.Series(True, index=frame.index, dtype=bool)
+    preview = frame['preview'].astype(str).str.strip().str.lower()
+    return ~preview.isin({'1', 'true', 'yes'})
+
+
 def recompute_returns(row, cost=0.002):
     row['gross_return'] = row['net_return'] = ''
     buy, sell = positive_number(row.get('up_limit')), positive_number(row.get('open_price'))

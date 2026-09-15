@@ -175,13 +175,29 @@ class Orchestration(unittest.TestCase):
         from unittest.mock import MagicMock
         import subprocess
         e=MagicMock()
+        e.url.database = 'stock_db'
         calls=[]
-        with patch.object(sys,'argv',['run_daily.py','20260911']), patch('runtime.get_engine',return_value=e), patch('runtime.latest_stored_trade_date',return_value='20260911'), patch('business_rules.require_previous_partition',return_value='20260910'), patch('run_daily.auto_commit_running_records',side_effect=subprocess.CalledProcessError(1,'git')), patch('run_daily.run_four_sources_step',return_value=False), patch('run_daily.run_script',side_effect=lambda *a:calls.append(a[0]) or True):
+        with patch.object(sys,'argv',['run_daily.py','20260911','--auto-commit-running-records']), patch('runtime.get_engine',return_value=e), patch('runtime.latest_stored_trade_date',return_value='20260911'), patch('business_rules.require_previous_partition',return_value='20260910'), patch('run_daily.auto_commit_running_records',side_effect=subprocess.CalledProcessError(1,'git')), patch('run_daily.run_four_sources_step',return_value=False), patch('run_daily.run_script',side_effect=lambda *a:calls.append(a[0]) or True):
             run_daily.main()
             first=list(calls);calls.clear();run_daily.main()
         self.assertEqual(calls,first)
         self.assertIn('update_today_all.py',calls)
         self.assertIn('fill_s2_7_trades.py',calls)
+    def test_default_does_not_auto_commit(self):
+        import run_daily
+        from unittest.mock import MagicMock
+        e = MagicMock()
+        e.url.database = 'stock_db'
+        with patch.object(sys, 'argv', ['run_daily.py', '20260911']), \
+             patch('runtime.get_engine', return_value=e), \
+             patch('runtime.latest_stored_trade_date', return_value='20260911'), \
+             patch('business_rules.require_previous_partition', return_value='20260910'), \
+             patch('run_daily.auto_commit_running_records') as auto_commit, \
+             patch('run_daily.run_four_sources_step', return_value=False), \
+             patch('run_daily.run_script', return_value=True):
+            run_daily.main()
+        auto_commit.assert_not_called()
+
     def test_core_failure_stops_following_tasks(self):
         import run_daily
         from unittest.mock import MagicMock
@@ -189,7 +205,9 @@ class Orchestration(unittest.TestCase):
         def fail(name,*args):
             calls.append(name)
             raise SystemExit(1)
-        with patch.object(sys,'argv',['run_daily.py','20260911','--skip-four-sources']), patch('runtime.get_engine',return_value=MagicMock()), patch('runtime.latest_stored_trade_date',return_value='20260911'), patch('business_rules.require_previous_partition',return_value='20260910'), patch('run_daily.auto_commit_running_records',side_effect=AssertionError('skip must skip commit')), patch('run_daily.run_script',side_effect=fail):
+        e=MagicMock()
+        e.url.database = 'stock_db'
+        with patch.object(sys,'argv',['run_daily.py','20260911','--skip-four-sources']), patch('runtime.get_engine',return_value=e), patch('runtime.latest_stored_trade_date',return_value='20260911'), patch('business_rules.require_previous_partition',return_value='20260910'), patch('run_daily.auto_commit_running_records',side_effect=AssertionError('skip must skip commit')), patch('run_daily.run_script',side_effect=fail):
             with self.assertRaises(SystemExit):run_daily.main()
         self.assertEqual(calls,['update_today_all.py'])
     def test_source_exception_is_isolated(self):

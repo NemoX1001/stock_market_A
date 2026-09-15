@@ -11,7 +11,7 @@ source venv/bin/activate
 # date 打印时间戳
 echo "========================================" >> auto_run.log
 date >> auto_run.log
-python -u run_daily.py >> auto_run.log 2>&1
+python -u run_daily.py --auto-commit-running-records >> auto_run.log 2>&1
 
 # 4. 退出
 deactivate
