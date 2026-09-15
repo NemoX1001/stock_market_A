@@ -36,6 +36,20 @@ python run_daily.py
 
 成功标准：核心步骤均显示成功，最终生成当天 Excel。可选任务失败会在结尾单独列出。
 
+## 预览交易历史
+
+正式交易只保留完整口径信号。历史上曾由预览信号生成并经人工复核的记录不丢弃，分别
+保存在 `m6/preview_trades_history.csv`、`s26/preview_trades_history.csv` 和
+`s27/preview_trades_history.csv`。这些文件是只读历史证据，不参与正式成交数、收益或
+门禁统计；日常回填不得把其中记录合并回 `trades.csv`。
+
+M6 进度报告从 `20260817` 起，仅统计 `preview=0` 且符合冻结 v2
+`main_l1_f4` 的正式记录：
+
+```bash
+python scripts/m6_progress_report.py
+```
+
 ## 磁盘容量与保留策略
 
 先只读盘点，不直接删除运行证据：

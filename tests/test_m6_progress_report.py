@@ -46,6 +46,46 @@ def _write(tmp: Path, daily: list[dict], trades: list[dict],
 
 
 class ComputeProgressTest(unittest.TestCase):
+    def test_excludes_preview_days_and_non_v2_trades(self) -> None:
+        daily = [
+            {"trade_date": "20260816", "signals": 1, "signals_sel_f4": 1},
+            {"trade_date": "20260817", "signals": 1, "signals_sel_f4": 1},
+            {"trade_date": "20260818", "signals": 1, "signals_sel_f4": 1},
+        ]
+        trades = [
+            {"signal_date": "20260816", "ts_code": "OLD.SZ", "filled": 1,
+             "up_limit": 10.0, "open_price": 11.0, "net_return": 0.1},
+            {"signal_date": "20260817", "ts_code": "PREVIEW.SZ", "filled": 1,
+             "up_limit": 10.0, "open_price": 11.0, "net_return": 0.1},
+            {"signal_date": "20260818", "ts_code": "LEGACY.SZ", "filled": 1,
+             "up_limit": 10.0, "open_price": 11.0, "net_return": 0.1},
+            {"signal_date": "20260818", "ts_code": "V2.SZ", "filled": 1,
+             "up_limit": 10.0, "open_price": 9.0, "net_return": -0.1},
+            {"signal_date": "20260818", "ts_code": "V2B.SZ", "filled": 1,
+             "up_limit": 10.0, "open_price": 9.5, "net_return": -0.05},
+        ]
+        base = {
+            "excluded": False, "theme_leader": True, "overheat": False,
+            "market_state_up": False, "is_sel_f4": True, "layer": "L1",
+            "is_signal": True, "low_pos_weak": False,
+        }
+        signals = [
+            {**base, "trade_date": "20260816", "ts_code": "OLD.SZ", "preview": 0},
+            {**base, "trade_date": "20260817", "ts_code": "PREVIEW.SZ", "preview": 1},
+            {**base, "trade_date": "20260818", "ts_code": "LEGACY.SZ",
+             "preview": 0, "is_sel_f4": False},
+            {**base, "trade_date": "20260818", "ts_code": "V2.SZ", "preview": 0},
+            {**base, "trade_date": "20260818", "ts_code": "V2B.SZ", "preview": 0},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            m6 = _write(Path(tmp), daily, trades, signals)
+            p = compute_progress(m6)
+        self.assertEqual(p["first_day"], "20260818")
+        self.assertEqual(p["n_days"], 1)
+        self.assertEqual(p["n_filled"], 2)
+        self.assertEqual(p["n_exited"], 2)
+        self.assertAlmostEqual(p["stats"]["mean"], -0.075)
+
     def test_basic_counts_and_metrics(self) -> None:
         daily = [
             {"trade_date": "20260817", "signals": 1, "signals_sel_f4": 1},

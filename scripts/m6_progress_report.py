@@ -1,7 +1,8 @@
 """M6 前向模拟 半自动进度汇报（只读，不写库）。
 
-读 m6/daily_log.csv（每日信号侧）+ m6/trades.csv（预登记成交）+ m6/signals/
-T_*.csv（每日信号含观察标记），输出 CHECKLIST §6 约定的汇报口径：
+读 m6/daily_log.csv（每日信号侧）+ m6/trades.csv（正式成交）+ m6/signals/
+T_*.csv（每日信号含观察标记），仅统计 20260817 起非预览冻结 v2 范围，输出
+CHECKLIST §6 约定的汇报口径：
   回放交易日 / 日历自然月 / 信号数 / 可成交笔数 / main 前向指标（mean/PF/
   盈亏比/回撤）+ 判据进度（40 日 / 30 笔 / e1-e6）/ g6 偏差预检 / 低位弱势
   观察标记统计。纯本地文件，不连数据库，0 写入。
@@ -25,6 +26,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # M6 判据（docs/M6_FORWARD_SIM_DESIGN.md §2 / docs/M6_DAILY_CHECKLIST.md §6）
 MIN_TRADING_DAYS = 40
 MIN_EXECUTABLE = 30
+FORWARD_START_DATE = "20260817"
 G6_PRICE_BIAS_THRESHOLD = 0.01  # 单笔价格偏差均值 >1% 触发
 G6_FILL_RATE_BIAS_THRESHOLD = 0.10  # 成交率偏差 >10pp 触发
 
@@ -66,12 +68,62 @@ def _load_signals(m6_dir: Path) -> pd.DataFrame:
     files = sorted((m6_dir / "signals").glob("T_*.csv"))
     frames = []
     for path in files:
-        frame = pd.read_csv(path, dtype={"trade_date": str, "ts_code": str})
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
         frame["trade_date"] = frame["trade_date"].astype(str).str.strip()
         frames.append(frame)
     if not frames:
         return pd.DataFrame()
     return pd.concat(frames, ignore_index=True)
+
+
+def _truthy(series: pd.Series) -> pd.Series:
+    return series.astype(str).str.strip().str.lower().isin({"1", "true", "yes"})
+
+
+def _formal_v2_scope(
+    log: pd.DataFrame, trades: pd.DataFrame, signals: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Limit progress metrics to formal M6 v2 forward records.
+
+    Older test fixtures and legacy exports without provenance columns keep their
+    previous behavior. Production signal files carry the full v2/preview schema,
+    which lets us exclude preview days and non-v2 trade rows without discarding
+    their separately archived history.
+    """
+    required = {
+        "trade_date", "ts_code", "preview", "excluded", "theme_leader",
+        "overheat", "market_state_up", "is_sel_f4", "layer",
+    }
+    if signals.empty or not required.issubset(signals.columns):
+        return log, trades, signals
+
+    dates = signals["trade_date"].astype(str).str.strip()
+    formal = (~_truthy(signals["preview"])) & dates.ge(FORWARD_START_DATE)
+    formal_dates = set(dates[formal])
+    scoped_log = log[log["trade_date"].isin(formal_dates)].copy()
+    scoped_signals = signals[formal].copy()
+
+    v2 = (
+        (~_truthy(scoped_signals["excluded"]))
+        & _truthy(scoped_signals["theme_leader"])
+        & (~_truthy(scoped_signals["overheat"]))
+        & (~_truthy(scoped_signals["market_state_up"]))
+        & _truthy(scoped_signals["is_sel_f4"])
+        & scoped_signals["layer"].astype(str).eq("L1")
+    )
+    keys = set(zip(
+        scoped_signals.loc[v2, "trade_date"].astype(str),
+        scoped_signals.loc[v2, "ts_code"].astype(str),
+    ))
+    if trades.empty:
+        scoped_trades = trades
+    else:
+        keep = [
+            (str(day), str(code)) in keys
+            for day, code in zip(trades["signal_date"], trades["ts_code"])
+        ]
+        scoped_trades = trades.loc[keep].copy()
+    return scoped_log, scoped_trades, scoped_signals
 
 
 def _drawdown(net: pd.Series) -> float:
@@ -94,9 +146,10 @@ def compute_progress(m6_dir: Path) -> dict[str, Any]:
     log = _load_daily_log(m6_dir)
     trades = _load_trades(m6_dir)
     signals = _load_signals(m6_dir)
+    log, trades, signals = _formal_v2_scope(log, trades, signals)
 
     if log.empty:
-        raise RuntimeError("daily_log 为空")
+        raise RuntimeError("daily_log 无正式 M6 v2 前向记录")
     log = log.sort_values("trade_date").reset_index(drop=True)
     first_day = log["trade_date"].iloc[0]
     last_day = log["trade_date"].iloc[-1]
@@ -177,8 +230,8 @@ def compute_progress(m6_dir: Path) -> dict[str, Any]:
     # 观察标记（低位弱势首板）
     low_pos_total = low_pos_sig = 0
     if not signals.empty and "low_pos_weak" in signals.columns:
-        low = signals["low_pos_weak"] == True  # noqa: E712（NaN→False，无 downcast 警告）
-        sig = signals["is_signal"] == True  # noqa: E712
+        low = _truthy(signals["low_pos_weak"])
+        sig = _truthy(signals["is_signal"])
         low_pos_total = int(low.sum())
         low_pos_sig = int((low & sig).sum())
 
