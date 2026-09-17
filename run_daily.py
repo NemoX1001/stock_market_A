@@ -4,6 +4,9 @@ import os
 import subprocess
 import datetime
 import argparse
+import fcntl
+import hashlib
+from contextlib import contextmanager
 
 # =========================================================
 # 1. 路径修正 (修复找不到文件的核心)
@@ -36,6 +39,7 @@ def run_script(script_name, description, allow_fail=False, args=None):
     print(f"{'='*60}")
 
     start_time = time.time()
+    degraded = False
 
     # 拼接完整的脚本路径: stock_data/scripts/xxxx.py
     script_path = os.path.join(SCRIPTS_DIR, script_name)
@@ -64,6 +68,7 @@ def run_script(script_name, description, allow_fail=False, args=None):
             if script_name != 'fetch_limit_details.py':
                 raise
             print("⚠️ BaoStock 涨停详情超时，改用本地推演继续。")
+            degraded = True
             try:
                 subprocess.run(
                     [*command, '--local-only'],
@@ -77,8 +82,11 @@ def run_script(script_name, description, allow_fail=False, args=None):
                     sys.exit(1)
                 return False
         elapsed = time.time() - start_time
-        print(f"✅ 执行成功! (耗时: {elapsed:.1f}秒)")
-        return True
+        if degraded:
+            print(f"⚠️ 降级完成（非完整口径）! (耗时: {elapsed:.1f}秒)")
+        else:
+            print(f"✅ 执行成功! (耗时: {elapsed:.1f}秒)")
+        return "degraded" if degraded else True
 
     except subprocess.CalledProcessError as e:
         elapsed = time.time() - start_time
@@ -237,6 +245,41 @@ def require_matching_database(engine, database):
         )
 
 
+@contextmanager
+def daily_run_lock(target_date, database, lock_dir=None):
+    """同一数据库、同一交易日的本机进程互斥；进程退出后锁自动释放。"""
+    directory = lock_dir or os.path.join(BASE_DIR, "backups", ".run_locks")
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    key = hashlib.sha256(f"{database}:{target_date}".encode()).hexdigest()[:16]
+    path = os.path.join(directory, f"{target_date}_{key}.lock")
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    acquired = False
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquired = True
+        except BlockingIOError as exc:
+            os.lseek(fd, 0, os.SEEK_SET)
+            owner = os.read(fd, 80).decode(errors="replace").strip()
+            raise RuntimeError(
+                f"{target_date} 的 run_daily 已在运行（PID {owner or '未知'}）；拒绝并发执行"
+            ) from exc
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+        yield
+    finally:
+        if acquired:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def missing_four_sources(engine, target_date):
+    """只读预检四源分区，缺失分区返回源名称。"""
+    from daily_four_sources import FOUR_SOURCES, source_published
+    return [item["source"] for item in FOUR_SOURCES
+            if not source_published(engine, item["source"], target_date)]
+
+
 def main():
     print(f"\n{'#'*60}")
     print("🔥 A股游资复盘流水线 v4.1 (路径修复版)")
@@ -272,6 +315,15 @@ def main():
         for script, description, allow_fail, child_args in get_smart_tasks(target_date, args.database):
             print(f'{script} {child_args}: {description}; optional={allow_fail}')
         return
+    try:
+        with daily_run_lock(target_date, args.database):
+            return execute_daily_pipeline(args, target_date, total_start)
+    except RuntimeError as exc:
+        print(f"❌ 流水线未启动或被中止: {exc}")
+        return 1
+
+
+def execute_daily_pipeline(args, target_date, total_start):
     from runtime import get_engine, latest_stored_trade_date
     from business_rules import require_previous_partition
     daily_engine = get_engine()
@@ -296,28 +348,42 @@ def main():
         print("⏭️ 未启用 --auto-commit-running-records，不自动修改 Git 历史")
 
 
-    # 四源发布链（数据新鲜度前置：M6/A线 策略需要四张源表当日分区）
-    four_sources_ok = True
+    # 预检只读；缺源不阻断行情/报表。仅 kpl_list 缺席时，策略可走既有预览口径。
+    before = missing_four_sources(daily_engine, target_date)
+    print(f"🔎 四源预检：{'缺失 ' + ', '.join(before) if before else '当日分区齐全'}")
     if args.skip_four_sources:
-        print("⏭️ 四源发布链：--skip-four-sources，跳过")
+        print("⏭️ 四源发布链：按参数跳过")
+        remaining = before
+        four_sources_ok = True
     else:
         four_sources_ok = run_four_sources_step(target_date, args.database)
-        if not four_sources_ok:
-            failed_optional.append("四源发布链")
+        remaining = missing_four_sources(daily_engine, target_date)
+    if not four_sources_ok:
+        failed_optional.append("四源发布链")
+    if remaining:
+        print(f"⚠️ 四源仍缺: {', '.join(remaining)}；核心数据继续，策略按缺口规则处理")
+        failed_optional.append(f"四源缺口（{', '.join(remaining)}）")
 
-    for script, desc, allow_fail, args in task_list:
-        ok = run_script(script, desc, allow_fail, args)
-        if not ok and allow_fail:
+    for script, desc, allow_fail, child_args in task_list:
+        result = run_script(script, desc, allow_fail, child_args)
+        if result == "degraded":
+            failed_optional.append(f"{script}（降级口径）")
+        elif not result and allow_fail:
             failed_optional.append(script)
 
     total_time = time.time() - total_start
     print(f"\n{'='*60}")
-    print(f"🎉 全部流程结束！总耗时: {total_time/60:.1f} 分钟")
-    print(f"📂 报表已生成至 reports 文件夹，请查收。")
-    print(f"🧭 regime 前向观察: reports/regime_forward_tracker_latest.json")
     if failed_optional:
-        print(f"⚠️ 可选任务失败: {', '.join(failed_optional)}")
+        print(f"⚠️ 流水线部分完成！耗时: {total_time/60:.1f} 分钟")
+        print(f"⚠️ 未完成或降级环节: {', '.join(failed_optional)}")
+        status = 2
+    else:
+        print(f"🎉 流水线完整成功！耗时: {total_time/60:.1f} 分钟")
+        status = 0
+    print("📂 已生成产物请查看 reports 文件夹。")
+    print("🧭 regime 前向观察: reports/regime_forward_tracker_latest.json")
     print(f"{'='*60}")
+    return status
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

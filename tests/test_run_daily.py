@@ -8,6 +8,9 @@ from __future__ import annotations
 import os
 import sys
 import unittest
+import tempfile
+import time
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
 
@@ -90,9 +93,9 @@ class LimitDetailsFallbackTests(unittest.TestCase):
     def test_timeout_retries_local_only(self) -> None:
         timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], 180)
         with mock.patch("run_daily.subprocess.run", side_effect=[timeout, None]) as run:
-            self.assertTrue(run_daily.run_script(
+            self.assertEqual(run_daily.run_script(
                 "fetch_limit_details.py", "涨停详情", True, ["20260916"]
-            ))
+            ), "degraded")
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args_list[0].kwargs["timeout"], 180)
         self.assertEqual(run.call_args_list[1].args[0][-1], "--local-only")
@@ -104,6 +107,71 @@ class LimitDetailsFallbackTests(unittest.TestCase):
             self.assertFalse(run_daily.run_script(
                 "fetch_limit_details.py", "涨停详情", True, ["20260916"]
             ))
+
+
+
+class DailyGuardTests(unittest.TestCase):
+    def test_same_day_lock_rejects_second_process_and_releases(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with run_daily.daily_run_lock("20260916", "stock_db", directory):
+                with self.assertRaisesRegex(RuntimeError, "拒绝并发执行"):
+                    with run_daily.daily_run_lock("20260916", "stock_db", directory):
+                        pass
+                with run_daily.daily_run_lock("20260916", "other_db", directory):
+                    pass
+            with run_daily.daily_run_lock("20260916", "stock_db", directory):
+                pass
+
+    def test_missing_sources_names(self) -> None:
+        with mock.patch("daily_four_sources.source_published",
+                        side_effect=[True, False, True, False]):
+            self.assertEqual(
+                run_daily.missing_four_sources(mock.Mock(), "20260916"),
+                ["kpl_list", "stk_auction"],
+            )
+
+    def _execute(self, missing, result=True, source_ok=True, skip=True):
+        engine = mock.MagicMock()
+        engine.url.database = "stock_db"
+        args = SimpleNamespace(database="stock_db", skip_four_sources=skip,
+                               auto_commit_running_records=False)
+        with mock.patch("runtime.get_engine", return_value=engine), \
+             mock.patch("runtime.latest_stored_trade_date", return_value="20260916"), \
+             mock.patch("business_rules.require_previous_partition"), \
+             mock.patch.object(run_daily, "get_smart_tasks",
+                               return_value=[("optional.py", "可选步骤", True, [])]), \
+             mock.patch.object(run_daily, "missing_four_sources",
+                               side_effect=missing), \
+             mock.patch.object(run_daily, "run_four_sources_step",
+                               return_value=source_ok), \
+             mock.patch.object(run_daily, "run_script", return_value=result) as run:
+            code = run_daily.execute_daily_pipeline(args, "20260916", time.time())
+        return code, run
+
+    def test_kpl_gap_keeps_preview_path_but_reports_partial(self) -> None:
+        code, run = self._execute([["kpl_list"]])
+        self.assertEqual(code, 2)
+        run.assert_called_once()
+
+    def test_clean_run_returns_zero(self) -> None:
+        code, run = self._execute([[]])
+        self.assertEqual(code, 0)
+        run.assert_called_once()
+
+    def test_failed_publication_still_runs_core_and_reports_partial(self) -> None:
+        code, run = self._execute([[], ["kpl_list"]], source_ok=False, skip=False)
+        self.assertEqual(code, 2)
+        run.assert_called_once()
+
+    def test_optional_failure_reports_partial(self) -> None:
+        code, run = self._execute([[]], result=False)
+        self.assertEqual(code, 2)
+        run.assert_called_once()
+
+    def test_degraded_optional_step_reports_partial(self) -> None:
+        code, run = self._execute([[]], result="degraded")
+        self.assertEqual(code, 2)
+        run.assert_called_once()
 
 
 if __name__ == "__main__":

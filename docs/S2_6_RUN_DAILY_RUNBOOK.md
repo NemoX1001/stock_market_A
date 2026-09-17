@@ -31,7 +31,11 @@ dry-run → prepare → backup → publish，行数自动取、幂等、单源�
 `fill_s2_7_trades.py`（三线 T+1 收盘后回填，幂等）→ ⑤
 `regime_forward_tracker.py`（前向 regime 分桶观察，只读本地，输出
 `reports/regime_forward_tracker_latest.json`）。
-策略与四源环节均为 allow_fail：数据缺口日按设计停止并醒目提示，不阻断数据流水线。
+四源在启动前只读预检，发布后再次核对；缺口不会阻断核心行情和报表，但会标为
+“部分完成”。仅 kpl_list 缺席时保留方案 A 预览预案，其余缺口由策略工具按
+原规则停止。相同数据库、相同交易日只允许一个 run_daily 实例运行。
+退出码：0=完整成功，2=可选环节失败、降级或四源仍缺，1=入口/预检异常
+或核心环节失败；定时任务应按退出码告警，不要只看“报表已生成”。
 **`<T>` 可留空（2026-08-18 起）**：自动推断最近已收盘交易日（Tushare 交易日历，
 四源链与三线策略使用同一日期），适合定时任务零参数调用；推断失败会明确提示并
 要求显式传日期。
@@ -53,7 +57,7 @@ venv/bin/python scripts/run_s2_6_daily.py --database stock_db --date <T>
 
 注意：四源 dry-run 要求干净工作树（可复现性红线）——跑 `run_daily.py <T>` 前
 先 `git commit` 当日已跟踪产物（m6/s26/s27 trades、daily_log 等），否则四源
-环节会以明确信息失败（数据流水线仍继续）。
+环节会以明确信息失败；核心行情继续，但最终退出码为 2。
 
 ### 2.2 四源补齐（M6/A线 数据新鲜度前置；2026-08-17 起已并入 run_daily）
 
