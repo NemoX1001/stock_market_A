@@ -21,7 +21,7 @@ def ts_code_to_baostock(ts_code):
     code, market = ts_code.split('.')
     return f"{market.lower()}.{code}"
 
-def fetch_limit_details_main(date_str=None):
+def fetch_limit_details_main(date_str=None, local_only=False):
     if date_str is None:
         date_str = latest_stored_trade_date(engine)
     else:
@@ -33,18 +33,19 @@ def fetch_limit_details_main(date_str=None):
     print(f"\n{'='*60}")
     print(f"🕷️ [核心] 涨停数据抓取 & 情绪定性")
     print(f"📅 目标日期: {date_str}")
-    print(f"🛠️ 策略: 优先 BaoStock (5min真实) -> 失败则降级为本地推演")
+    print(f"🛠️ 策略: {'仅本地推演' if local_only else '优先 BaoStock (5min真实) -> 失败则降级为本地推演'}")
     print(f"{'='*60}")
 
     # 1. 登录 BaoStock。该脚本在独立子进程中运行，设置全局 socket
     # 超时不会影响主调度器或其他步骤。
-    socket.setdefaulttimeout(BAOSTOCK_SOCKET_TIMEOUT_SECONDS)
-    lg = bs.login()
-    if lg.error_code != '0':
-        print(f"⚠️ BaoStock 登录失败，将直接使用本地推演模式。")
-        use_baostock = False
-    else:
-        use_baostock = True
+    use_baostock = False
+    if not local_only:
+        socket.setdefaulttimeout(BAOSTOCK_SOCKET_TIMEOUT_SECONDS)
+        lg = bs.login()
+        if lg.error_code != '0':
+            print("⚠️ BaoStock 登录失败，将直接使用本地推演模式。")
+        else:
+            use_baostock = True
 
     with engine.connect() as conn:
         # 2. 获取当日涨停股 (连表 stock_basic 获取中文名)
@@ -197,6 +198,6 @@ def fetch_limit_details_main(date_str=None):
 if __name__ == "__main__":
     # 支持外部传参，方便补跑历史
     if len(sys.argv) > 1:
-        fetch_limit_details_main(sys.argv[1])
+        fetch_limit_details_main(sys.argv[1], local_only='--local-only' in sys.argv[2:])
     else:
         fetch_limit_details_main()

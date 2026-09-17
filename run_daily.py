@@ -53,11 +53,29 @@ def run_script(script_name, description, allow_fail=False, args=None):
         # 2. 调用子进程执行
         # cwd=BASE_DIR 确保子脚本在项目根目录下运行，避免相对路径报错
         command = [sys.executable, script_path, *(args or [])]
-        subprocess.run(
-            command,
-            check=True,
-            cwd=BASE_DIR
-        )
+        try:
+            subprocess.run(
+                command,
+                check=True,
+                cwd=BASE_DIR,
+                timeout=180 if script_name == 'fetch_limit_details.py' else None,
+            )
+        except subprocess.TimeoutExpired:
+            if script_name != 'fetch_limit_details.py':
+                raise
+            print("⚠️ BaoStock 涨停详情超时，改用本地推演继续。")
+            try:
+                subprocess.run(
+                    [*command, '--local-only'],
+                    check=True,
+                    cwd=BASE_DIR,
+                    timeout=60,
+                )
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                print(f"❌ 本地推演也失败: {e}")
+                if not allow_fail:
+                    sys.exit(1)
+                return False
         elapsed = time.time() - start_time
         print(f"✅ 执行成功! (耗时: {elapsed:.1f}秒)")
         return True

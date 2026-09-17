@@ -85,5 +85,26 @@ class SmartTasksTests(unittest.TestCase):
         )
 
 
+
+class LimitDetailsFallbackTests(unittest.TestCase):
+    def test_timeout_retries_local_only(self) -> None:
+        timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], 180)
+        with mock.patch("run_daily.subprocess.run", side_effect=[timeout, None]) as run:
+            self.assertTrue(run_daily.run_script(
+                "fetch_limit_details.py", "涨停详情", True, ["20260916"]
+            ))
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[0].kwargs["timeout"], 180)
+        self.assertEqual(run.call_args_list[1].args[0][-1], "--local-only")
+        self.assertEqual(run.call_args_list[1].kwargs["timeout"], 60)
+
+    def test_local_fallback_failure_is_optional(self) -> None:
+        timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], 180)
+        with mock.patch("run_daily.subprocess.run", side_effect=[timeout, timeout]):
+            self.assertFalse(run_daily.run_script(
+                "fetch_limit_details.py", "涨停详情", True, ["20260916"]
+            ))
+
+
 if __name__ == "__main__":
     unittest.main()
