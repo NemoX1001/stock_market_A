@@ -117,6 +117,12 @@ def write_signal_log(log_path, row, columns):
     # Regenerating a signal must not erase execution history or its provenance.
     for col in [*COUNTERS, 'notes']:
         if previous.get(col):
+            if (col == 'notes'
+                    and previous[col] == 'kpl缺席预览：待9:25完整口径复核，预览≠下单依据'
+                    and row.get('notes', '') != previous[col]):
+                # Generated preview warnings are replaced by formal signals;
+                # preserve other notes, including manual execution history.
+                continue
             merged[col] = previous[col]
     all_columns = list(dict.fromkeys([*columns, *existing.columns, *merged.keys()]))
     result = pd.concat([existing, pd.DataFrame([merged])], ignore_index=True)

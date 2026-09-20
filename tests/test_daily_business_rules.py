@@ -89,6 +89,31 @@ class Trades(unittest.TestCase):
             p=Path(tmp)/'log.csv';p.write_text('trade_date\n20260910\n')
             m6.update_daily_log_prefill(p,pd.DataFrame([m6.prefill_trade_row(signal(),'20260911',10.5,10.5)]))
             self.assertEqual(pd.read_csv(p).iloc[0].exited,0)
+    def test_formal_signal_clears_only_generated_preview_note(self):
+        preview_note = 'kpl缺席预览：待9:25完整口径复核，预览≠下单依据'
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'log.csv'
+            p.write_text(
+                'trade_date,notes,filled,filled_source\n'
+                f'20260917,{preview_note},,auto\n'
+            )
+            write_signal_log(
+                p, dict(trade_date='20260917', notes='', filled=''),
+                ['trade_date', 'notes', 'filled', 'filled_source'],
+            )
+            row = pd.read_csv(p, dtype=str, keep_default_na=False).iloc[0]
+            self.assertEqual(row.notes, '')
+            write_signal_log(
+                p, dict(trade_date='20260917', notes='manual note', filled=''),
+                ['trade_date', 'notes', 'filled', 'filled_source'],
+            )
+            write_signal_log(
+                p, dict(trade_date='20260917', notes='', filled=''),
+                ['trade_date', 'notes', 'filled', 'filled_source'],
+            )
+            row = pd.read_csv(p, dtype=str, keep_default_na=False).iloc[0]
+            self.assertEqual(row.notes, 'manual note')
+
     def test_manual_log_and_provenance_survive_regeneration(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'log.csv'
