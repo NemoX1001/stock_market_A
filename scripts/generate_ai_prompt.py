@@ -9,6 +9,7 @@ import sys
 # 0. 配置与常量
 # ==========================================
 from runtime import get_engine, validate_trade_date
+from report_quality import missing_daily_sources, source_gap_warning
 
 engine = get_engine()
 
@@ -175,6 +176,27 @@ def get_strategy_picks_rich(conn, date):
     return df
 
 # ==========================================
+def build_integrity_controls(data_warning):
+    if data_warning:
+        notice = (
+            f"【数据完整性警告】\n⚠️ {data_warning}\n"
+            "本提示词仅供数据排错，禁止生成或执行交易计划。\n\n"
+        )
+        instruction = (
+            "【任务指令：停止生成交易计划】\n"
+            "列出缺失数据源及其影响，不得输出股票标的、竞价条件或买卖指令。"
+        )
+        return notice, instruction
+    return "", """【任务指令：输出明日 9:25 盲注计划】
+不要像个书呆子一样给我罗列大盘分析和长篇大论！只准输出 1 到 3 只终极狙击目标。
+针对每一只目标，必须严格按照以下格式输出明日早盘的“杀伐指令”：
+
+### 🎯 终极刺客目标：[股票名称]
+*   **入选刺客逻辑**：[一句话简述资金博弈意图，例如：梯队断层下的唯一最高标 / 底部爆出20亿天量的一红定江山]
+*   **9:25 竞价达标红线（核心）**：[必须明确指出明日 9:25 集合竞价需要达到的最低爆量金额（例如“竞价必须大于 5000 万”），以及开盘涨幅要求（例如“必须高开 3% 以上弱转强”）。若不达标，坚决弃牌！]
+*   **🔪 止损红线**：一旦买入次日不及预期，最大容忍回撤锁定在 -5% 到 -8% 之间，一旦破位，开盘市价一键斩仓，严禁扛单！"""
+
+
 # 2. 生成 Prompt 主程序
 # ==========================================
 
@@ -184,6 +206,9 @@ def generate_prompt(target_date=None):
     if not date:
         raise RuntimeError("daily_price 为空，无法生成 AI Prompt")
     
+    missing_sources = missing_daily_sources(engine, date)
+    data_warning = source_gap_warning(missing_sources)
+    integrity_notice, task_instruction = build_integrity_controls(data_warning)
     with engine.connect() as conn:
         sent_data = get_advanced_sentiment(conn, date)
         vol_warning = get_market_volume_warning(conn, date)
@@ -230,6 +255,7 @@ def generate_prompt(target_date=None):
 坚决摒弃任何价值投资、基本面、防守底仓、中军压舱石的废话逻辑！不要均衡配置，只要极致爆发和高盈亏比！
 
 【今日全维战场 - {date}】
+{integrity_notice}
 - 大盘水位：{vol_warning}
 - 核心情绪：{sent_data['cycle_txt']} (涨停{sent_data['zt']}家 / 跌停{sent_data['dt']}家 / 炸板率{sent_data['broken_rate']:.1f}%)
 - 大面源头：{noodle_stocks} (警惕同类长上影线图形)
@@ -245,14 +271,7 @@ def generate_prompt(target_date=None):
    - A类 (情绪妖龙)：连板梯队里当前全市场高度最高的前 2 只标的。
    - B类 (冰火重炮)：游资异动雷达中，逆势爆出近期天量（如超 10 亿）且收出实体大阳线的右侧突破标的。
 
-【任务指令：输出明日 9:25 盲注计划】
-不要像个书呆子一样给我罗列大盘分析和长篇大论！只准输出 1 到 3 只终极狙击目标。
-针对每一只目标，必须严格按照以下格式输出明日早盘的“杀伐指令”：
-
-### 🎯 终极刺客目标：[股票名称]
-*   **入选刺客逻辑**：[一句话简述资金博弈意图，例如：梯队断层下的唯一最高标 / 底部爆出20亿天量的一红定江山]
-*   **9:25 竞价达标红线（核心）**：[必须明确指出明日 9:25 集合竞价需要达到的最低爆量金额（例如“竞价必须大于 5000 万”），以及开盘涨幅要求（例如“必须高开 3% 以上弱转强”）。若不达标，坚决弃牌！]
-*   **🔪 止损红线**：一旦买入次日不及预期，最大容忍回撤锁定在 -5% 到 -8% 之间，一旦破位，开盘市价一键斩仓，严禁扛单！
+{task_instruction}
 
 """
     

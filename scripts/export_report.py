@@ -14,6 +14,7 @@ from openpyxl.chart import LineChart, BarChart, Reference, Series
 # 0. 配置与常量
 # =========================================================
 from runtime import get_engine, validate_trade_date
+from report_quality import missing_daily_sources, source_gap_warning
 
 engine = get_engine()
 
@@ -619,8 +620,12 @@ def get_top_list(conn, date):
 def get_sector_ranking(conn, date):
     # 这里 amount 使用原始值(千元)，因为计算 dragon_bonus 阈值用的是 800000 (8亿)
     sql_limit = f"""
-    SELECT tc.block_name, COUNT(dp.ts_code) as limit_count, MAX(dp.limit_times) as max_height, MAX(dp.amount) as max_turnover
-    FROM daily_price dp JOIN tdx_concepts tc ON dp.ts_code = tc.ts_code
+    SELECT tc.block_name, COUNT(dp.ts_code) as limit_count,
+           MAX(dp.limit_times) as max_height, MAX(dp.amount) as max_turnover,
+           (ARRAY_AGG(sb.name ORDER BY dp.limit_times DESC, dp.amount DESC, dp.ts_code))[1] as dragon
+    FROM daily_price dp
+    JOIN stock_basic sb ON dp.ts_code = sb.ts_code
+    JOIN tdx_concepts tc ON dp.ts_code = tc.ts_code
     WHERE dp.trade_date = '{date}' AND dp.limit_times >= 1
     GROUP BY tc.block_name
     """
@@ -641,7 +646,12 @@ def get_sector_ranking(conn, date):
             sub_df = df[mask].copy(); total_limit = sub_df['limit_count'].sum(); max_h = sub_df['max_height'].max(); max_t = sub_df['max_turnover'].max(); total_flow = sub_df['net_flow'].sum()
             sub_df = sub_df.sort_values(by='limit_count', ascending=False); top_subs = sub_df['block_name'].head(2).tolist()
             clean_subs = [s for s in top_subs if s not in parent]; suffix = f" [{'/'.join(clean_subs)}]" if clean_subs else ""
-            final_name = f"{parent}{suffix}"; aggregated_rows.append({'block_name': final_name, 'limit_count': total_limit, 'max_height': max_h, 'max_turnover': max_t, 'net_flow': total_flow})
+            leader = sub_df.sort_values(
+                by=['max_height', 'max_turnover', 'limit_count'],
+                ascending=False,
+            ).iloc[0]['dragon']
+            final_name = f"{parent}{suffix}"; aggregated_rows.append(
+                {'block_name': final_name, 'limit_count': total_limit, 'max_height': max_h, 'max_turnover': max_t, 'net_flow': total_flow, 'dragon': leader})
             hidden_children.extend(sub_df['block_name'].tolist()); print(f"      + [{final_name}] 聚合 {len(sub_df)} 个子题材")
             
     if aggregated_rows: df = pd.concat([df, pd.DataFrame(aggregated_rows)], ignore_index=True)
@@ -1211,7 +1221,7 @@ def get_main_force_picks(conn, date, history_frame=None, basic_info_frame=None):
             
             picks.append({
                 '代码': ts_code, '名称': name, '行业': basic_info.get('industry', ''),
-                '现价': c_now, '主力线': 0, '散户线': 0, '操作线': 0, 
+                '现价': c_now,
                 '信号': " | ".join(signals), '成交额(亿)': amount_亿
             })
 
@@ -1333,7 +1343,10 @@ def get_validation_data(conn, today_date):
 # =========================================================
 # 3. Excel 绘制
 # =========================================================
-def write_overview(writer, date, df_trend, df_idx, df_sent, memo, df_trend_5d, anatomy=None):
+def write_overview(
+    writer, date, df_trend, df_idx, df_sent, memo, df_trend_5d,
+    anatomy=None, data_warning="",
+):
     """
     生成总览 Sheet (完整修复版：包含指数解剖)
     """
@@ -1351,10 +1364,13 @@ def write_overview(writer, date, df_trend, df_idx, df_sent, memo, df_trend_5d, a
     
     # 摘要区
     ws.merge_cells('A2:M4')
-    ws['A2'] = f"🌡️ 情绪: {memo['advice']} | 🐲 龙头: {memo['dragon']} | 📊 涨停: {memo['zt']} 家\n(昨日晋级率:{memo['promo']:.0%} | 修复率:{memo['repair']:.0%})"
-    ws['A2'].font = FONT_SUBTITLE
+    summary = f"🌡️ 情绪: {memo['advice']} | 🐲 龙头: {memo['dragon']} | 📊 涨停: {memo['zt']} 家\n(昨日晋级率:{memo['promo']:.0%} | 修复率:{memo['repair']:.0%})"
+    if data_warning:
+        summary += f"\n⚠️ 数据降级：{data_warning}"
+    ws['A2'] = summary
+    ws['A2'].font = FONT_RED if data_warning else FONT_SUBTITLE
     ws['A2'].alignment = Alignment(vertical='center', indent=1, wrap_text=True)
-    ws['A2'].fill = FILL_LIGHT_GRAY
+    ws['A2'].fill = FILL_WARN if data_warning else FILL_LIGHT_GRAY
 
     # --- 模块1: 今日核心指数 ---
     start_row = 6
@@ -1853,8 +1869,8 @@ def write_main_force_sheet(writer, df):
     has_fina = 'circ_mv_val' in df.columns
     
     # 调整列顺序
-    cols_order = ['代码', '名称', '行业', '聚合题材', '现价', 'circ_mv_val', '主力线', '散户线', '操作线', '信号', '成交额(亿)']
-    headers = ['代码', '名称', '行业', '聚合题材', '现价', '流通市值(亿)', '主力线(>50)', '散户线', '操作线', '信号', '成交额(亿)']
+    cols_order = ['代码', '名称', '行业', '聚合题材', '现价', 'circ_mv_val', '信号', '成交额(亿)']
+    headers = ['代码', '名称', '行业', '聚合题材', '现价', '流通市值(亿)', '信号', '成交额(亿)']
     
     if not has_fina:
         cols_order.remove('circ_mv_val')
@@ -1906,7 +1922,9 @@ def write_main_force_sheet(writer, df):
                     cell.number_format = FMT_AMT
 
     print(f"   ✅ [Excel] {sheet_name} 写入完成。")
-    ws.column_dimensions['D'].width=15; ws.column_dimensions['J'].width=25
+    ws.column_dimensions['D'].width=15
+    if signal_idx > 0:
+        ws.column_dimensions[get_column_letter(signal_idx)].width=25
 
 def write_validation(writer, df):
     if df.empty: return
@@ -2019,6 +2037,10 @@ def export_super_report(target_date=None):
             raise RuntimeError(f"daily_price 中不存在目标日期 {latest_date}")
     else:
         latest_date, _ = get_latest_date(conn)
+    missing_sources = missing_daily_sources(engine, latest_date)
+    data_warning = source_gap_warning(missing_sources)
+    if data_warning:
+        print(f"   ⚠️ {data_warning}")
     print(f"   📅 报表日期: {latest_date}")
     
     # ================= 1. 数据准备阶段 =================
@@ -2076,7 +2098,10 @@ def export_super_report(target_date=None):
     # 🔥 关键：在一个 with 块里写完所有东西
     with pd.ExcelWriter(full_path, engine='openpyxl') as writer:
         # 1. 总览 (传入指数解剖数据)
-        write_overview(writer, latest_date, df_trend, df_idx, df_sent, memo, df_trend_5d, anatomy=anatomy_data)
+        write_overview(
+            writer, latest_date, df_trend, df_idx, df_sent, memo, df_trend_5d,
+            anatomy=anatomy_data, data_warning=data_warning,
+        )
         
         # 2. 核心详情
         write_ladder(writer, df_ladder)
