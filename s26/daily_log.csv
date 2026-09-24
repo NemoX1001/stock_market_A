@@ -27,4 +27,4 @@ trade_date,selection,pool,eligible,a1,a2,a3,a4,b1,seal_med,sentiment,market_stat
 20260918,a1,73,16,4,0,0,0,4,0.079114,中,range,0,4,2,2,2,fill_s2_6_trades 自动统计；未知保留空值；人工修改优先,2,2,2,auto,auto,auto
 20260921,a1,94,15,2,0,0,0,2,0.047836,中,range,0,5,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
 20260922,a1,58,13,4,0,0,0,4,0.043002,中,range,0,6,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
-20260923,a1,50,13,1,0,0,0,1,0.09758,中,range,0,4,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
+20260923,a1,49,12,1,0,0,0,1,0.097818,中,range,0,4,,,,fill_s2_6_trades 自动统计；未知保留空值；人工修改优先,,,,auto,auto,auto
