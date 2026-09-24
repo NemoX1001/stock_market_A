@@ -16,6 +16,7 @@ from typing import Any, Callable
 import pandas as pd
 from sqlalchemy import text
 
+from git_repro import git_state as reproducible_git_state
 from runtime import PROJECT_ROOT, get_engine, get_tushare_pro, validate_trade_date
 
 
@@ -73,17 +74,7 @@ def file_sha256(path: Path) -> str:
 
 
 def git_state() -> tuple[str, bool]:
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, check=True,
-        capture_output=True, text=True,
-    ).stdout.strip()
-    dirty = bool(
-        subprocess.run(
-            ["git", "status", "--porcelain"], cwd=PROJECT_ROOT, check=True,
-            capture_output=True, text=True,
-        ).stdout.strip()
-    )
-    return commit, dirty
+    return reproducible_git_state(PROJECT_ROOT)
 
 
 def validate_parameters(

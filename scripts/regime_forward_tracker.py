@@ -206,6 +206,40 @@ def realized_stats(nets: list[float]) -> dict[str, Any]:
     return stats
 
 
+READINESS_THRESHOLDS = {
+    "minimum_regime_days": 40,
+    "minimum_exits": 30,
+    "minimum_mean": 0.0,
+    "minimum_profit_factor": 1.0,
+    "minimum_max_drawdown": -0.20,
+}
+
+def readiness_for_bucket(days: int, stats: Mapping[str, Any]) -> dict[str, Any]:
+    """Return an explicit, machine-readable parameter-change gate."""
+    checks = {
+        "regime_days": bool(days >= READINESS_THRESHOLDS["minimum_regime_days"]),
+        "exits": bool(int(stats.get("n", 0) or 0) >= READINESS_THRESHOLDS["minimum_exits"]),
+        "mean": bool(stats.get("mean") is not None
+                     and stats.get("mean") > READINESS_THRESHOLDS["minimum_mean"]),
+        "profit_factor": bool(stats.get("profit_factor") is not None
+                              and stats.get("profit_factor") >= READINESS_THRESHOLDS["minimum_profit_factor"]),
+        "max_drawdown": bool(stats.get("max_drawdown") is not None
+                             and stats.get("max_drawdown") >= READINESS_THRESHOLDS["minimum_max_drawdown"]),
+    }
+    sample_ready = checks["regime_days"] and checks["exits"]
+    eligible = all(checks.values())
+    status = "eligible" if eligible else (
+        "performance_rejected" if sample_ready else "insufficient_sample"
+    )
+    return {
+        "eligible_for_parameter_change": eligible,
+        "status": status,
+        "checks": checks,
+        "thresholds": dict(READINESS_THRESHOLDS),
+    }
+
+
+
 def regime_of(logs: pd.DataFrame, date: Any) -> str:
     if logs.empty:
         return "unknown"
@@ -330,8 +364,11 @@ def progress_for_line(spec: Mapping[str, Any]) -> dict[str, Any]:
         "regime_days": {state: 0 for state in STATES},
         "regime_trades": {state: 0 for state in STATES},
         "regime_filled": {state: 0 for state in STATES},
-        "regime_exited": {state: 0 for state in STATES},
         "regime_stats": {},
+        "regime_exited": {state: 0 for state in STATES},
+        "readiness": {
+            state: readiness_for_bucket(0, {"n": 0}) for state in STATES
+        },
     }
 
     if logs.empty:
@@ -363,6 +400,9 @@ def progress_for_line(spec: Mapping[str, Any]) -> dict[str, Any]:
                 nets.append(parsed)
         output["regime_exited"][state] = len(nets)
         output["regime_stats"][state] = realized_stats(nets)
+        output["readiness"][state] = readiness_for_bucket(
+            output["regime_days"][state], output["regime_stats"][state],
+        )
     return output
 
 
@@ -437,6 +477,7 @@ def main() -> None:
                     "regime_trades": results[key]["regime_trades"],
                     "regime_filled": results[key]["regime_filled"],
                     "regime_exited": results[key]["regime_exited"],
+                    "readiness": results[key]["readiness"],
                     "regime_stats": {
                         state: {
                             k: (None if pd.isna(v) else v)

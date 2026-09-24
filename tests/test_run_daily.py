@@ -78,6 +78,12 @@ class SmartTasksTests(unittest.TestCase):
         self.assertIn("fill_m6_trades.py", scripts)
         self.assertIn("fill_s2_7_trades.py", scripts)
         self.assertIn("regime_forward_tracker.py", scripts)
+        self.assertIn("run_strategy_daily_flow.py", scripts)
+        self.assertIn("validate_daily_artifacts.py", scripts)
+        self.assertLess(
+            scripts.index("run_strategy_daily_flow.py"),
+            scripts.index("validate_daily_artifacts.py"),
+        )
         self.assertLess(
             scripts.index("fill_s2_6_trades.py"),
             scripts.index("regime_forward_tracker.py"),
@@ -91,18 +97,18 @@ class SmartTasksTests(unittest.TestCase):
 
 class LimitDetailsFallbackTests(unittest.TestCase):
     def test_timeout_retries_local_only(self) -> None:
-        timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], 180)
+        timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], run_daily.LIMIT_DETAILS_TIMEOUT)
         with mock.patch("run_daily.subprocess.run", side_effect=[timeout, None]) as run:
             self.assertEqual(run_daily.run_script(
                 "fetch_limit_details.py", "涨停详情", True, ["20260916"]
             ), "degraded")
         self.assertEqual(run.call_count, 2)
-        self.assertEqual(run.call_args_list[0].kwargs["timeout"], 180)
+        self.assertEqual(run.call_args_list[0].kwargs["timeout"], run_daily.LIMIT_DETAILS_TIMEOUT)
         self.assertEqual(run.call_args_list[1].args[0][-1], "--local-only")
-        self.assertEqual(run.call_args_list[1].kwargs["timeout"], 60)
+        self.assertEqual(run.call_args_list[1].kwargs["timeout"], run_daily.LIMIT_DETAILS_LOCAL_TIMEOUT)
 
     def test_local_fallback_failure_is_optional(self) -> None:
-        timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], 180)
+        timeout = run_daily.subprocess.TimeoutExpired(["python", "fetch"], run_daily.LIMIT_DETAILS_TIMEOUT)
         with mock.patch("run_daily.subprocess.run", side_effect=[timeout, timeout]):
             self.assertFalse(run_daily.run_script(
                 "fetch_limit_details.py", "涨停详情", True, ["20260916"]

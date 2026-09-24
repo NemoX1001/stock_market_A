@@ -4,14 +4,18 @@
 
 | 顺序 | 脚本 | 核心/可选 | 主要产物 |
 |---:|---|---|---|
+| 0 | `daily_four_sources.py` | 可降级 | 四源单日原子发布（`kpl_list` 自动重试） |
 | 1 | `update_basic.py` | 周一可选 | `stock_basic` |
 | 2 | `update_today_all.py` | 核心 | 行情、资金流、龙虎榜、指数 |
 | 3 | `deep_fix_streak.py` | 核心 | 以官方 `up_limit` 优先计算 `daily_price.limit_times` |
-| 4 | `fetch_limit_details.py` | 可选 | `limit_details` |
+| 4 | `fetch_limit_details.py` | 可选 | `limit_details`（超时后本地降级） |
 | 5 | `update_valuation.py` | 核心 | `daily_basic` |
-| 6 | `update_fina.py` | 可选 | `fina_indicator` |
+| 6 | `update_fina.py` | 可选 | `fina_indicator`（默认公告日增量） |
 | 7 | `export_report.py` | 核心 | Excel、`strategy_picks` |
 | 8 | `generate_ai_prompt.py` | 可选 | AI Prompt |
+| 9 | `run_strategy_daily_flow.py` | 可选 | M6/A线/BC1 三线工作簿 |
+| 10 | `validate_daily_artifacts.py` | 可选质量门 | 必需 sheet 与公式错误校验 |
+| 11 | 回填 + `regime_forward_tracker.py` | 可选 | 实际收益、参数变更准入状态 |
 
 ## 日期规则
 
@@ -31,14 +35,14 @@
 
 日增表按 `trade_date` 原子替换；同一日期重复执行不会累积旧记录。龙虎榜摘要入库前还会清除全字段完全相同的上游重复行，但保留同一股票下字段有差异的合法事件。策略选股按日期整体替换，即使本次没有选股，也会清除该日期旧结果。
 
-## 隔离研究流水线状态
+## 四源发布与恢复
 
-`limit_list_d`、`kpl_list`、`kpl_concept_cons` 和 `stk_auction` 当前不属于每日正式流水线。
-阶段 A 已完成只读探测，阶段 B 已建立并验收原始层结构；阶段 C 的 `kpl_list` 与
-`limit_list_d` 历史均已发布并通过独立验收，`raw_kpl_concept_cons` 和 `raw_stk_auction`
-仍为空。`limit_event_normalized` v1 使用独立只读入口生成本地研究 CSV；不会创建数据库
-对象、修改策略结果或进入本页标准执行顺序。
-每日增量、失败恢复和跨源规范化层完成前，不得把这些接口加入 `run_daily.py`。
+`limit_list_d`、`kpl_list`、`kpl_concept_cons` 和 `stk_auction` 已属于每日正式流水线。每源严格执行 dry-run → prepare → backup → publish；单日原子发布，任一步失败保留旧分区。`kpl_list` 默认额外重试 2 次，等待 30 秒、60 秒，可用 `--kpl-retries` 与 `--kpl-retry-delay` 调整。
 
-未来接入时必须保持以下顺序：远端完整下载 → 字段/业务键/分页/单位校验 → 暂存 → 单日
-原子发布 → 写入运行与分区哈希清单。任一子分区失败时保留旧分区，禁止发布部分交易日。
+四源缺口允许基础复盘以醒目标记的降级口径继续，但运行状态为 `partial`，预览策略不得作为下单依据。源端补齐后运行：
+
+```bash
+python scripts/recover_daily_sources.py YYYYMMDD --retries 4 --retry-delay 60
+```
+
+恢复脚本只有在四源全部齐全后才重建正式复盘、AI 提示词、三线工作簿并执行产物质量门。每次 `run_daily` 都写入 `reports/runs/daily_<T>_<run_id>.json`，记录 Git 指纹、源状态、步骤耗时、缺口和最终状态。

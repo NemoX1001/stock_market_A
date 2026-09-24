@@ -7,6 +7,7 @@ import argparse
 import fcntl
 import hashlib
 from contextlib import contextmanager
+from pathlib import Path
 
 # =========================================================
 # 1. 路径修正 (修复找不到文件的核心)
@@ -20,6 +21,9 @@ BASE_DIR = os.path.dirname(CURRENT_SCRIPT_PATH)
 
 # 脚本目录 (stock_data/scripts)
 SCRIPTS_DIR = os.path.join(BASE_DIR, 'scripts')
+
+LIMIT_DETAILS_TIMEOUT = int(os.environ.get('LIMIT_DETAILS_TIMEOUT', '60'))
+LIMIT_DETAILS_LOCAL_TIMEOUT = int(os.environ.get('LIMIT_DETAILS_LOCAL_TIMEOUT', '30'))
 
 # 让四源发布链模块可被导入
 sys.path.insert(0, SCRIPTS_DIR)
@@ -62,7 +66,7 @@ def run_script(script_name, description, allow_fail=False, args=None):
                 command,
                 check=True,
                 cwd=BASE_DIR,
-                timeout=180 if script_name == 'fetch_limit_details.py' else None,
+                timeout=LIMIT_DETAILS_TIMEOUT if script_name == 'fetch_limit_details.py' else None,
             )
         except subprocess.TimeoutExpired:
             if script_name != 'fetch_limit_details.py':
@@ -74,7 +78,7 @@ def run_script(script_name, description, allow_fail=False, args=None):
                     [*command, '--local-only'],
                     check=True,
                     cwd=BASE_DIR,
-                    timeout=60,
+                    timeout=LIMIT_DETAILS_LOCAL_TIMEOUT,
                 )
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
                 print(f"❌ 本地推演也失败: {e}")
@@ -145,6 +149,10 @@ def get_smart_tasks(target_date=None, database='stock_db'):
     tasks.append(("run_strategy_daily_flow.py",
                   "📊 [策略] M6+A线+BC1 明日策略（三线 Excel）", True, strategy_args))
 
+    tasks.append(("validate_daily_artifacts.py",
+                  "🧪 [质量门] 校验复盘与三线工作簿", True,
+                  ["--date", target_date] if target_date else []))
+
     # --- 6. A线 trades 回填（T+1 收盘后，幂等；每晚随 run_daily 自动跑）---
     tasks.append(("fill_s2_6_trades.py", "📥 [回填] A线 T+1 收盘后回填（幂等）", True,
                   ["--database", database]))
@@ -163,19 +171,37 @@ def get_smart_tasks(target_date=None, database='stock_db'):
 
     return tasks
 
-def run_four_sources_step(target_date, database):
+def run_four_sources_step(
+    target_date, database, *, kpl_retries=0, retry_delay_seconds=0,
+    journal=None,
+):
     """执行四源发布链（dry-run → prepare → backup → publish），失败不阻断流水线。"""
     print(f"\n{'='*60}")
     print(f"🚀 正在执行: 四源发布链（{target_date}）")
     print(f"{'='*60}")
+    previous_allowed = os.environ.get("STOCK_REPRO_ALLOWED_DIRTY_PATHS")
+    os.environ["STOCK_REPRO_ALLOWED_DIRTY_PATHS"] = ",".join(
+        RUNNING_RECORD_FILES
+    )
     try:
         from daily_four_sources import run_four_sources, default_runner
-        statuses = run_four_sources(target_date, database, runner=default_runner)
+        statuses = run_four_sources(
+            target_date, database, runner=default_runner,
+            kpl_retries=kpl_retries,
+            retry_delay_seconds=retry_delay_seconds,
+        )
     except Exception as exc:  # 引擎初始化/数据库不可达等
         print(f"❌ 四源发布链初始化失败: {exc}")
         return False
+    finally:
+        if previous_allowed is None:
+            os.environ.pop("STOCK_REPRO_ALLOWED_DIRTY_PATHS", None)
+        else:
+            os.environ["STOCK_REPRO_ALLOWED_DIRTY_PATHS"] = previous_allowed
     ok = True
     for st in statuses:
+        if journal is not None:
+            journal.record_source(st)
         mark = {"ok": "✅", "skipped": "⏭️", "failed": "❌"}.get(
             st["status"], "❓")
         print(f"  {mark} {st['source']}: {st['detail']}")
@@ -302,6 +328,14 @@ def main():
         "--auto-commit-running-records", action="store_true",
         help="显式允许提交六个运行记录 CSV；默认不改变 Git 历史",
     )
+    parser.add_argument(
+        "--kpl-retries", type=int, default=2,
+        help="kpl_list 空源时额外重试次数（默认 2）",
+    )
+    parser.add_argument(
+        "--kpl-retry-delay", type=float, default=30,
+        help="kpl_list 重试基础等待秒数，按次数线性退避（默认 30）",
+    )
     parser.add_argument('--plan', action='store_true', help='仅打印执行计划，不入库、不提交 Git')
     args = parser.parse_args()
 
@@ -315,15 +349,26 @@ def main():
         for script, description, allow_fail, child_args in get_smart_tasks(target_date, args.database):
             print(f'{script} {child_args}: {description}; optional={allow_fail}')
         return
+    from pipeline_run import RunJournal
+    journal = RunJournal(Path(BASE_DIR), target_date, args.database)
     try:
         with daily_run_lock(target_date, args.database):
-            return execute_daily_pipeline(args, target_date, total_start)
+            return execute_daily_pipeline(
+                args, target_date, total_start, journal=journal,
+            )
     except RuntimeError as exc:
+        journal.finalize("failed")
         print(f"❌ 流水线未启动或被中止: {exc}")
         return 1
+    except SystemExit:
+        journal.finalize("failed")
+        raise
+    except Exception:
+        journal.finalize("failed")
+        raise
 
 
-def execute_daily_pipeline(args, target_date, total_start):
+def execute_daily_pipeline(args, target_date, total_start, journal=None):
     from runtime import get_engine, latest_stored_trade_date
     from business_rules import require_previous_partition
     daily_engine = get_engine()
@@ -356,7 +401,15 @@ def execute_daily_pipeline(args, target_date, total_start):
         remaining = before
         four_sources_ok = True
     else:
-        four_sources_ok = run_four_sources_step(target_date, args.database)
+        source_timer = journal.time_step("four_sources") if journal else None
+        four_sources_ok = run_four_sources_step(
+            target_date, args.database,
+            kpl_retries=getattr(args, "kpl_retries", 0),
+            retry_delay_seconds=getattr(args, "kpl_retry_delay", 0),
+            journal=journal,
+        )
+        if source_timer:
+            source_timer.finish("success" if four_sources_ok else "partial")
         remaining = missing_four_sources(daily_engine, target_date)
     if not four_sources_ok:
         failed_optional.append("四源发布链")
@@ -365,7 +418,18 @@ def execute_daily_pipeline(args, target_date, total_start):
         failed_optional.append(f"四源缺口（{', '.join(remaining)}）")
 
     for script, desc, allow_fail, child_args in task_list:
-        result = run_script(script, desc, allow_fail, child_args)
+        step_timer = journal.time_step(script) if journal else None
+        try:
+            result = run_script(script, desc, allow_fail, child_args)
+        except BaseException as exc:
+            if step_timer:
+                step_timer.finish("failed", type(exc).__name__)
+            raise
+        if step_timer:
+            step_timer.finish(
+                "degraded" if result == "degraded"
+                else "success" if result else "failed"
+            )
         if result == "degraded":
             failed_optional.append(f"{script}（降级口径）")
         elif not result and allow_fail:
@@ -377,11 +441,16 @@ def execute_daily_pipeline(args, target_date, total_start):
         print(f"⚠️ 流水线部分完成！耗时: {total_time/60:.1f} 分钟")
         print(f"⚠️ 未完成或降级环节: {', '.join(failed_optional)}")
         status = 2
+        manifest_status = "partial"
     else:
         print(f"🎉 流水线完整成功！耗时: {total_time/60:.1f} 分钟")
         status = 0
+        manifest_status = "success"
     print("📂 已生成产物请查看 reports 文件夹。")
     print("🧭 regime 前向观察: reports/regime_forward_tracker_latest.json")
+    if journal:
+        journal.finalize(manifest_status, remaining)
+        print(f"🧾 运行清单: {journal.path}")
     print(f"{'='*60}")
     return status
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import sys
+import argparse
 import time
 from datetime import datetime
 
@@ -35,27 +35,8 @@ def get_all_stocks() -> list[str]:
     return frame["ts_code"].tolist()
 
 
-def update_financial_indicator(period: str | None = None) -> None:
-    period = validate_trade_date(period or get_latest_period())
-    print(f"🚀 [财报更新] 正在完整下载 {period} 财报数据...")
-
-    all_codes = get_all_stocks()
-    batch_size = 100
-    frames = []
-    for i in range(0, len(all_codes), batch_size):
-        batch = all_codes[i : i + batch_size]
-        # 不限定 fields：现有 fina_indicator 保存了 Tushare 的完整指标集。
-        # 只抓少数字段后整期替换会把 profit_dedt 等百余个字段清空。
-        frame = pro.fina_indicator(ts_code=",".join(batch), period=period)
-        if not frame.empty:
-            frames.append(frame)
-        print(f"   进度: {i + len(batch)}/{len(all_codes)} (本批 {len(frame)} 条)")
-        time.sleep(0.3)
-
-    result = concat_frames(frames)
-    if result.empty:
-        print(f"ℹ️ {period} 尚无已披露财报，不修改 fina_indicator")
-        return
+def _publish_period(period: str, result: pd.DataFrame) -> None:
+    period = validate_trade_date(period)
     required = {
         "ts_code", "ann_date", "end_date", "eps", "roe", "gross_margin",
         "profit_dedt", "netprofit_yoy", "tr_yoy", "debt_to_assets",
@@ -67,7 +48,10 @@ def update_financial_indicator(period: str | None = None) -> None:
         subset=["ts_code", "end_date"], keep="last"
     )
 
-    table_columns = [column["name"] for column in inspect(engine).get_columns("fina_indicator")]
+    table_columns = [
+        column["name"]
+        for column in inspect(engine).get_columns("fina_indicator")
+    ]
     with engine.connect() as conn:
         existing = pd.read_sql(
             text("SELECT * FROM fina_indicator WHERE end_date = :period"),
@@ -77,10 +61,14 @@ def update_financial_indicator(period: str | None = None) -> None:
 
     # 远端返回优先；接口未返回的旧列/旧记录继续保留，避免部分披露时丢数据。
     keys = ["ts_code", "end_date"]
-    result = result[[column for column in result.columns if column in table_columns]]
+    result = result[
+        [column for column in result.columns if column in table_columns]
+    ]
     result = result.set_index(keys)
     if not existing.empty:
-        existing = existing.sort_values("ann_date").drop_duplicates(keys, keep="last")
+        existing = existing.sort_values("ann_date").drop_duplicates(
+            keys, keep="last",
+        )
         result = result.combine_first(existing.set_index(keys))
     result = result.reset_index().reindex(columns=table_columns)
     result = result.where(pd.notnull(result), None)
@@ -91,15 +79,68 @@ def update_financial_indicator(period: str | None = None) -> None:
             {"period": period},
         )
         result.to_sql(
-            "fina_indicator",
-            conn,
-            index=False,
-            if_exists="append",
-            method="multi",
-            chunksize=1000,
+            "fina_indicator", conn, index=False, if_exists="append",
+            method="multi", chunksize=1000,
         )
     print(f"✅ {period} 更新完成，共 {len(result)} 条财务数据。")
 
 
+def update_financial_indicator(
+    period: str | None = None, *, full: bool = False,
+    announcement_date: str | None = None,
+) -> None:
+    explicit_period = period is not None
+    period = validate_trade_date(period or get_latest_period())
+    if full or explicit_period:
+        print(f"🚀 [财报更新] 正在完整下载 {period} 财报数据...")
+        frames = []
+        all_codes = get_all_stocks()
+        batch_size = 100
+        for i in range(0, len(all_codes), batch_size):
+            batch = all_codes[i : i + batch_size]
+            frame = pro.fina_indicator(
+                ts_code=",".join(batch), period=period,
+            )
+            if not frame.empty:
+                frames.append(frame)
+            print(
+                f"   进度: {i + len(batch)}/{len(all_codes)} "
+                f"(本批 {len(frame)} 条)"
+            )
+            time.sleep(0.3)
+        result = concat_frames(frames)
+        if result.empty:
+            print(f"ℹ️ {period} 尚无已披露财报，不修改 fina_indicator")
+            return
+        _publish_period(period, result)
+        return
+
+    ann_date = validate_trade_date(
+        announcement_date or datetime.now().strftime("%Y%m%d")
+    )
+    print(f"🔎 [财报更新] 增量检查公告日 {ann_date}...")
+    frame = pro.fina_indicator(ann_date=ann_date)
+    if frame.empty:
+        print(f"ℹ️ 公告日 {ann_date} 无新增披露，不修改 fina_indicator")
+        return
+    if "end_date" not in frame.columns:
+        raise RuntimeError("财务接口缺少关键字段，拒绝覆盖: ['end_date']")
+    frame = frame.copy()
+    frame["end_date"] = (
+        frame["end_date"].astype(str).str.replace(r"\.0$", "", regex=True)
+    )
+    for disclosed_period, rows in frame.groupby("end_date", sort=True):
+        _publish_period(validate_trade_date(disclosed_period), rows.copy())
+
+
 if __name__ == "__main__":
-    update_financial_indicator(sys.argv[1] if len(sys.argv) > 1 else None)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("period", nargs="?", help="财报期间 YYYYMMDD")
+    parser.add_argument(
+        "--full", action="store_true", help="强制按股票批次完整刷新",
+    )
+    parser.add_argument("--announcement-date", help="增量公告日 YYYYMMDD")
+    args = parser.parse_args()
+    update_financial_indicator(
+        args.period, full=args.full, announcement_date=args.announcement_date,
+    )

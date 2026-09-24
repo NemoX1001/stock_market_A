@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -224,18 +225,47 @@ def run_source_chain(spec: dict[str, str], trade_date: str, database: str,
     return {"source": source, "status": "ok", "detail": f"发布 {raw_rows} 行"}
 
 
+def _run_source_safe(spec, trade_date, database, root, runner, engine):
+    try:
+        return run_source_chain(
+            spec, trade_date, database, root, runner, engine,
+        )
+    except Exception as exc:
+        return {
+            "source": spec["source"],
+            "status": "failed",
+            "detail": f"{type(exc).__name__}: {exc}",
+        }
+
+
 def run_four_sources(trade_date: str, database: str = "stock_db", *,
                      project_root: Path | None = None,
                      runner: Callable[[list[str], Path], None] = default_runner,
-                     engine: Any = None) -> list[dict[str, Any]]:
+                     engine: Any = None, kpl_retries: int = 0,
+                     retry_delay_seconds: float = 0,
+                     sleep: Callable[[float], None] = time.sleep,
+                     ) -> list[dict[str, Any]]:
     """按序执行四源发布链；返回每源状态，单源失败不抛异常。"""
+    if kpl_retries < 0 or retry_delay_seconds < 0:
+        raise ValueError("重试次数和等待秒数不得为负")
     root = Path(project_root) if project_root is not None else PROJECT_ROOT
     engine = engine or engine_for_database(database)
     statuses = []
     for spec in FOUR_SOURCES:
-        try:
-            statuses.append(run_source_chain(spec, trade_date, database, root, runner, engine))
-        except Exception as exc:
-            statuses.append({'source': spec['source'], 'status': 'failed',
-                             'detail': f'{type(exc).__name__}: {exc}'})
+        result = _run_source_safe(
+            spec, trade_date, database, root, runner, engine,
+        )
+        if spec["source"] == "kpl_list":
+            for attempt in range(1, kpl_retries + 1):
+                if result["status"] != "failed":
+                    break
+                delay = retry_delay_seconds * attempt
+                print(f"  ⏳ kpl_list 第 {attempt}/{kpl_retries} 次重试"
+                      f"（等待 {delay:.0f} 秒）")
+                if delay:
+                    sleep(delay)
+                result = _run_source_safe(
+                    spec, trade_date, database, root, runner, engine,
+                )
+        statuses.append(result)
     return statuses

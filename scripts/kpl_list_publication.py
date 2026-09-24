@@ -25,6 +25,7 @@ from backfill_kpl_list_dry_run import (
     file_sha256,
     load_partition_metadata,
 )
+from git_repro import git_state as reproducible_git_state
 from runtime import PROJECT_ROOT, required_setting
 
 
@@ -85,15 +86,7 @@ def engine_for_database(database: str) -> Engine:
 
 
 def git_state() -> tuple[str, bool]:
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, check=True,
-        capture_output=True, text=True,
-    ).stdout.strip()
-    dirty = bool(subprocess.run(
-        ["git", "status", "--porcelain"], cwd=PROJECT_ROOT, check=True,
-        capture_output=True, text=True,
-    ).stdout.strip())
-    return commit, dirty
+    return reproducible_git_state(PROJECT_ROOT)
 
 
 def require_clean_git(expected_commit: str | None = None) -> str:

@@ -27,9 +27,10 @@ python -m pip install -r requirements.txt
 python run_daily.py
 ```
 
-手工运行默认不改变 Git 历史。四源 dry-run 需要干净工作树，因此应先人工审阅并提交
-运行记录；只有明确接受自动提交六个运行记录 CSV 时，才传入
-`--auto-commit-running-records`。定时入口 `entry_point.sh` 已显式选择该行为。
+手工与定时运行默认都不改变 Git 历史。四源可忽略六个明确列出的运行记录 CSV，
+但代码、配置或其他未提交改动仍会触发可复现性门禁。`--auto-commit-running-records`
+仅保留为显式兼容选项，`entry_point.sh` 不再默认启用。每次运行的审计信息写入
+`reports/runs/daily_<T>_<run_id>.json`。
 
 `--database` 必须与 `STOCK_DB_URL` URL 中的数据库名一致；不一致时流水线会在首个
 数据库写操作前拒绝启动，避免一次运行写入两个数据库。
@@ -99,6 +100,8 @@ python scripts/update_fina.py 20260630
 - 核心步骤失败：后续报表不会执行；从 `run_daily.py 日期` 整体重跑最安全。
 - PostgreSQL 无法连接：检查服务状态、端口、数据库名和 `.env` URL。
 - 某日期策略结果错误：修复源数据后重跑该日期，旧策略记录会整体替换。
+- 仅四源缺口：运行 `python scripts/recover_daily_sources.py YYYYMMDD --retries 4 --retry-delay 60`；四源未齐时不会误重建正式版。
+- Excel 质量门失败：运行 `python scripts/validate_daily_artifacts.py --date YYYYMMDD` 查看缺文件、缺 sheet 或公式错误。
 
 ## 独立数据库恢复演练
 

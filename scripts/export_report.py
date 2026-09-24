@@ -846,9 +846,10 @@ def get_rotation_data(conn, end_date, type='limit', target_list=None):
         
     return df_pivot.drop(columns=['score'])
 
-def get_accumulation_picks(conn, date):
+def get_accumulation_picks(conn, date, df_sector=None):
     print("   🔮 正在挖掘 [双优+蓄势] 标的...")
-    df_sector = get_sector_ranking(conn, date)
+    if df_sector is None:
+        df_sector = get_sector_ranking(conn, date)
     if df_sector.empty: top_keywords = []
     else:
         top_agg_names = df_sector['block_name'].head(3).tolist(); top_keywords = []
@@ -936,7 +937,7 @@ def get_accumulation_picks(conn, date):
         if not df_fina.empty: df_picks = pd.merge(df_picks, df_fina, left_on='代码', right_on='ts_code', how='left')
     return df_picks
 
-def get_strategy_picks(conn, date):
+def get_strategy_picks(conn, date, df_sector=None):
     sql_hist = f"""SELECT ts_code, trade_date, close, high, low, vol, limit_times FROM daily_price WHERE trade_date <= '{date}' AND trade_date >= (SELECT MIN(trade_date) FROM (SELECT DISTINCT trade_date FROM daily_price WHERE trade_date <= '{date}' ORDER BY trade_date DESC LIMIT 30) t) ORDER BY ts_code, trade_date ASC"""
     df_hist = pd.read_sql(text(sql_hist), conn)
     if df_hist.empty: return pd.DataFrame()
@@ -960,7 +961,9 @@ def get_strategy_picks(conn, date):
     except: sh_pct = 0
     if sh_pct is None: sh_pct = 0
     
-    df_sector = get_sector_ranking(conn, date); top_3_sectors = df_sector['block_name'].head(3).tolist() if not df_sector.empty else []
+    if df_sector is None:
+        df_sector = get_sector_ranking(conn, date)
+    top_3_sectors = df_sector['block_name'].head(3).tolist() if not df_sector.empty else []
     top_keywords = []
     for name in top_3_sectors:
         pure_name = name.split(' [')[0]
@@ -2067,8 +2070,12 @@ def export_super_report(target_date=None):
     df_ind_rot = get_rotation_data(conn, latest_date, 'industry')
     
     # 1.2 策略选股
-    df_strategy = get_strategy_picks(conn, latest_date)
-    df_accumulation = get_accumulation_picks(conn, latest_date)
+    # 题材排名是报表里的重查询；本次运行只计算一次，
+    # 供战法与蓄势筛选共享，避免同一 SQL/聚合重复三遍。
+    df_strategy = get_strategy_picks(conn, latest_date, df_sector=df_sector)
+    df_accumulation = get_accumulation_picks(
+        conn, latest_date, df_sector=df_sector,
+    )
     df_main_force = get_main_force_picks(conn, latest_date) 
     
     df_trend_5d = get_market_trend_5d(conn, latest_date)
