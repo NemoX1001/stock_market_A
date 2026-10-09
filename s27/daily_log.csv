@@ -33,3 +33,4 @@ trade_date,selection,pool,eligible,a1,bc1,seal_med,sentiment,market_state,market
 20260929,bc1,52,10,1,0,0.079965,冷,down,0,6,0.0161,0,0,0,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,0,0,0,auto,auto,auto
 20260930,bc1,53,6,1,0,0.0670245,冷,down,0,7,0.0161,0,0,0,无 bc1 信号；fill_s2_7_trades 自动统计；未知保留空值；人工修改优先,0,0,0,auto,auto,auto
 20261008,bc1,42,3,1,1,0.00934,冷,down,0,8,0.0161,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
+20261009,bc1,60,20,1,0,0.066403,热,down,0,9,0.0161,0,0,0,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,0,0,0,auto,auto,auto
