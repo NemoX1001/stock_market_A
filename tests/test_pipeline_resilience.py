@@ -76,6 +76,9 @@ class RunJournalTests(unittest.TestCase):
                 "detail": "empty",
             })
             timer = journal.time_step("report")
+            started = json.loads(journal.path.read_text(encoding="utf-8"))
+            self.assertEqual(started["active_step"]["name"], "report")
+            self.assertEqual(started["pid"], os.getpid())
             timer.finish("success")
             journal.finalize("partial", ["kpl_list"])
             payload = json.loads(journal.path.read_text(encoding="utf-8"))
@@ -83,6 +86,40 @@ class RunJournalTests(unittest.TestCase):
             self.assertEqual(payload["missing_sources"], ["kpl_list"])
             self.assertEqual(payload["steps"][0]["name"], "report")
             self.assertFalse(journal.path.with_suffix(".tmp").exists())
+            self.assertIsNone(payload["active_step"])
+
+    def test_recovery_failure_leaves_evidence_not_running(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            recover_daily_sources, "PROJECT_ROOT", Path(tmp),
+        ), mock.patch.object(pipeline_run, "working_tree_fingerprint", return_value={}), \
+             mock.patch.object(recover_daily_sources, "engine_for_database", return_value=object()), \
+             mock.patch.object(recover_daily_sources, "missing_daily_sources", return_value=[]), \
+             mock.patch.object(recover_daily_sources, "rebuild_artifacts", side_effect=RuntimeError("report failed")):
+            with self.assertRaises(RuntimeError):
+                recover_daily_sources.recover("20260923", "stock_db", 0, 0)
+            payload = json.loads(next((Path(tmp)/"reports"/"runs").glob("*.json")).read_text())
+            self.assertEqual(payload["kind"], "source_recovery")
+            self.assertEqual(payload["status"], "failed")
+            self.assertEqual(payload["artifacts_status"], "unverified")
+            self.assertIsNotNone(payload["finished_at"])
+
+    def test_successful_recovery_has_separate_record(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            recover_daily_sources, "PROJECT_ROOT", Path(tmp),
+        ), mock.patch.object(pipeline_run, "working_tree_fingerprint", return_value={}), \
+             mock.patch.object(recover_daily_sources, "engine_for_database", return_value=object()), \
+             mock.patch.object(recover_daily_sources, "missing_daily_sources", return_value=[]), \
+             mock.patch.object(recover_daily_sources, "rebuild_artifacts"):
+            runs = Path(tmp)/"reports"/"runs"
+            runs.mkdir(parents=True)
+            old = runs/"daily_20260923_old.json"
+            old.write_text('{"status":"failed"}')
+            self.assertEqual(recover_daily_sources.recover("20260923", "stock_db", 0, 0), 0)
+            paths = [p for p in runs.glob("*.json") if p != old]
+            payload = json.loads(paths[0].read_text())
+            self.assertEqual(payload["related_runs"], [old.name])
+            self.assertEqual(payload["artifacts_status"], "validated")
+            self.assertEqual(json.loads(old.read_text())["status"], "failed")
 
 
 class SourceRetryTests(unittest.TestCase):
@@ -114,7 +151,11 @@ class SourceRetryTests(unittest.TestCase):
 
     def test_recovery_does_not_rebuild_while_source_missing(self):
         engine = object()
-        with mock.patch.object(
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            recover_daily_sources, "PROJECT_ROOT", Path(tmp),
+        ), mock.patch.object(
+            pipeline_run, "working_tree_fingerprint", return_value={},
+        ), mock.patch.object(
             recover_daily_sources, "engine_for_database",
             return_value=engine,
         ), mock.patch.object(

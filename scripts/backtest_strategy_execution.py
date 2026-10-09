@@ -12,7 +12,7 @@ import argparse
 import hashlib
 import json
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -109,9 +109,8 @@ def calculate_execution_metrics(frame: pd.DataFrame, cost_bps: float) -> pd.Data
     result["one_price_limit_up"] = (
         result["d1_up_limit"].notna()
         & (result["d1_open"] >= result["d1_up_limit"] - 0.01)
-        & (result["d1_low"] >= result["d1_up_limit"] - 0.01)
     )
-    price_columns = ["d1_open", "d1_high", "d1_low", "d1_close", "d2_close", "d2_high", "d2_low"]
+    price_columns = ["d1_open", "d1_up_limit", "d1_high", "d1_low", "d1_close", "d2_close", "d2_high", "d2_low"]
     result["has_execution_prices"] = result[price_columns].notna().all(axis=1) & (
         result[price_columns] > 0
     ).all(axis=1)
@@ -154,8 +153,11 @@ def calculate_execution_metrics(frame: pd.DataFrame, cost_bps: float) -> pd.Data
 
 
 def select_daily_top_n(frame: pd.DataFrame, top_n: int) -> pd.DataFrame:
-    """Select a deterministic momentum/liquidity Top-N within each strategy/day."""
-    eligible = frame.loc[frame["evaluable"]].copy()
+    """Freeze Top-N on signal-date fields, before future execution outcomes.
+
+    Keep unavailable/unfilled selections: no retrospective replacement.
+    """
+    eligible = frame.copy()
     if eligible.empty:
         eligible["selection_rank"] = pd.Series(dtype="Int64")
         return eligible
@@ -176,6 +178,15 @@ def simulate_sleeved_portfolio(frame: pd.DataFrame, sleeves: int) -> dict[str, f
     """Approximate capital reuse with alternating T+1 sleeves and equal-weight cohorts."""
     if frame.empty:
         return {"cohorts": 0, "total_return": np.nan, "max_drawdown": np.nan}
+    known_unfilled = frame.get("one_price_limit_up", pd.Series(False, index=frame.index))
+    if (frame["net_return"].isna() & ~known_unfilled).any():
+        # Missing exits are unknown holdings, never zero-return cash.
+        return {"cohorts": int(frame.trade_date.nunique()),
+                "total_return": np.nan, "max_drawdown": np.nan}
+    # Only confirmed unfilled slots remain cash. Unknown outcomes returned
+    # above with unavailable portfolio metrics, never a fabricated return.
+    frame = frame.copy()
+    frame["net_return"] = frame["net_return"].fillna(0.0)
     aggregations = {"net_return": "mean"}
     if "trade_ordinal" in frame.columns:
         aggregations["trade_ordinal"] = "first"
@@ -208,12 +219,13 @@ def summarize(frame: pd.DataFrame, scope: str, sleeves: int) -> pd.DataFrame:
     rows = []
     for strategy_name, group in frame.groupby("strategy_name", sort=True):
         evaluated = group.loc[group["evaluable"] & group["net_return"].notna()]
-        portfolio = simulate_sleeved_portfolio(evaluated, sleeves)
+        portfolio = simulate_sleeved_portfolio(group, sleeves)
         returns = evaluated["net_return"]
         mae = evaluated["mae"]
         rows.append(
             {
                 "scope": scope,
+                "execution_status": "research_only_unverified_exits_and_mark_to_market",
                 "strategy_name": strategy_name,
                 "signals": int(len(group)),
                 "trade_dates": int(group["trade_date"].nunique()),
@@ -258,6 +270,11 @@ def load_run(conn, strategy_version: str | None) -> dict:
 
 
 def load_signal_frame(conn, strategy_version: str, start_date: str, end_date: str) -> pd.DataFrame:
+    from business_rules import open_days
+    calendar_end = (datetime.strptime(end_date, "%Y%m%d") + timedelta(days=60)).strftime("%Y%m%d")
+    calendar_dates = list(open_days(start_date, calendar_end))
+    if not calendar_dates:
+        raise RuntimeError("交易日历为空，拒绝根据行情日期推测交易日")
     return pd.read_sql(
         text(
             """
@@ -266,7 +283,7 @@ def load_signal_frame(conn, strategy_version: str, start_date: str, end_date: st
                        row_number() OVER (ORDER BY trade_date) - 1 AS trade_ordinal,
                        lead(trade_date, 1) OVER (ORDER BY trade_date) AS d1_trade_date,
                        lead(trade_date, 2) OVER (ORDER BY trade_date) AS d2_trade_date
-                FROM (SELECT DISTINCT trade_date FROM daily_price) dates
+                FROM unnest(CAST(:calendar_dates AS text[])) AS dates(trade_date)
             ), top_events AS (
                 SELECT trade_date, ts_code,
                        count(*) AS top_list_event_count,
@@ -315,6 +332,7 @@ def load_signal_frame(conn, strategy_version: str, start_date: str, end_date: st
         conn,
         params={
             "strategy_version": strategy_version,
+            "calendar_dates": calendar_dates,
             "start_date": start_date,
             "end_date": end_date,
         },

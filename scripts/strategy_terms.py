@@ -41,11 +41,16 @@ def glossary_lines(keys: tuple[str, ...]) -> list[str]:
     return [f"{key}：{FACTOR_DEFINITIONS[key]}" for key in keys]
 
 
-M6_GLOSSARY = glossary_lines((
+EXECUTION_RESEARCH_WARNING = (
+    "执行状态：研究口径未认证。信号使用日终信息，旧收益假设当日涨停价买入；"
+    "该时序不能作为真实成交依据。数据齐全及文件验收通过不代表策略可交易。"
+)
+
+M6_GLOSSARY = [EXECUTION_RESEARCH_WARNING] + glossary_lines((
     "L1 首板层", "题材领涨（theme_leader）", "首封早（sel_f4/F4）",
 ))
 
-A1_GLOSSARY = glossary_lines((
+A1_GLOSSARY = [EXECUTION_RESEARCH_WARNING] + glossary_lines((
     "首封早（sel_f4/F4）", "封单强（seal_med 中位）",
     "题材扩散≥3（theme_diffusion_ge3）", "L1 首板层", "题材领涨（theme_leader）",
 ))

@@ -95,7 +95,7 @@ def update_financial_indicator(
         print(f"🚀 [财报更新] 正在完整下载 {period} 财报数据...")
         frames = []
         all_codes = get_all_stocks()
-        batch_size = 100
+        batch_size = 1  # The ordinary endpoint accepts one stock per request.
         for i in range(0, len(all_codes), batch_size):
             batch = all_codes[i : i + batch_size]
             frame = pro.fina_indicator(
@@ -119,7 +119,27 @@ def update_financial_indicator(
         announcement_date or datetime.now().strftime("%Y%m%d")
     )
     print(f"🔎 [财报更新] 增量检查公告日 {ann_date}...")
-    frame = pro.fina_indicator(ann_date=ann_date)
+    # Cross-stock announcement queries require the VIP endpoint. Do not silently
+    # fall back to an unbounded all-stock scan or interpret a permission error
+    # as an empty disclosure day.
+    frames = []
+    offset = 0
+    for _ in range(100):
+        frame = pro.fina_indicator_vip(ann_date=ann_date, limit=100, offset=offset)
+        if frame.empty:
+            break
+        if "ann_date" not in frame or not frame["ann_date"].astype(str).eq(ann_date).all():
+            raise RuntimeError("财务接口返回公告日期不匹配，拒绝入库")
+        if frames and frame.equals(frames[-1]):
+            raise RuntimeError("财务接口分页重复，拒绝发布不完整数据")
+        frames.append(frame)
+        if len(frame) < 100:
+            break
+        offset += len(frame)
+        time.sleep(0.3)
+    else:
+        raise RuntimeError("财务分页超过请求预算，拒绝发布不完整数据")
+    frame = concat_frames(frames)
     if frame.empty:
         print(f"ℹ️ 公告日 {ann_date} 无新增披露，不修改 fina_indicator")
         return

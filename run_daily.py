@@ -137,7 +137,8 @@ def get_smart_tasks(target_date=None, database='stock_db'):
     tasks.append(("update_valuation.py", "💰 [核心] 更新每日估值 (PE/PB/市值)", False, date_args))
 
     # --- 4. 财报与报表策略 ---
-    tasks.append(("update_fina.py", "📜 [后台] 检查是否有新财报发布", True, []))
+    tasks.append(("update_fina.py", "📜 [后台] 检查是否有新财报发布", True,
+                  ["--announcement-date", target_date] if target_date else []))
 
     tasks.append(("export_report.py", "📊 [产出] 生成游资复盘报表", False, date_args))
     tasks.append(("generate_ai_prompt.py", "🤖 [智能] 生成 AI 复盘提示词", True, date_args))

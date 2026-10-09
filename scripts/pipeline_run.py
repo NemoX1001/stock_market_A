@@ -30,6 +30,8 @@ class RunJournal:
             "trade_date": trade_date,
             "database": database,
             "status": "running",
+            "pid": os.getpid(),
+            "active_step": None,
             "started_at": _now(),
             "finished_at": None,
             "git": working_tree_fingerprint(self.project_root),
@@ -66,6 +68,8 @@ class RunJournal:
         self._write()
 
     def time_step(self, name: str):
+        self.payload["active_step"] = {"name": name, "started_at": _now()}
+        self._write()
         return _StepTimer(self, name)
 
     def finalize(self, status: str, missing_sources: list[str] | None = None) -> None:
@@ -82,6 +86,7 @@ class _StepTimer:
         self.started = time.monotonic()
 
     def finish(self, status: str, detail: str = "") -> None:
+        self.journal.payload["active_step"] = None
         self.journal.record_step(
             self.name, status, time.monotonic() - self.started, detail,
         )

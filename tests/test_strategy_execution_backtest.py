@@ -1,6 +1,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import pandas as pd
@@ -14,6 +15,7 @@ os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 
 from backtest_strategy_execution import (  # noqa: E402
     calculate_execution_metrics,
+    load_signal_frame,
     select_daily_top_n,
     simulate_sleeved_portfolio,
     validate_parameters,
@@ -91,6 +93,14 @@ def execution_frame() -> pd.DataFrame:
 
 
 class ExecutionBacktestTests(unittest.TestCase):
+    def test_calendar_comes_from_exchange_even_when_price_day_missing(self):
+        days = ("20260720", "20260721", "20260722")
+        with mock.patch("business_rules.open_days", return_value=days), \
+             mock.patch("backtest_strategy_execution.pd.read_sql", return_value=pd.DataFrame()) as query:
+            load_signal_frame(object(), "version", "20260720", "20260720")
+        self.assertEqual(query.call_args.kwargs["params"]["calendar_dates"], list(days))
+        self.assertNotIn("SELECT DISTINCT trade_date FROM daily_price", str(query.call_args.args[0]))
+
     def test_adjustment_factor_and_cost_are_applied(self):
         result = calculate_execution_metrics(execution_frame(), cost_bps=20)
         first = result.iloc[0]
@@ -115,8 +125,26 @@ class ExecutionBacktestTests(unittest.TestCase):
     def test_top_n_uses_documented_deterministic_ranking(self):
         result = calculate_execution_metrics(execution_frame(), cost_bps=20)
         selected = select_daily_top_n(result, top_n=1)
-        self.assertEqual(selected["ts_code"].tolist(), ["000001.SZ"])
+        self.assertEqual(selected["ts_code"].tolist(), ["000002.SZ"])
         self.assertEqual(selected["selection_rank"].tolist(), [1])
+
+    def test_future_low_cannot_change_selection_or_open_fillability(self):
+        before = execution_frame()
+        after = before.copy()
+        after.loc[1, "d1_low"] = 10.9
+        a = calculate_execution_metrics(before, 20)
+        b = calculate_execution_metrics(after, 20)
+        self.assertEqual(select_daily_top_n(a, 1).ts_code.tolist(),
+                         select_daily_top_n(b, 1).ts_code.tolist())
+        self.assertFalse(b.loc[1, "evaluable"])
+
+    def test_missing_future_exit_cannot_replace_top_pick(self):
+        frame = execution_frame()
+        frame.loc[0, "limit_times"] = 3
+        frame.loc[0, "d2_close"] = None
+        selected = select_daily_top_n(calculate_execution_metrics(frame, 20), 1)
+        self.assertEqual(selected.ts_code.tolist(), ["000001.SZ"])
+        self.assertFalse(selected.iloc[0].evaluable)
 
     def test_sleeved_portfolio_alternates_capital(self):
         frame = pd.DataFrame(
@@ -139,6 +167,20 @@ class ExecutionBacktestTests(unittest.TestCase):
             validate_parameters(top_n=1, sleeves=1, cost_bps=20)
         with self.assertRaises(ValueError):
             validate_parameters(top_n=1, sleeves=2, cost_bps=-1)
+
+    def test_unknown_exit_invalidates_portfolio_instead_of_zero_return(self):
+        frame = pd.DataFrame({"trade_date": ["20260720"],
+                              "d2_trade_date": ["20260722"],
+                              "net_return": [float("nan")],
+                              "one_price_limit_up": [False]})
+        self.assertTrue(pd.isna(simulate_sleeved_portfolio(frame, 2)["total_return"]))
+
+    def test_unfilled_slot_stays_cash_not_reallocated(self):
+        frame = pd.DataFrame({"trade_date": ["20260720"] * 2,
+                              "d2_trade_date": ["20260722"] * 2,
+                              "net_return": [0.10, float("nan")],
+                              "one_price_limit_up": [False, True]})
+        self.assertAlmostEqual(simulate_sleeved_portfolio(frame, 2)["total_return"], 0.025)
 
 
 if __name__ == "__main__":

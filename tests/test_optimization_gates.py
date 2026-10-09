@@ -69,9 +69,34 @@ class ArtifactValidationTests(unittest.TestCase):
 
 
 class FinancialIncrementTests(unittest.TestCase):
+    def test_permission_failure_never_publishes_or_scans_stocks(self):
+        with mock.patch.object(update_fina.pro, "fina_indicator_vip", side_effect=RuntimeError("permission")), \
+             mock.patch.object(update_fina, "_publish_period") as publish, \
+             mock.patch.object(update_fina, "get_all_stocks") as scan:
+            with self.assertRaises(RuntimeError):
+                update_fina.update_financial_indicator(announcement_date="20260924")
+        publish.assert_not_called()
+        scan.assert_not_called()
+
+    def test_wrong_announcement_date_never_publishes(self):
+        with mock.patch.object(update_fina.pro, "fina_indicator_vip", return_value=pd.DataFrame({"ann_date": ["20260923"]})), \
+             mock.patch.object(update_fina, "_publish_period") as publish:
+            with self.assertRaises(RuntimeError):
+                update_fina.update_financial_indicator(announcement_date="20260924")
+        publish.assert_not_called()
+
+    def test_repeated_full_page_never_publishes(self):
+        frame = pd.DataFrame({"ann_date": ["20260924"] * 100})
+        with mock.patch.object(update_fina.pro, "fina_indicator_vip", return_value=frame), \
+             mock.patch.object(update_fina.time, "sleep"), \
+             mock.patch.object(update_fina, "_publish_period") as publish:
+            with self.assertRaises(RuntimeError):
+                update_fina.update_financial_indicator(announcement_date="20260924")
+        publish.assert_not_called()
+
     def test_default_mode_queries_only_announcement_date(self):
         with mock.patch.object(
-            update_fina.pro, "fina_indicator",
+            update_fina.pro, "fina_indicator_vip",
             return_value=pd.DataFrame(),
         ) as fetch, mock.patch.object(
             update_fina, "get_all_stocks",
@@ -80,15 +105,16 @@ class FinancialIncrementTests(unittest.TestCase):
             update_fina.update_financial_indicator(
                 announcement_date="20260924",
             )
-        fetch.assert_called_once_with(ann_date="20260924")
+        fetch.assert_called_once_with(ann_date="20260924", limit=100, offset=0)
 
     def test_incremental_mode_publishes_every_disclosed_period(self):
         frame = pd.DataFrame({
             "ts_code": ["000001.SZ", "000002.SZ"],
+            "ann_date": ["20260924", "20260924"],
             "end_date": ["20260630", "20260331"],
         })
         with mock.patch.object(
-            update_fina.pro, "fina_indicator", return_value=frame,
+            update_fina.pro, "fina_indicator_vip", return_value=frame,
         ), mock.patch.object(
             update_fina, "_publish_period",
         ) as publish:
