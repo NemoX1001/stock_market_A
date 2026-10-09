@@ -33,3 +33,8 @@ trade_date,pool,eligible,theme_leaders,signals,signals_sel_f4,overheat_skip,mark
 20260921,94,15,1,0,0,0,range,0,5,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
 20260922,58,13,3,0,0,0,range,0,6,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
 20260923,49,12,3,0,0,0,range,0,4,,,,信号记录缺失，计数未知；fill_m6_trades 自动统计；未知保留空值；人工修改优先,,,,auto,auto,auto
+20260924,49,7,2,0,0,0,range,0,5,,,,信号记录缺失，计数未知；fill_m6_trades 自动统计；未知保留空值；人工修改优先,,,,auto,auto,auto
+20260928,31,5,2,0,0,0,down,0,5,,,,信号记录缺失，计数未知；fill_m6_trades 自动统计；未知保留空值；人工修改优先,,,,auto,auto,auto
+20260929,52,10,0,0,0,0,down,0,6,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
+20260930,53,6,0,0,0,1,down,0,7,,,,信号记录缺失，计数未知；fill_m6_trades 自动统计；未知保留空值；人工修改优先,,,,auto,auto,auto
+20261008,42,3,3,0,0,1,down,0,8,,,,kpl缺席预览：待9:25完整口径复核，预览≠下单依据,,,,auto,auto,auto
