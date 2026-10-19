@@ -26,6 +26,8 @@ import pandas as pd
 from sqlalchemy import text
 
 from m6_daily_signal import (  # noqa: E402
+    SIGNAL_COLUMNS,
+    hash_series,
     assemble_day_signal,
     concept_theme_features,
     event_rows_to_normalized,
@@ -234,7 +236,7 @@ def substitute_day_artifacts(
         sh_index_pct, market_state_value, selection=selection,
         position_map=position_map,
     )
-    frame["preview"] = 1
+    frame = mark_preview(frame)
     return {
         "frame": frame,
         "day_events": day_events,
@@ -253,6 +255,16 @@ def substitute_day_artifacts(
         "market_state_value": market_state_value,
         "sh_index_pct": sh_index_pct,
     }
+
+
+def mark_preview(frame: pd.DataFrame) -> pd.DataFrame:
+    """Finalize the quality flag before hashing the exported M6 rows."""
+    result = frame.copy()
+    result["preview"] = 1
+    result["row_hash"] = hash_series(
+        result, [c for c in SIGNAL_COLUMNS if c != "row_hash"]
+    )
+    return result
 
 
 def _pos_int(value: Any) -> int | None:

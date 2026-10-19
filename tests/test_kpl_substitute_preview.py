@@ -28,6 +28,7 @@ os.environ.setdefault("TUSHARE_TOKEN", "test-token")
 from board_ladder_v2 import board_streak_from_event  # noqa: E402
 from kpl_substitute_preview import (  # noqa: E402
     ensure_preview_column,
+    mark_preview,
     preview_note,
 )
 from m6_daily_signal import (  # noqa: E402
@@ -138,6 +139,16 @@ def _assemble_m6(preview: int) -> pd.DataFrame:
 
 
 class PreviewHashRoundtripTest(unittest.TestCase):
+    def test_production_preview_finalizer_refreshes_hash_without_mutating_input(self):
+        official = _assemble_m6(preview=0)
+        before = official.copy(deep=True)
+        preview = mark_preview(official)
+        pd.testing.assert_frame_equal(before, official)
+        self.assertTrue(preview['preview'].eq(1).all())
+        self.assertFalse(preview['row_hash'].eq(official['row_hash']).any())
+        self.assertTrue(preview['row_hash'].eq(hash_series(
+            preview, [c for c in M6_SIGNAL_COLUMNS if c != 'row_hash'])).all())
+
     def test_preview_flag_is_part_of_row_hash(self) -> None:
         official = _assemble_m6(preview=0)
         preview = _assemble_m6(preview=1)
