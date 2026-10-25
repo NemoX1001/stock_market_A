@@ -275,7 +275,8 @@ def require_matching_database(engine, database):
 @contextmanager
 def daily_run_lock(target_date, database, lock_dir=None):
     """同一数据库、同一交易日的本机进程互斥；进程退出后锁自动释放。"""
-    directory = lock_dir or os.path.join(BASE_DIR, "backups", ".run_locks")
+    directory = (lock_dir or os.environ.get("STOCK_RUN_LOCK_DIR")
+                 or os.path.join(BASE_DIR, "backups", ".run_locks"))
     os.makedirs(directory, mode=0o700, exist_ok=True)
     key = hashlib.sha256(f"{database}:{target_date}".encode()).hexdigest()[:16]
     path = os.path.join(directory, f"{target_date}_{key}.lock")
