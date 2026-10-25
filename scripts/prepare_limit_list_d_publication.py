@@ -28,6 +28,7 @@ from limit_list_d_publication import (
     validate_database_name,
 )
 from runtime import PROJECT_ROOT
+from git_repro import publication_git_metadata, publication_block_message
 
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -45,7 +46,7 @@ def main() -> None:
 
     commit, dirty = git_state()
     if dirty:
-        raise RuntimeError("工作树不干净，拒绝生成无法复现的发布计划")
+        raise RuntimeError(publication_block_message(PROJECT_ROOT))
     config, manifest, partitions = load_verified_run(args.run_dir)
     mode = publication_mode(manifest)
     manifest_path = args.run_dir.resolve() / "manifest.json"
@@ -94,6 +95,7 @@ def main() -> None:
         "publication_run_id": publication_run_id,
         "publication_git_commit": commit,
         "git_dirty": False,
+        **publication_git_metadata(PROJECT_ROOT, commit),
         "script": str(SCRIPT_PATH.relative_to(PROJECT_ROOT)),
         "script_sha256": publication_script_hashes(),
         "run_dir": str(args.run_dir.resolve()),

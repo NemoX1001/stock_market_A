@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,13 +12,6 @@ from limit_list_d_publication import engine_for_database
 from report_quality import missing_daily_sources
 from runtime import PROJECT_ROOT, validate_trade_date
 from pipeline_run import RunJournal
-
-
-RUNNING_RECORD_FILES = (
-    "m6/daily_log.csv", "m6/trades.csv",
-    "s26/daily_log.csv", "s26/trades.csv",
-    "s27/daily_log.csv", "s27/trades.csv",
-)
 
 
 def rebuild_artifacts(trade_date: str) -> None:
@@ -49,20 +41,10 @@ def _recover(
         rebuild_artifacts(trade_date)
         return 0
 
-    previous = os.environ.get("STOCK_REPRO_ALLOWED_DIRTY_PATHS")
-    os.environ["STOCK_REPRO_ALLOWED_DIRTY_PATHS"] = ",".join(
-        RUNNING_RECORD_FILES
+    statuses = run_four_sources(
+        trade_date, database, runner=default_runner, engine=engine,
+        kpl_retries=retries, retry_delay_seconds=retry_delay,
     )
-    try:
-        statuses = run_four_sources(
-            trade_date, database, runner=default_runner, engine=engine,
-            kpl_retries=retries, retry_delay_seconds=retry_delay,
-        )
-    finally:
-        if previous is None:
-            os.environ.pop("STOCK_REPRO_ALLOWED_DIRTY_PATHS", None)
-        else:
-            os.environ["STOCK_REPRO_ALLOWED_DIRTY_PATHS"] = previous
     for item in statuses:
         journal.record_source(item)
         print(f"{item['source']}: {item['status']} - {item['detail']}")

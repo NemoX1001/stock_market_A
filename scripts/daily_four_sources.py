@@ -4,7 +4,7 @@ dry-run → prepare → backup → publish 一条链，供 run_daily.py 每晚�
 安全属性与手工链路完全一致：
 - 发布行数自动取自发布计划 JSON 的 raw_rows，publish 侧仍会与计划/暂存表逐项勾稽；
 - 每张表 publish 是独立事务，失败自动回滚；
-- dry-run 要求干净工作树（可复现性红线），已发布日期幂等跳过；
+- dry-run/发布要求生产相关工作树干净，明确分类的非代码输出留痕放行；
 - 同 HEAD 目录自动 resume；旧提交目录不冲突、仅提示可清理；
 - 单源失败不阻断其余源；本模块不触碰数据库以外的任何状态。
 """
@@ -22,6 +22,9 @@ from sqlalchemy import text
 
 from limit_list_d_publication import engine_for_database
 from runtime import PROJECT_ROOT
+from git_repro import (
+    PublicationWorktreeError, publication_worktree_status, publication_block_message,
+)
 
 FOUR_SOURCES: tuple[dict[str, str], ...] = (
     {"source": "limit_list_d", "raw_table": "raw_limit_list_d",
@@ -147,6 +150,9 @@ def run_step(runner: Callable[[list[str], Path], None], script_path: Path,
 
 def default_runner(command: list[str], cwd: Path) -> None:
     """默认执行器：直接透传子进程输出（与手工运行同款可见性）。"""
+    state = publication_worktree_status(cwd)
+    if state["blocking_paths"]:
+        raise PublicationWorktreeError(publication_block_message(cwd), state)
     subprocess.run(command, cwd=cwd, check=True)
 
 
@@ -183,9 +189,8 @@ def run_source_chain(spec: dict[str, str], trade_date: str, database: str,
         note = ""
     if not run_step(runner, scripts_dir / script_name("dry_run", source),
                     args, project_root, f"{label} ① dry-run{note}"):
-        hint = ("（如 kpl_list：源端约 22:30 后才出当天数据，"
-                "可稍后重跑 run_daily，幂等）")
-        return {"source": source, "status": "failed", "detail": f"dry-run 失败 {hint}"}
+        return {"source": source, "status": "failed",
+                "detail": "dry-run 失败；请查看上方子进程错误，未生成发布计划"}
 
     # ② prepare（只读计划，行数取自计划 JSON）
     plan_threshold = max_mtime(reports_dir, PLAN_GLOB.format(source=source, database=database))
@@ -230,6 +235,10 @@ def _run_source_safe(spec, trade_date, database, root, runner, engine):
         return run_source_chain(
             spec, trade_date, database, root, runner, engine,
         )
+    except PublicationWorktreeError as exc:
+        return {"source": spec["source"], "status": "failed",
+                "detail": str(exc), "retryable": False,
+                "git_worktree": exc.state}
     except Exception as exc:
         return {
             "source": spec["source"],
@@ -258,6 +267,8 @@ def run_four_sources(trade_date: str, database: str = "stock_db", *,
         if spec["source"] == "kpl_list":
             for attempt in range(1, kpl_retries + 1):
                 if result["status"] != "failed":
+                    break
+                if result.get("retryable") is False:
                     break
                 delay = retry_delay_seconds * attempt
                 print(f"  ⏳ kpl_list 第 {attempt}/{kpl_retries} 次重试"

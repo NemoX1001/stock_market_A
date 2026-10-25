@@ -30,10 +30,12 @@ from probe_limit_event_sources import (
     REQUIRED_COLUMNS,
     fetch_trade_dates,
     file_sha256,
-    git_state,
     validate_partition,
 )
 from runtime import PROJECT_ROOT, get_engine, get_tushare_pro, validate_trade_date
+from git_repro import (
+    publication_git_state, publication_git_metadata, publication_block_message,
+)
 
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -541,6 +543,10 @@ def build_manifest(
             "stk_auction 返回全市场证券（含股票、ETF、可转债等），原始层不按代码前缀删减",
         ],
     }
+    manifest["git_dirty"] = config.get("git_dirty", False)
+    for key in ("git_dirty_scope", "git_worktree"):
+        if key in config:
+            manifest[key] = config[key]
     return manifest, summary
 
 
@@ -597,9 +603,9 @@ def main() -> None:
         max_trade_dates=args.max_trade_dates,
     )
 
-    commit, dirty = git_state()
+    commit, dirty = publication_git_state(PROJECT_ROOT)
     if dirty:
-        raise RuntimeError("工作树不干净，拒绝生成无法精确复现的历史 dry-run")
+        raise RuntimeError(publication_block_message(PROJECT_ROOT))
     script_hash = file_sha256(SCRIPT_PATH)
     db_state = database_state(start_date, end_date)
     pro = get_tushare_pro()
@@ -634,6 +640,7 @@ def main() -> None:
             script_hash=script_hash,
             database=db_state,
         )
+        config.update(publication_git_metadata(PROJECT_ROOT, commit))
         atomic_write_json(run_dir / "run.json", config)
 
     partitions = load_partition_metadata(run_dir)
@@ -667,6 +674,7 @@ def main() -> None:
         "trade_dates_completed": 0,
         "status": "running",
     }
+    session.update(publication_git_metadata(PROJECT_ROOT, commit))
     sessions.append(session)
     started = time.monotonic()
     processed_this_session = 0

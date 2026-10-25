@@ -10,6 +10,7 @@ import sys
 # ==========================================
 from runtime import get_engine, validate_trade_date
 from report_quality import missing_daily_sources, source_gap_warning
+from report_market_context import sentiment_label, turnover_description
 
 engine = get_engine()
 
@@ -50,12 +51,7 @@ def get_market_volume_warning(conn, date):
     try:
         sql_vol = f"SELECT SUM(amount) FROM index_daily WHERE trade_date='{date}' AND ts_code IN ('000001.SH', '399001.SZ')"
         total_amt_yi = (conn.execute(text(sql_vol)).scalar() or 0) / 100000
-        if total_amt_yi < 8500 and total_amt_yi > 0:
-            return f"⚠️ 极度缩量地狱！全市场仅 {total_amt_yi:.0f} 亿，严重缺水，次日极易核按钮分歧砸盘！"
-        elif total_amt_yi >= 10000:
-            return f"🌊 万亿巨量水位！全市场 {total_amt_yi:.0f} 亿，水大鱼大，主线核心标的可以格局。"
-        else:
-            return f"⚖️ 震荡存量局，全市场 {total_amt_yi:.0f} 亿，聚焦 Top 1 绝对主线，提防杂毛吸血。"
+        return turnover_description(total_amt_yi)
     except: return "量能数据暂缺"
 
 def get_advanced_sentiment(conn, date):
@@ -68,15 +64,12 @@ def get_advanced_sentiment(conn, date):
     prev_date = conn.execute(text(prev_sql)).scalar()
     promo_rate, repair_rate = 0, 0
     if prev_date:
-        try: promo_rate = (conn.execute(text(f"WITH prev_zt AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND limit_times>=1) SELECT COUNT(CASE WHEN dp.limit_times >= 2 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_zt p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'")).scalar() or 0) * 100
+        try: promo_rate = (conn.execute(text(f"WITH prev_zt AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND limit_times=1) SELECT COUNT(CASE WHEN dp.limit_times >= 2 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_zt p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'")).scalar() or 0) * 100
         except: pass
         try: repair_rate = (conn.execute(text(f"WITH prev_broken AS (SELECT ts_code FROM daily_price WHERE trade_date='{prev_date}' AND {limit_sql('high')} AND NOT {limit_sql()}) SELECT COUNT(CASE WHEN dp.pct_chg > 0 THEN 1 END) * 1.0 / NULLIF(COUNT(*), 0) FROM daily_price dp JOIN prev_broken p ON dp.ts_code = p.ts_code WHERE dp.trade_date='{date}'")).scalar() or 0) * 100
         except: pass
 
-    if broken_rate > 35 or dt > 30: cycle_txt = "退潮冰点 (慎接力)"
-    elif promo_rate > 40 and zt > 80: cycle_txt = "情绪高潮 (持股/兑现)"
-    elif repair_rate > 60: cycle_txt = "修复回暖 (做反包)"
-    else: cycle_txt = "震荡轮动 (试错)"
+    cycle_txt = sentiment_label(zt, broken, dt, promo_rate / 100, repair_rate / 100)
     return {'zt': zt, 'dt': dt, 'broken_rate': broken_rate, 'promo_rate': promo_rate, 'repair_rate': repair_rate, 'cycle_txt': cycle_txt}
 
 def get_rich_ladder_text(conn, date):

@@ -15,6 +15,7 @@ from openpyxl.chart import LineChart, BarChart, Reference, Series
 # =========================================================
 from runtime import get_engine, validate_trade_date
 from report_quality import missing_daily_sources, source_gap_warning
+from report_market_context import sentiment_label, turnover_description
 
 engine = get_engine()
 
@@ -316,9 +317,10 @@ def get_index_anatomy(conn, date):
     return res
 
 def get_overview_memo(conn, date):
-    sql = f"""SELECT COUNT(CASE WHEN limit_times>=1 THEN 1 END), COUNT(CASE WHEN {limit_sql('high')} AND NOT {limit_sql()} THEN 1 END) FROM daily_price WHERE trade_date='{date}'"""
+    sql = f"""SELECT COUNT(CASE WHEN limit_times>=1 THEN 1 END), COUNT(CASE WHEN {limit_sql('high')} AND NOT {limit_sql()} THEN 1 END), COUNT(CASE WHEN {limit_sql('close', 'down_limit', down=True)} THEN 1 END) FROM daily_price WHERE trade_date='{date}'"""
     res = conn.execute(text(sql)).fetchone()
     zt, broken = res[0] or 0, res[1] or 0
+    down_limits = res[2] or 0
     prev_sql = f"SELECT MAX(trade_date) FROM daily_price WHERE trade_date < '{date}'"
     prev_date = conn.execute(text(prev_sql)).scalar()
     
@@ -344,20 +346,13 @@ def get_overview_memo(conn, date):
     d_res = conn.execute(text(f"SELECT sb.name, dp.limit_times FROM daily_price dp JOIN stock_basic sb ON dp.ts_code=sb.ts_code WHERE dp.trade_date='{date}' ORDER BY dp.limit_times DESC LIMIT 1")).fetchone()
     if d_res: dragon = f"{d_res[0]} ({d_res[1]}板)"
     
-    advice = "观察"
-    if zt > 60 and promotion_rate > 0.2: advice = "🔥 积极做多 (晋级强)"
-    elif promotion_rate < 0.1 and broken > 30: advice = "❄️ 退潮冰点 (慎接力)"
-    elif repair_rate > 0.5: advice = "🌤️ 修复回暖 (做反包)"
-    else: advice = "⚖️ 震荡轮动"
+    advice = sentiment_label(zt, broken, down_limits, promotion_rate, repair_rate)
     
     # 🌟 补丁3：大盘量能监控
     try:
         sql_vol = f"SELECT SUM(amount) FROM index_daily WHERE trade_date='{date}' AND ts_code IN ('000001.SH', '399001.SZ')"
         total_amt_yi = (conn.execute(text(sql_vol)).scalar() or 0) / 100000
-        if total_amt_yi > 0 and total_amt_yi < 8500:
-             advice += f" ⚠️ [警报：全市场仅{total_amt_yi:.0f}亿！严重缩量，防次日分歧砸盘]"
-        elif total_amt_yi >= 10000:
-             advice += f" 🌊 [万亿巨量：{total_amt_yi:.0f}亿，主线核心可大胆格局]"
+        advice += f" [{turnover_description(total_amt_yi)}]"
     except:
         pass
     

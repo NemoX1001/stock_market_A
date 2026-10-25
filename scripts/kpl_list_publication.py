@@ -25,7 +25,10 @@ from backfill_kpl_list_dry_run import (
     file_sha256,
     load_partition_metadata,
 )
-from git_repro import git_state as reproducible_git_state
+from git_repro import (
+    publication_git_state as reproducible_git_state, publication_block_message,
+    validate_publication_git_metadata,
+)
 from runtime import PROJECT_ROOT, required_setting
 
 
@@ -37,6 +40,7 @@ PARTITION_TABLE = "limit_event_partitions"
 REQUIRED_TABLES = (RUN_TABLE, PARTITION_TABLE, RAW_TABLE)
 DATABASE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PUBLICATION_SCRIPTS = (
+    "scripts/git_repro.py",
     "scripts/kpl_list_publication.py",
     "scripts/prepare_kpl_list_publication.py",
     "scripts/backup_kpl_list_target.py",
@@ -92,7 +96,7 @@ def git_state() -> tuple[str, bool]:
 def require_clean_git(expected_commit: str | None = None) -> str:
     commit, dirty = git_state()
     if dirty:
-        raise RuntimeError("工作树不干净，拒绝生成或执行不可复现的发布")
+        raise RuntimeError(publication_block_message(PROJECT_ROOT))
     if expected_commit is not None and commit != expected_commit:
         raise RuntimeError(
             f"当前 Git 提交 {commit} 与发布计划 {expected_commit} 不一致"
@@ -128,6 +132,7 @@ def load_verified_run(
             raise RuntimeError(f"dry-run 缺少文件: {path}")
     config = json.loads(config_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    validate_publication_git_metadata(config, manifest)
     _required(
         manifest,
         (
