@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import uuid
@@ -195,7 +196,9 @@ def child_command(snapshot, args, python=None):
     python = python or sys.executable
     if args.recover:
         return [python, "-u", str(snapshot / "scripts/recover_daily_sources.py"),
-                args.target_date, "--database", args.database]
+                args.target_date, "--database", args.database,
+                *(["--retries", "0", "--retry-delay", "0"]
+                  if getattr(args, "late_recovery", False) else [])]
     command = [python, "-u", str(snapshot / "run_daily.py")]
     if args.target_date:
         command.append(args.target_date)
@@ -205,6 +208,62 @@ def child_command(snapshot, args, python=None):
     return command
 
 
+def load_late_policy(root, commit):
+    # Like the bootstrap itself, load policy from Git, never a research draft.
+    namespace = {"__name__":"committed_late_recovery_policy"}
+    source = git(root, "show", commit + ":scripts/late_recovery_policy.py")
+    exec(compile(source, "committed:late_recovery_policy.py", "exec"), namespace)
+    return namespace["decision"]
+
+
+def run_child(command, *, cwd, env, lock_fd, timeout=None):
+    if timeout is None:
+        return subprocess.run(command, cwd=cwd, env=env, pass_fds=(lock_fd,)).returncode
+    process = subprocess.Popen(command, cwd=cwd, env=env, pass_fds=(lock_fd,),
+                               start_new_session=True)
+    try:
+        return process.wait(timeout=timeout)
+    except BaseException:
+        # Kill the whole private group, not only the recovery wrapper: an export
+        # child must not continue writing after its parent timed out.
+        for signum in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(process.pid, signum)
+            except ProcessLookupError:
+                pass
+            if signum == signal.SIGTERM:
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+        process.wait()
+        raise
+
+
+def child_result(root, parent_id, database, commit, old_paths):
+    matches = []
+    directory = root / "reports" / "runs"
+    for path in set(directory.glob("daily_*.json")) - old_paths:
+        if path.is_symlink():
+            continue
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(value, dict) or value.get("parent_run_id") != parent_id:
+            continue
+        if value.get("database") != database or value.get("git", {}).get("commit") != commit:
+            raise RuntimeError("子流程运行记录的数据库或提交不一致")
+        fields = ("run_id", "parent_run_id", "trade_date", "database", "kind",
+                  "status", "missing_sources", "steps", "sources", "artifacts_status")
+        result = {name:value[name] for name in fields if name in value}
+        result.update(path=str(path), git_commit=commit)
+        matches.append(result)
+    if len(matches) > 1:
+        raise RuntimeError("本次入口对应多个子流程记录，拒绝自动恢复判定")
+    return matches[0] if matches else None
+
+
 def run(root, commit, args):
     # Validate output parents before creating even the audit journal.
     for name in OUTPUT_DIRS:
@@ -212,13 +271,27 @@ def run(root, commit, args):
         if source.is_symlink() or source.resolve() != source:
             raise RuntimeError(f"输出根目录不得经过符号链接: {source}")
     with launch_lock(root) as lock_fd:
+        if getattr(args, "late_recovery", False):
+            selected = args.late_policy(root, args.database, recovery_only=True)
+            if selected["action"] != "recover":
+                print(f"晚间恢复跳过: {selected['reason']}", flush=True)
+                return selected.get("exit_code", 0)
+            args.target_date = selected["target_date"]
+            args.recovery_of = selected["recovery_of"]
+            args.recovery_attempt = selected["attempt"]
         run_id = uuid.uuid4().hex
         journal_path = root / "reports" / "runs" / f"committed_{run_id}.json"
         payload = dict(schema_version=1, kind="committed_pipeline_check" if args.check
                        else "committed_pipeline", run_id=run_id, commit=commit,
                        status="preparing", source_root=str(root),
                        target_date=args.target_date, database=args.database,
+                       operation="recover" if args.recover else "daily",
+                       scheduled=bool(getattr(args, "scheduled", False)),
+                       late_recovery=bool(getattr(args, "late_recovery", False)),
                        pid=os.getpid(), started_at=datetime.now().astimezone().isoformat())
+        if getattr(args, "late_recovery", False):
+            payload.update(recovery_of=args.recovery_of,
+                           recovery_attempt=args.recovery_attempt, timeout_seconds=600)
         save_journal(journal_path, payload)
         try:
             snapshot = prepare_snapshot(root, commit)
@@ -230,13 +303,29 @@ def run(root, commit, args):
             save_journal(journal_path, payload)
             env = clean_environment()
             env["STOCK_RUN_LOCK_DIR"] = str(root / "backups" / ".run_locks")
+            env["STOCK_PARENT_RUN_ID"] = run_id
             command = child_command(snapshot, args)
+            old_paths = set((root / "reports" / "runs").glob("daily_*.json"))
             print(f"生产执行提交: {commit}\n执行目录: {snapshot}\n运行记录: {journal_path}",
                   flush=True)
             # The child retains this lock if the bootstrap parent is terminated.
-            result = subprocess.run(command, cwd=snapshot, env=env, pass_fds=(lock_fd,))
-            code = result.returncode
+            code = run_child(command, cwd=snapshot, env=env, lock_fd=lock_fd,
+                             timeout=600 if getattr(args, "late_recovery", False) else None)
             payload["child_exit_code"] = code
+            details = child_result(root, run_id, args.database, commit, old_paths)
+            if details:
+                if args.target_date and details.get("trade_date") != args.target_date:
+                    raise RuntimeError("子流程交易日与固定恢复日期不一致")
+                payload["daily_result"] = details
+                payload["target_date"] = details.get("trade_date")
+            elif (getattr(args, "scheduled", False) and not args.check and code == 0):
+                raise RuntimeError("子流程缺少关联运行记录，不得标记自动任务成功")
+            if (getattr(args, "late_recovery", False) and code == 0
+                    and (not details or details.get("kind") != "source_recovery"
+                         or details.get("status") != "success"
+                         or details.get("artifacts_status") != "validated"
+                         or details.get("missing_sources") != [])):
+                raise RuntimeError("晚间恢复缺少正式产物验收记录，不得标记成功")
             require_snapshot_clean(snapshot, commit)
             if code in (0, 2) and not args.check:
                 payload["runtime_after"] = sync_records(root, snapshot, before)
@@ -265,6 +354,10 @@ def main(argv=None):
     parser.add_argument("--recover", action="store_true", help="只补源并重建历史报告")
     parser.add_argument("--plan", action="store_true", help="只打印计划，不建检出、不连接数据源")
     parser.add_argument("--check", action="store_true", help="离线准备检出，运行已提交 run_daily --plan")
+    parser.add_argument("--scheduled", action="store_true",
+                        help="定时分流：晚间仅恢复当天已确认的缺源")
+    parser.add_argument("--recover-pending", action="store_true",
+                        help="仅检查晚间待恢复项；必须处于恢复窗口")
     args = parser.parse_args(argv)
     if args.target_date:
         try:
@@ -279,6 +372,8 @@ def main(argv=None):
         parser.error("--check/--recover 必须显式指定日期")
     if args.check and args.recover:
         parser.error("--check 与 --recover 不能同时使用")
+    if (args.scheduled or args.recover_pending) and (args.check or args.recover or args.target_date):
+        parser.error("定时/待恢复模式不能与显式日期、--check 或 --recover 混用")
     root = args.repo.resolve(strict=True)
     if Path(git(root, "rev-parse", "--show-toplevel")) != root:
         parser.error("--repo 必须是仓库根目录")
@@ -288,6 +383,23 @@ def main(argv=None):
     if git(root, "rev-parse", "--verify", commit + "^{commit}") != commit:
         parser.error("提交不可用")
     git(root, "cat-file", "-e", commit + ":scripts/run_committed_daily.py")
+    if args.scheduled or args.recover_pending:
+        policy = load_late_policy(root, commit)
+        selected = policy(root, args.database, recovery_only=args.recover_pending)
+        if args.plan:
+            print(json.dumps(dict(commit=commit, scheduled_decision=selected,
+                                  changes_git_history=False, connects_data_sources=False),
+                             ensure_ascii=False))
+            return 0
+        if selected["action"] == "skip":
+            print(f"定时恢复跳过: {selected['reason']}", flush=True)
+            return selected.get("exit_code", 0)
+        if selected["action"] == "recover":
+            args.recover = True
+            args.scheduled = True
+            args.late_recovery = True
+            args.late_policy = policy
+            args.target_date = selected["target_date"]
     if args.plan:
         snapshot = root / "backups" / "production_exec" / commit
         print(json.dumps(dict(commit=commit, execution_root=str(snapshot),
@@ -303,6 +415,6 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except KeyboardInterrupt:
         raise SystemExit(130)
-    except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+    except (RuntimeError, OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         print(f"生产入口拒绝继续: {type(exc).__name__}: {exc}", file=sys.stderr)
         raise SystemExit(1)

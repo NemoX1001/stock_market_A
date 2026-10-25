@@ -8,9 +8,12 @@ cd -- "$task_repo"
 export TZ=Asia/Shanghai
 export PYTHONUNBUFFERED=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_COUNT
+if [ "$#" -eq 0 ]; then
+    set -- --scheduled
+fi
 
 # Load the bootstrap from a fixed commit, not from possibly edited Python files.
-# Existing Quant_Auto_Update keeps the same action and schedule.
+# Existing task action is unchanged; committed policy selects daily/recovery phase.
 {
     printf '\n[%s] committed production entry\n' "$(date --iso-8601=seconds)"
     git diff --quiet HEAD -- entry_point.sh || {

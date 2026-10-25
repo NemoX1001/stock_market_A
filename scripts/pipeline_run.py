@@ -39,6 +39,9 @@ class RunJournal:
             "steps": [],
             "missing_sources": [],
         }
+        parent_id = os.environ.get("STOCK_PARENT_RUN_ID")
+        if parent_id:
+            self.payload["parent_run_id"] = parent_id
         self._write()
 
     def _write(self) -> None:

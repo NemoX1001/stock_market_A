@@ -21,6 +21,7 @@ import run_committed_daily as launcher
 
 FAKE_PIPELINE = """
 import os,sys
+import json,subprocess
 from pathlib import Path
 root=Path.cwd()
 assert not (root/'draft.py').exists()
@@ -29,6 +30,20 @@ assert os.environ['STOCK_RUN_LOCK_DIR'].endswith('/backups/.run_locks')
 if '--plan' in sys.argv:
     print('offline committed plan')
     raise SystemExit(0)
+parent=os.environ.get('STOCK_PARENT_RUN_ID')
+if parent:
+    code=int(os.environ.get('PIPELINE_TEST_EXIT','0'))
+    manifest=dict(run_id=parent,parent_run_id=parent,trade_date='20261026',
+                  database='stock_db',status='success' if code==0 else 'partial',
+                  missing_sources=[] if code==0 else ['kpl_list'],
+                  steps=[dict(name=n,status='success') for n in
+                         ('update_today_all.py','deep_fix_streak.py',
+                          'update_valuation.py','export_report.py')],
+                  sources=[],artifacts_status='validated' if code==0 else 'stale',
+                  git=dict(commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()))
+    if 'recover_daily_sources' in __file__:
+        manifest['kind']='source_recovery'
+    (root/'reports/runs'/('daily_20261026_'+parent+'.json')).write_text(json.dumps(manifest))
 (root/'reports'/'fake_output.txt').write_text('committed pipeline')
 for line in ('m6','s26','s27'):
     for name in ('daily_log','trades'):
@@ -53,6 +68,8 @@ class CommittedDailyTests(unittest.TestCase):
         self.write("scripts/recover_daily_sources.py", FAKE_PIPELINE)
         self.write("scripts/run_committed_daily.py",
                    (ROOT/"scripts/run_committed_daily.py").read_text())
+        self.write("scripts/late_recovery_policy.py",
+                   (ROOT/"scripts/late_recovery_policy.py").read_text())
         self.write("entry_point.sh", (ROOT/"entry_point.sh").read_text())
         for name in launcher.RECORDS:
             self.write(name, "original\n")
