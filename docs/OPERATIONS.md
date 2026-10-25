@@ -74,7 +74,19 @@ bash entry_point.sh 20261023 --recover
 
 ### 晚到四源的有界自动补齐
 
-同一个 Windows 任务增加每天 22:40、23:10、23:40 三个检查触发器，按上海时区。
+部署记录（2026-10-25）：代码通过离线验收，但本会话安装触发器时 Windows 返回
+`0x80070005 Access is denied`，新增触发器尚未安装；下面的三个晚间时段是待安装配置。
+现有登录/19:00 触发保持不变。需在管理员 PowerShell 中执行以下命令，安装脚本会
+备份配置、校验原设置不变，并在重复执行时跳过已存在的触发器：
+
+```powershell
+$taskProject = '\\wsl$\Ubuntu\home\xin_1001\workspace\stock_data'
+powershell -NoProfile -ExecutionPolicy Bypass -File "$taskProject\scripts\install_late_recovery_triggers.ps1" -BackupDirectory "$taskProject\backups\late_recovery_20261025_Qodu7H"
+```
+
+安装后以 Windows 实际触发器列表为准；不应把代码提交或 --plan 成功当作已安装。
+
+计划在同一个 Windows 任务增加每天 22:40、23:10、23:40 三个检查触发器，按上海时区。
 无参数入口自动分流：22:40 前为原初报流程，22:40–23:45 只检查当天待补源，
 23:45 后不再启动自动恢复。机器需在线；原任务不唤醒休眠，错过窗口不会扫描历史补写。
 
