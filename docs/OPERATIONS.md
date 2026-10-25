@@ -74,19 +74,20 @@ bash entry_point.sh 20261023 --recover
 
 ### 晚到四源的有界自动补齐
 
-部署记录（2026-10-25）：代码通过离线验收，但本会话安装触发器时 Windows 返回
-`0x80070005 Access is denied`，新增触发器尚未安装；下面的三个晚间时段是待安装配置。
-现有登录/19:00 触发保持不变。需在管理员 PowerShell 中执行以下命令，安装脚本会
-备份配置、校验原设置不变，并在重复执行时跳过已存在的触发器：
+部署记录（2026-10-25 23:19，上海时间）：经 UAC 管理员确认后，三个晚间触发器已安装，
+现有任务共 5 个触发器。原登录/19:00 触发、动作、账号和设置均已逐项比对，保持不变。
+此前的 `0x80070005 Access is denied` 安装阻塞已解除。安装结果及前后 XML 归档于
+`backups/late_recovery_20261025_Qodu7H/admin_install_acd10ca0/`。
+以下管理员命令保留供重新安装时使用，重复执行不会再添加同一时段；不是每日运行命令：
 
 ```powershell
 $taskProject = '\\wsl$\Ubuntu\home\xin_1001\workspace\stock_data'
 powershell -NoProfile -ExecutionPolicy Bypass -File "$taskProject\scripts\install_late_recovery_triggers.ps1" -BackupDirectory "$taskProject\backups\late_recovery_20261025_Qodu7H"
 ```
 
-安装后以 Windows 实际触发器列表为准；不应把代码提交或 --plan 成功当作已安装。
+部署已核对 Windows 实际触发器列表；代码提交或 --plan 成功本身不能代替安装验收。
 
-计划在同一个 Windows 任务增加每天 22:40、23:10、23:40 三个检查触发器，按上海时区。
+同一个 Windows 任务已安装每天 22:40、23:10、23:40 三个检查触发器，按上海时区。
 无参数入口自动分流：22:40 前为原初报流程，22:40–23:45 只检查当天待补源，
 23:45 后不再启动自动恢复。机器需在线；原任务不唤醒休眠，错过窗口不会扫描历史补写。
 
