@@ -70,6 +70,26 @@ class PublishedDetailsTests(unittest.TestCase):
         self.assertTrue(commands[1][1].endswith('export_report.py'))
         self.assertFalse(any('update_today_all.py' in ' '.join(c) for c in commands))
 
+    def test_uncovered_stock_does_not_reintroduce_provider_wait(self):
+        engine = mock.MagicMock()
+        today = pd.DataFrame([
+            dict(ts_code='600000.SH', name='covered', high=11, low=10, amount=200, limit_times=2),
+            dict(ts_code='600001.SH', name='uncovered', high=10.5, low=10, amount=100, limit_times=1)])
+        previous = pd.DataFrame([dict(ts_code='600000.SH', prev_amount=100),
+                                 dict(ts_code='600001.SH', prev_amount=100)])
+        exact = {'600000.SH': dict(first_limit_time='09:31:00',
+                                  last_limit_time='14:02:03', open_times=2)}
+        with mock.patch.object(details, 'get_engine', return_value=engine), \
+             mock.patch.object(details, 'published_details', return_value=exact), \
+             mock.patch.object(details.pd, 'read_sql', side_effect=[today, previous]), \
+             mock.patch.object(details, 'replace_trade_date_rows') as replace, \
+             mock.patch.object(details.bs, 'login') as login:
+            details.fetch_limit_details_main('20261027')
+        login.assert_not_called()
+        rows = replace.call_args.args[3].set_index('ts_code')
+        self.assertEqual(rows.loc['600000.SH', 'first_limit_time'], '09:31:00')
+        self.assertTrue(pd.isna(rows.loc['600001.SH', 'first_limit_time']))
+
 
 if __name__ == '__main__':
     unittest.main()

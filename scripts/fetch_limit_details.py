@@ -67,7 +67,7 @@ def fetch_limit_details_main(date_str=None, local_only=False):
     print(f"\n{'='*60}")
     print(f"🕷️ [核心] 涨停数据抓取 & 情绪定性")
     print(f"📅 目标日期: {date_str}")
-    print(f"🛠️ 策略: 已发布真实时间优先；{'仅使用本地源' if local_only else '缺口再尝试 BaoStock 五分钟区间'}")
+    print(f"🛠️ 策略: 已发布真实时间优先；{'仅使用本地源' if local_only else '无已发布真实时间才尝试 BaoStock'}")
     print(f"{'='*60}")
 
     # Prefer already audited exact times. Do not log in to an external provider
@@ -109,7 +109,9 @@ def fetch_limit_details_main(date_str=None, local_only=False):
         row['ts_code'] not in exact_details and row['high'] != row['low']
         and ts_code_to_baostock(row['ts_code'])
         for _, row in df_merge.iterrows())
-    if not local_only and needs_remote:
+    # An audited partition is the day's authoritative timing source. Its
+    # uncovered stocks remain unknown instead of reintroducing a provider wait.
+    if not local_only and needs_remote and not exact_details:
         socket.setdefaulttimeout(BAOSTOCK_SOCKET_TIMEOUT_SECONDS)
         try:
             lg = bs.login()
