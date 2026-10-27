@@ -24,12 +24,16 @@ STOCK_DB_URL=postgresql+psycopg2://用户名:密码@localhost:5432/stock_db
 ```bash
 source venv/bin/activate
 python -m pip install -r requirements.txt
-python run_daily.py
+bash entry_point.sh 20261027
 ```
 
+将示例日期替换为目标交易日；补源及历史报告重建使用 `bash entry_point.sh YYYYMMDD --recover`。
+`python run_daily.py [YYYYMMDD]` 也默认转入同一已提交版本的隔离入口，保留数据库及重试参数；
+`--plan` 仅打印计划。隔离子进程核对父运行记录后才原地执行，避免重复转发。
+旧 `--auto-commit-running-records` 不再用于手动隔离入口，须先显式审阅提交代码修复。
 手工与定时运行默认都不改变 Git 历史。四源可忽略六个明确列出的运行记录 CSV，
-但代码、配置或其他未提交改动仍会触发可复现性门禁。`--auto-commit-running-records`
-仅保留为显式兼容选项，`entry_point.sh` 不再默认启用。每次运行的审计信息写入
+但代码、配置或其他未提交改动仍会触发可复现性门禁，正式运行通过独立检出隔离草稿。
+每次运行的审计信息写入
 `reports/runs/daily_<T>_<run_id>.json`。
 
 ### 研究与生产执行隔离（2026-10-25）
@@ -47,6 +51,10 @@ Windows 现有任务 `Quant_Auto_Update` 仍调用同一个 `entry_point.sh`；
 六个运行 CSV 先备份、复制到执行检出；子流程 exit=0 或 2 时，只有原文件哈希
 仍与启动前一致才回写。发现并发修改则拒绝回写，保留执行副本供人工处理。
 报告直接写入原报告目录；部分失败仍须看日报质量门，不能仅凭文件存在判定成功。
+
+涨停详情优先使用当天已审核发布的 `raw_limit_list_d` 真实时间、最终封板时间和开板次数；
+缺少真实时间的股票才尝试 BaoStock，未观测值保留未知。补源重建也先刷新涨停详情，
+只读已发布源并更新衍生详情，不重新下载或覆盖 `daily_price`。
 
 入口级锁覆盖准备、子进程及回写；子进程继承锁描述符。
 run_daily 的日期/数据库锁通过 `STOCK_RUN_LOCK_DIR` 与原目录的手工任务共用。

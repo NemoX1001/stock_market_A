@@ -261,6 +261,30 @@ class CommittedDailyTests(unittest.TestCase):
         self.assertIn("/snapshot/scripts/recover_daily_sources.py", command)
         self.assertNotIn("/snapshot/run_daily.py", command)
 
+    def test_manual_cli_uses_committed_bootstrap_and_preserves_retry_options(self):
+        import run_daily
+        self.args.skip_four_sources = False
+        self.args.kpl_retries = 0
+        self.args.kpl_retry_delay = 0
+        with mock.patch.object(run_daily, 'BASE_DIR', str(self.root)), \
+             mock.patch.dict(os.environ, {'STOCK_PARENT_RUN_ID': 'stale-parent',
+                                         'STOCK_RUN_LOCK_DIR': '/wrong'}):
+            self.assertEqual(run_daily.dispatch_committed(self.args), 0)
+        self.assertEqual(self.journal()['status'], 'success')
+        self.assertEqual((self.root/'draft.py').read_text(),
+                         "raise RuntimeError('must never run')")
+
+    def test_daily_options_reach_only_daily_child(self):
+        self.args.skip_four_sources = True
+        self.args.kpl_retries = 0
+        self.args.kpl_retry_delay = 1.5
+        command = launcher.child_command(Path('/snapshot'), self.args, '/python')
+        self.assertIn('--skip-four-sources', command)
+        self.assertEqual(command[-4:], ['--kpl-retries', '0', '--kpl-retry-delay', '1.5'])
+        with self.assertRaises(SystemExit):
+            launcher.main(['--repo', str(self.root), '20261026', '--recover',
+                           '--skip-four-sources'])
+
     def test_invalid_inputs_fail_before_snapshot(self):
         cases = (["20260230"], ["2026102"], ["--check"], ["--recover"],
                  ["20261026", "--check", "--recover"],

@@ -16,6 +16,7 @@ from pipeline_run import RunJournal
 
 def rebuild_artifacts(trade_date: str) -> None:
     commands = (
+        ["fetch_limit_details.py", trade_date, "--local-only"],
         ["export_report.py", trade_date],
         ["generate_ai_prompt.py", trade_date],
         ["run_strategy_daily_flow.py", "--date", trade_date],

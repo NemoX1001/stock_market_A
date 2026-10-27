@@ -8,11 +8,11 @@ import time
 import socket
 
 from runtime import get_engine, latest_stored_trade_date, replace_trade_date_rows, validate_trade_date
-
-engine = get_engine()
+from daily_four_sources import source_published
+from limit_event_normalized import parse_source_time
 
 BAOSTOCK_SOCKET_TIMEOUT_SECONDS = 8
-BAOSTOCK_TOTAL_BUDGET_SECONDS = 120
+BAOSTOCK_TOTAL_BUDGET_SECONDS = 40
 BAOSTOCK_MAX_BARS_PER_STOCK = 100
 
 def ts_code_to_baostock(ts_code):
@@ -21,7 +21,41 @@ def ts_code_to_baostock(ts_code):
     code, market = ts_code.split('.')
     return f"{market.lower()}.{code}"
 
+
+def format_source_time(value):
+    parsed = parse_source_time(value)
+    if parsed is None or parsed == 0:
+        return None
+    raw = str(parsed).zfill(6)
+    return f"{raw[:2]}:{raw[2:4]}:{raw[4:]}"
+
+
+def published_details(engine, date_str):
+    """Only consume the validated, published target-day partition; never stale rows."""
+    if not source_published(engine, 'limit_list_d', date_str):
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(text('''
+            SELECT ts_code, first_time, last_time, open_times
+            FROM raw_limit_list_d
+            WHERE trade_date = :date AND "limit" = 'U'
+        '''), {'date': date_str}).mappings()
+        result = {}
+        seen = set()
+        for row in rows:
+            code = row['ts_code']
+            if code in seen:
+                raise RuntimeError(f'已发布涨停明细存在重复代码: {code}')
+            seen.add(code)
+            first = format_source_time(row['first_time'])
+            if first:
+                result[code] = dict(first_limit_time=first,
+                    last_limit_time=format_source_time(row['last_time']),
+                    open_times=row['open_times'])
+        return result
+
 def fetch_limit_details_main(date_str=None, local_only=False):
+    engine = get_engine()
     if date_str is None:
         date_str = latest_stored_trade_date(engine)
     else:
@@ -33,19 +67,13 @@ def fetch_limit_details_main(date_str=None, local_only=False):
     print(f"\n{'='*60}")
     print(f"🕷️ [核心] 涨停数据抓取 & 情绪定性")
     print(f"📅 目标日期: {date_str}")
-    print(f"🛠️ 策略: {'仅本地推演' if local_only else '优先 BaoStock (5min真实) -> 失败则降级为本地推演'}")
+    print(f"🛠️ 策略: 已发布真实时间优先；{'仅使用本地源' if local_only else '缺口再尝试 BaoStock 五分钟区间'}")
     print(f"{'='*60}")
 
-    # 1. 登录 BaoStock。该脚本在独立子进程中运行，设置全局 socket
-    # 超时不会影响主调度器或其他步骤。
+    # Prefer already audited exact times. Do not log in to an external provider
+    # before knowing whether any stock actually needs the slower fallback.
+    exact_details = published_details(engine, date_str)
     use_baostock = False
-    if not local_only:
-        socket.setdefaulttimeout(BAOSTOCK_SOCKET_TIMEOUT_SECONDS)
-        lg = bs.login()
-        if lg.error_code != '0':
-            print("⚠️ BaoStock 登录失败，将直接使用本地推演模式。")
-        else:
-            use_baostock = True
 
     with engine.connect() as conn:
         # 2. 获取当日涨停股 (连表 stock_basic 获取中文名)
@@ -55,12 +83,7 @@ def fetch_limit_details_main(date_str=None, local_only=False):
         LEFT JOIN stock_basic sb ON dp.ts_code = sb.ts_code
         WHERE dp.trade_date = '{date_str}' AND dp.limit_times >= 1
         """
-        try:
-            df_today = pd.read_sql(text(sql_today), conn)
-        except Exception as e:
-            print(f"❌ 数据库查询失败: {e}")
-            if use_baostock: bs.logout()
-            return
+        df_today = pd.read_sql(text(sql_today), conn)
 
         if df_today.empty:
             print(f"✅ 今日 ({date_str}) 无涨停股，无需处理。")
@@ -82,6 +105,19 @@ def fetch_limit_details_main(date_str=None, local_only=False):
 
     # 合并数据
     df_merge = pd.merge(df_today, df_prev, on='ts_code', how='left')
+    needs_remote = any(
+        row['ts_code'] not in exact_details and row['high'] != row['low']
+        and ts_code_to_baostock(row['ts_code'])
+        for _, row in df_merge.iterrows())
+    if not local_only and needs_remote:
+        socket.setdefaulttimeout(BAOSTOCK_SOCKET_TIMEOUT_SECONDS)
+        try:
+            lg = bs.login()
+            use_baostock = lg.error_code == '0'
+        except Exception as exc:
+            print(f"⚠️ BaoStock 登录失败，保留真实源或本地未知值: {exc}")
+        if not use_baostock:
+            print("⚠️ BaoStock 不可用，未观测时间保留未知。")
     
     results = []
     print(f"📋 待处理: {len(df_merge)} 只涨停股...")
@@ -96,9 +132,13 @@ def fetch_limit_details_main(date_str=None, local_only=False):
         # 默认值 (本地推演逻辑)
         first_time = None
         method = "推演失败"
+        exact = exact_details.get(ts_code)
         
         # --- A. 一字板判断 (最优先) ---
-        if row['high'] == row['low']:
+        if exact:
+            first_time = exact['first_limit_time']
+            method = 'limit_list_d真实时间'
+        elif row['high'] == row['low']:
             first_time = "09:25:00"
             method = "一字"
         
@@ -159,8 +199,8 @@ def fetch_limit_details_main(date_str=None, local_only=False):
             'ts_code': ts_code,
             'trade_date': date_str,
             'first_limit_time': first_time,
-            'last_limit_time': None, # 未观测最终封板时间
-            'open_times': None,            # 未观测开板次数
+            'last_limit_time': exact['last_limit_time'] if exact else None,
+            'open_times': exact['open_times'] if exact else None,
             'limit_amount': vol_ratio,
             'limit_times': row['limit_times'],
             'data_source': method,
@@ -188,10 +228,12 @@ def fetch_limit_details_main(date_str=None, local_only=False):
         
         # 统计统计
         real_cnt = len([r for r in results if r['data_source'] == 'BS五分钟触板区间终点'])
-        one_cnt = len([r for r in results if r['first_limit_time'] == '09:25:00'])
-        local_cnt = len([r for r in results if r['data_source'] == '推演失败'])
+        one_cnt = sum(r['data_source'] == '一字' for r in results)
+        local_cnt = sum(r['first_limit_time'] is None for r in results)
         
-        print(f"   - 真实时间(BaoStock): {real_cnt} 条")
+        exact_cnt = sum(r['data_source'] == 'limit_list_d真实时间' for r in results)
+        print(f"   - 真实时间(limit_list_d): {exact_cnt} 条")
+        print(f"   - 触板区间终点(BaoStock): {real_cnt} 条")
         print(f"   - 一字板(自动推演):   {one_cnt} 条")
         print(f"   - 时间未知:            {local_cnt} 条")
 

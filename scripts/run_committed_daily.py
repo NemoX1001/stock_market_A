@@ -203,6 +203,12 @@ def child_command(snapshot, args, python=None):
     if args.target_date:
         command.append(args.target_date)
     command += ["--database", args.database]
+    if getattr(args, "skip_four_sources", False):
+        command.append("--skip-four-sources")
+    for name in ("kpl_retries", "kpl_retry_delay"):
+        value = getattr(args, name, None)
+        if value is not None:
+            command += ["--" + name.replace("_", "-"), str(value)]
     if args.check:
         command.append("--plan")
     return command
@@ -354,11 +360,22 @@ def main(argv=None):
     parser.add_argument("--recover", action="store_true", help="只补源并重建历史报告")
     parser.add_argument("--plan", action="store_true", help="只打印计划，不建检出、不连接数据源")
     parser.add_argument("--check", action="store_true", help="离线准备检出，运行已提交 run_daily --plan")
+    parser.add_argument("--skip-four-sources", action="store_true")
+    parser.add_argument("--kpl-retries", type=int)
+    parser.add_argument("--kpl-retry-delay", type=float)
     parser.add_argument("--scheduled", action="store_true",
                         help="定时分流：晚间仅恢复当天已确认的缺源")
     parser.add_argument("--recover-pending", action="store_true",
                         help="仅检查晚间待恢复项；必须处于恢复窗口")
     args = parser.parse_args(argv)
+    daily_options = (args.skip_four_sources or args.kpl_retries is not None
+                     or args.kpl_retry_delay is not None)
+    if daily_options and (args.recover or args.recover_pending or args.scheduled):
+        parser.error("每日流程选项不能与恢复或定时模式混用")
+    if ((args.kpl_retries is not None and args.kpl_retries < 0)
+            or (args.kpl_retry_delay is not None and
+                (not 0 <= args.kpl_retry_delay < float('inf')))):
+        parser.error("重试次数和等待时间必须是非负有限值")
     if args.target_date:
         try:
             datetime.strptime(args.target_date, "%Y%m%d")

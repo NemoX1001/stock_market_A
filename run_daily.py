@@ -6,6 +6,7 @@ import datetime
 import argparse
 import fcntl
 import hashlib
+import json
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -341,6 +342,13 @@ def main():
     parser.add_argument('--plan', action='store_true', help='仅打印执行计划，不入库、不提交 Git')
     args = parser.parse_args()
 
+    # A manual invocation must use the same committed snapshot as the scheduler.
+    # Only a child in the launcher's recorded execution directory runs in place.
+    if not args.plan and not committed_child():
+        if args.auto_commit_running_records:
+            parser.error('隔离生产入口不自动提交运行记录；请移除 --auto-commit-running-records')
+        return dispatch_committed(args)
+
     try:
         target_date = resolve_target_date(args.target_date)
     except Exception as exc:
@@ -368,6 +376,52 @@ def main():
     except Exception:
         journal.finalize("failed")
         raise
+
+
+def committed_child():
+    parent = os.environ.get('STOCK_PARENT_RUN_ID', '')
+    lock_dir = os.environ.get('STOCK_RUN_LOCK_DIR', '')
+    if not parent or not lock_dir or not parent.isalnum():
+        return False
+    root = Path(BASE_DIR).resolve()
+    source = Path(lock_dir).resolve().parent.parent
+    try:
+        record = json.loads((source / 'reports' / 'runs' /
+                             f'committed_{parent}.json').read_text())
+    except (OSError, ValueError):
+        return False
+    if not isinstance(record, dict):
+        return False
+    if not isinstance(record.get('commit'), str):
+        return False
+    return (record.get('run_id') == parent and record.get('status') == 'running'
+            and record.get('execution_root') == str(root)
+            and record.get('source_root') == str(source)
+            and root == source / 'backups' / 'production_exec' / record.get('commit', ''))
+
+
+def dispatch_committed(args):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith('GIT_') and k not in {'PYTHONPATH', 'PYTHONHOME',
+               'STOCK_REPRO_ALLOWED_DIRTY_PATHS', 'STOCK_PARENT_RUN_ID',
+               'STOCK_RUN_LOCK_DIR'}}
+    env.update(TZ='Asia/Shanghai', PYTHONUNBUFFERED='1')
+    def committed_git(*parts):
+        return subprocess.run(['git', *parts], cwd=BASE_DIR, env=env,
+                              check=True, capture_output=True, text=True).stdout.strip()
+    revision = committed_git('rev-parse', '--verify', 'HEAD^{commit}')
+    bootstrap = committed_git('show', revision + ':scripts/run_committed_daily.py')
+    command = [sys.executable, '-I', '-', '--repo', BASE_DIR, '--commit', revision,
+               '--database', args.database]
+    if args.target_date:
+        command.append(args.target_date)
+    if args.skip_four_sources:
+        command.append('--skip-four-sources')
+    command += ['--kpl-retries', str(args.kpl_retries),
+                '--kpl-retry-delay', str(args.kpl_retry_delay)]
+    print('🔒 手动入口转入已提交版本隔离执行；研究草稿保留原样。', flush=True)
+    return subprocess.run(command, input=bootstrap, text=True, cwd=BASE_DIR,
+                          env=env).returncode
 
 
 def execute_daily_pipeline(args, target_date, total_start, journal=None):

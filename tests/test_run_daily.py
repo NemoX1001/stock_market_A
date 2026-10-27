@@ -9,6 +9,7 @@ import os
 import sys
 import unittest
 import tempfile
+import json
 import time
 from types import SimpleNamespace
 from pathlib import Path
@@ -20,6 +21,43 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 os.environ.setdefault("STOCK_DB_URL", "postgresql+psycopg2://u:p@localhost/test")
 
 import run_daily  # noqa: E402
+
+
+class ManualEntryTests(unittest.TestCase):
+    def test_manual_cli_routes_before_api_or_database(self):
+        with mock.patch.object(sys, 'argv', ['run_daily.py', '20261027']), \
+             mock.patch.object(run_daily, 'committed_child', return_value=False), \
+             mock.patch.object(run_daily, 'dispatch_committed', return_value=2) as dispatch, \
+             mock.patch.object(run_daily, 'resolve_target_date') as resolve:
+            self.assertEqual(run_daily.main(), 2)
+        self.assertEqual(dispatch.call_args.args[0].target_date, '20261027')
+        resolve.assert_not_called()
+
+    def test_inherited_parent_alone_cannot_bypass_isolation(self):
+        with mock.patch.dict(os.environ, {'STOCK_PARENT_RUN_ID': 'a' * 32,
+                                         'STOCK_RUN_LOCK_DIR': ''}):
+            self.assertFalse(run_daily.committed_child())
+
+    def test_only_recorded_snapshot_child_executes_in_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp).resolve()
+            parent, commit = 'a' * 32, 'b' * 40
+            snapshot = source / 'backups' / 'production_exec' / commit
+            record = dict(run_id=parent, commit=commit, status='running',
+                          source_root=str(source), execution_root=str(snapshot))
+            directory = source / 'reports/runs'
+            directory.mkdir(parents=True)
+            path = directory / f'committed_{parent}.json'
+            path.write_text(json.dumps(record))
+            with mock.patch.dict(os.environ, {'STOCK_PARENT_RUN_ID': parent,
+                    'STOCK_RUN_LOCK_DIR': str(source / 'backups/.run_locks')}), \
+                 mock.patch.object(run_daily, 'BASE_DIR', str(snapshot)):
+                self.assertTrue(run_daily.committed_child())
+                record['status'] = 'success'
+                path.write_text(json.dumps(record))
+                self.assertFalse(run_daily.committed_child())
+                path.write_text('broken')
+                self.assertFalse(run_daily.committed_child())
 
 
 class ResolveTargetDateTests(unittest.TestCase):
