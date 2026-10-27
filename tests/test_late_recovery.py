@@ -94,6 +94,26 @@ class LatePolicyTests(unittest.TestCase):
         self.write("primary",self.primary)
         self.assertEqual(self.choose()["reason"],"primary_already_successful")
 
+    def test_linked_manual_daily_can_continue_automatically(self):
+        self.primary['scheduled'] = False
+        self.write('primary', self.primary)
+        self.assertEqual(self.choose()['action'], 'recover')
+
+    def test_linked_manual_preview_recovery_can_continue_automatically(self):
+        self.primary.update(scheduled=False, operation='recover', late_recovery=False)
+        result = self.primary['daily_result']
+        result.update(kind='source_recovery', artifacts_status='preview_validated',
+                      steps=[dict(name='recover_sources_and_rebuild_artifacts', status='partial')])
+        self.write('primary', self.primary)
+        self.assertEqual(self.choose()['action'], 'recover')
+        result['artifacts_status'] = 'unverified'
+        self.write('primary', self.primary)
+        self.assertEqual(self.choose()['reason'], 'recovery_seed_not_validated_preview')
+        result['artifacts_status'] = 'preview_validated'
+        result['parent_run_id'] = 'wrong'
+        self.write('primary', self.primary)
+        self.assertEqual(self.choose()['reason'], 'primary_has_no_retryable_source_gap')
+
     def test_failed_or_running_primary_not_recovered(self):
         for status in ("failed","running","interrupted"):
             self.primary["status"]=status
@@ -122,10 +142,12 @@ class LatePolicyTests(unittest.TestCase):
         self.write("primary",self.primary)
         self.assertEqual(self.choose()["exit_code"],2)
 
-    def test_manual_and_previous_day_runs_ignored(self):
+    def test_unlinked_manual_and_previous_day_runs_do_not_recover(self):
         self.primary["scheduled"]=False
+        linked_id = self.primary['daily_result'].pop('parent_run_id')
         self.write("primary",self.primary)
-        self.assertEqual(self.choose()["reason"],"no_same_day_primary")
+        self.assertEqual(self.choose()["reason"],"primary_has_no_retryable_source_gap")
+        self.primary['daily_result']['parent_run_id'] = linked_id
         self.primary["scheduled"]=True
         self.primary["started_at"]=(self.now-timedelta(days=1)).isoformat()
         self.write("primary",self.primary)

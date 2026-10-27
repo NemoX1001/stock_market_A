@@ -149,7 +149,7 @@ class SourceRetryTests(unittest.TestCase):
         self.assertEqual(attempts["kpl_list"], 2)
         sleep.assert_called_once_with(5)
 
-    def test_recovery_does_not_rebuild_while_source_missing(self):
+    def test_recovery_does_not_rebuild_while_hard_source_missing(self):
         engine = object()
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             recover_daily_sources, "PROJECT_ROOT", Path(tmp),
@@ -160,7 +160,7 @@ class SourceRetryTests(unittest.TestCase):
             return_value=engine,
         ), mock.patch.object(
             recover_daily_sources, "missing_daily_sources",
-            side_effect=[["kpl_list"], ["kpl_list"]],
+            side_effect=[["limit_list_d"], ["limit_list_d"]],
         ), mock.patch.object(
             recover_daily_sources, "run_four_sources",
             return_value=[],
@@ -171,6 +171,37 @@ class SourceRetryTests(unittest.TestCase):
                 "20260923", "stock_db", 0, 0,
             )
         self.assertEqual(code, 2)
+        rebuild.assert_not_called()
+
+    def test_only_late_kpl_rebuilds_preview_and_remains_partial(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(recover_daily_sources, 'PROJECT_ROOT', Path(tmp)), \
+             mock.patch.object(pipeline_run, 'working_tree_fingerprint', return_value={}), \
+             mock.patch.object(recover_daily_sources, 'engine_for_database', return_value=object()), \
+             mock.patch.object(recover_daily_sources, 'missing_daily_sources',
+                               side_effect=[['kpl_list'], ['kpl_list']]), \
+             mock.patch.object(recover_daily_sources, 'run_four_sources',
+                               return_value=[dict(source='kpl_list', status='failed', detail='empty')]), \
+             mock.patch.object(recover_daily_sources, 'rebuild_artifacts') as rebuild:
+            code = recover_daily_sources.recover('20261027', 'stock_db', 0, 0)
+            payload = json.loads(next((Path(tmp)/'reports/runs').glob('*.json')).read_text())
+        rebuild.assert_called_once_with('20261027')
+        self.assertEqual(code, 2)
+        self.assertEqual(payload['status'], 'partial')
+        self.assertEqual(payload['missing_sources'], ['kpl_list'])
+        self.assertEqual(payload['artifacts_status'], 'preview_validated')
+
+    def test_non_retryable_kpl_error_cannot_generate_preview(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(recover_daily_sources, 'PROJECT_ROOT', Path(tmp)), \
+             mock.patch.object(pipeline_run, 'working_tree_fingerprint', return_value={}), \
+             mock.patch.object(recover_daily_sources, 'engine_for_database', return_value=object()), \
+             mock.patch.object(recover_daily_sources, 'missing_daily_sources',
+                               side_effect=[['kpl_list'], ['kpl_list']]), \
+             mock.patch.object(recover_daily_sources, 'run_four_sources', return_value=[
+                 dict(source='kpl_list', status='failed', detail='code guard', retryable=False)]), \
+             mock.patch.object(recover_daily_sources, 'rebuild_artifacts') as rebuild:
+            self.assertEqual(recover_daily_sources.recover('20261027', 'stock_db', 0, 0), 2)
         rebuild.assert_not_called()
 
 

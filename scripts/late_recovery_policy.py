@@ -81,10 +81,11 @@ def decision(root, database, *, now=None, recovery_only=False):
             continue
         if (started.date() == now.date() and started <= now
                 and value.get("database") == database
-                and value.get("kind") == "committed_pipeline"
-                and value.get("scheduled") is True):
+                and value.get("kind") == "committed_pipeline"):
             records.append((started, path.name, value))
-    primaries = [item for item in records if item[2].get("operation") == "daily"]
+    primaries = [item for item in records if item[2].get("operation") == "daily"
+                 or (item[2].get("operation") == "recover"
+                     and item[2].get("late_recovery") is False)]
     if not primaries:
         return skip("no_same_day_primary")
     primary_time, _, primary = max(primaries, key=lambda item:item[:2])
@@ -95,12 +96,18 @@ def decision(root, database, *, now=None, recovery_only=False):
         return skip("primary_already_successful" if primary.get("status") == "success"
                     else "primary_not_source_partial")
     result = primary.get("daily_result")
+    recovery_seed = primary.get('operation') == 'recover'
+    expected_kind = 'source_recovery' if recovery_seed else 'daily'
     if (not linked(primary, result, database) or result.get("status") != "partial"
-            or result.get("kind", "daily") not in {"daily", None}
+            or result.get("kind", "daily") not in {expected_kind, None}
             or result.get("parent_run_id") != primary.get("run_id")
             or result.get("database") != database
             or not source_gap(result) or not retryable(result)):
         return skip("primary_has_no_retryable_source_gap")
+    if recovery_seed and (result.get('kind') != 'source_recovery'
+            or result.get('artifacts_status') != 'preview_validated'
+            or result.get('missing_sources') != ['kpl_list']):
+        return skip('recovery_seed_not_validated_preview')
     date = result.get("trade_date", "")
     try:
         if not re.fullmatch(r"\d{8}", date):
@@ -114,10 +121,12 @@ def decision(root, database, *, now=None, recovery_only=False):
             or any(not isinstance(item, dict) or not isinstance(item.get("name"), str)
                    for item in raw_steps)):
         return skip("invalid_primary_steps")
-    if any(sum(item["name"] == name for item in raw_steps) != 1 for name in CORE_STEPS):
+    expected_steps = ({'recover_sources_and_rebuild_artifacts'} if recovery_seed else CORE_STEPS)
+    if any(sum(item["name"] == name for item in raw_steps) != 1 for name in expected_steps):
         return skip("invalid_primary_steps")
     steps = {item.get("name"):item.get("status") for item in raw_steps}
-    if any(steps.get(name) != "success" for name in CORE_STEPS):
+    if any(steps.get(name) != ('partial' if recovery_seed else 'success')
+           for name in expected_steps):
         return skip("core_steps_not_successful")
     attempts = [item for item in records
                 if item[2].get("operation") == "recover"

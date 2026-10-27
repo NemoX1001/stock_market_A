@@ -53,6 +53,12 @@ def _recover(
     remaining = missing_daily_sources(engine, trade_date)
     journal.payload["missing_sources"] = remaining
     if remaining:
+        if remaining == ['kpl_list'] and all(
+                item.get('retryable', True) is True for item in statuses):
+            print('⚠️ 仅 kpl_list 晚到，按既有方案 A 重建三线预览，继续保留待补状态。')
+            rebuild_artifacts(trade_date)
+            journal.payload['artifacts_status'] = 'preview_validated'
+            return 2
         print(f"⚠️ 仍缺数据源: {', '.join(remaining)}；保留降级产物，不重建正式版。")
         return 2
     rebuild_artifacts(trade_date)
@@ -78,7 +84,9 @@ def recover(trade_date: str, database: str, retries: int, retry_delay: float) ->
                          journal.payload["missing_sources"])
         raise
     timer.finish("success" if code == 0 else "partial")
-    journal.payload["artifacts_status"] = "validated" if code == 0 else "stale"
+    journal.payload["artifacts_status"] = ("validated" if code == 0 else
+        "preview_validated" if journal.payload.get("artifacts_status") == "preview_validated"
+        else "stale")
     journal.finalize("success" if code == 0 else "partial",
                      journal.payload["missing_sources"])
     return code
