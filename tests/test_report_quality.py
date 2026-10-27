@@ -18,6 +18,41 @@ import report_quality
 
 
 class ReportQualityTests(unittest.TestCase):
+    def test_each_strategy_and_plan_retains_final_preview_notice(self):
+        from openpyxl import Workbook, load_workbook
+        import run_m6_daily as m6
+        import run_s2_6_daily as a
+        import run_s2_7_daily as bc
+        meta = dict(trade_date='20261027', t1_date='20261028',
+                    generated_at='2026-10-27 22:00:00', t1_source_label='fixture',
+                    market_state='down', overheat_skip=False, max_board_height=5,
+                    theme_leaders=0, selection='main_l1_f4', empty_reason='',
+                    preview_note='kpl_list 缺失，预览', sentiment='冷', seal_med=1,
+                    parallel=dict(a1=1,a2=0,a3=0,a4=0,b1=0), a1=1, bc1=1,
+                    b_share_threshold=0.0161)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'base.xlsx'
+            book = Workbook()
+            book.active.title = '总览'
+            book.active['A1'] = 'preserved overview'
+            book.save(source)
+            book.close()
+            for module, builder in [(m6,m6.append_plan_sheets),
+                    (a,a.append_a_line_sheets), (bc,bc.append_bc1_sheets)]:
+                for count in (0,1):
+                    with self.subTest(module=module.__name__,signal_count=count):
+                        target = Path(tmp) / 'output.xlsx'
+                        builder(source,target,dict(meta,signal_count=count),[],[])
+                        result = load_workbook(target)
+                        self.assertEqual(result['总览']['A1'].value,'preserved overview')
+                        for name in (module.STRATEGY_SHEET,module.PLAN_SHEET):
+                            self.assertTrue(result[name]['A1'].value.startswith('【预览】'))
+                            self.assertIn('不登记正式交易', result[name]['A5'].value)
+                            self.assertIn('kpl_list', result[name]['A5'].value)
+                            if count == 0:
+                                self.assertIn('空仓', result[name]['A5'].value)
+                        result.close()
+
     def test_source_gap_warning_never_looks_like_valid_data(self):
         warning = report_quality.source_gap_warning(
             ["limit_list_d", "stk_auction"]

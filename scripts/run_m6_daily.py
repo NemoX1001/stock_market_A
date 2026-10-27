@@ -379,6 +379,9 @@ def append_plan_sheets(
         ws.column_dimensions[get_column_letter(column)].width = width
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
+    if meta.get('preview_note'):
+        from report_quality import mark_preview_sheets
+        mark_preview_sheets(workbook, (STRATEGY_SHEET, PLAN_SHEET), signal_count)
     workbook.save(target_path)
 
 
