@@ -144,6 +144,9 @@ def _insert_publication(
     plan_sha: str,
     backup_sha: str,
     partitions: list[dict],
+    publisher_script: str = "scripts/publish_kpl_concept_cons.py",
+    source_parameters_extra: dict | None = None,
+    quality_summary_extra: dict | None = None,
 ) -> None:
     run_id = plan["publication_run_id"]
     now = datetime.now().astimezone()
@@ -163,6 +166,12 @@ def _insert_publication(
         "empty_partition_count": empty_count,
         "all_partition_and_row_hashes_verified": True,
     }
+    for target, extra in ((source_parameters, source_parameters_extra),
+                          (quality_summary, quality_summary_extra)):
+        if extra:
+            if set(target) & set(extra):
+                raise ValueError("provenance extension overwrites reserved fields")
+            target.update(extra)
     conn.execute(text("""
         INSERT INTO limit_event_ingest_runs
         (run_id, run_mode, source_endpoint, status, start_date, end_date,
@@ -180,7 +189,7 @@ def _insert_publication(
         "start_date": plan["start_date"],
         "end_date": plan["end_date"],
         "code_commit": plan["publication_git_commit"],
-        "script_sha": plan["script_sha256"]["scripts/publish_kpl_concept_cons.py"],
+        "script_sha": plan["script_sha256"][publisher_script],
         "manifest_sha": plan["dry_run_manifest_sha256"],
         "source_parameters": json.dumps(source_parameters, ensure_ascii=False),
         "quality_summary": json.dumps(quality_summary, ensure_ascii=False),
