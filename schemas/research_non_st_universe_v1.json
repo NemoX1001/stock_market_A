@@ -1,0 +1,16 @@
+{
+  "policy_id": "research_non_st_universe_v1",
+  "schema_version": 1,
+  "scope": "isolated research only",
+  "st_source": "Tushare stock_st complete daily snapshot",
+  "identity_cross_check": "historical name interval, announcement date, event names and stock_st name must agree",
+  "calendar": "complete SSE trade_cal range; all open signal days and exact previous trading day required",
+  "apply_exclusion_to": ["all normalized events regardless of source presence", "all raw KPL tags", "concept membership con_code"],
+  "external_hot_num": "unchanged provider heat, not claimed to exclude ST",
+  "preserve_raw_source_facts": true,
+  "block_on": ["unknown or conflicting identity", "missing/incomplete ST snapshot", "calendar gap", "non-ST source gap", "event conflict"],
+  "selection_rules": "M6 main_l1_f4; A1 a1 without extra first-board/leader filter; BC1 existing frozen thresholds",
+  "outputs_preview": true,
+  "returns_computed": false,
+  "historical_availability": "unverified reconstruction; retrieval now does not prove historical availability"
+}

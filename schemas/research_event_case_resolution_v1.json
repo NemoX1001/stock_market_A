@@ -1,0 +1,60 @@
+{
+  "policy_id": "research_event_case_resolution_v1",
+  "cases": [
+    [
+      "20260814",
+      "600683.SH",
+      "classification"
+    ],
+    [
+      "20260820",
+      "920059.BJ",
+      "source_gap"
+    ],
+    [
+      "20260914",
+      "002790.SZ",
+      "classification"
+    ],
+    [
+      "20261019",
+      "603337.SH",
+      "source_gap"
+    ],
+    [
+      "20261022",
+      "002388.SZ",
+      "classification"
+    ]
+  ],
+  "reused_model": "research_multi_axis_events_v1 unchanged",
+  "classification_scope": "evidence explanation only; never overwrite legacy event_type or waive source/identity/ST flags",
+  "fresh_queries": {
+    "endpoint": "kpl_list",
+    "days": [
+      "20260820",
+      "20261019"
+    ],
+    "tags": [
+      "涨停",
+      "炸板",
+      "跌停",
+      "自然涨停",
+      "竞价"
+    ],
+    "limit": 8000,
+    "attempts": 1,
+    "max_requests": 10,
+    "minimum_interval": 0.6
+  },
+  "source_match": "exact stock code plus separate name/old-code leads; no alias merge",
+  "fresh_response_usage": "isolated current reconstruction; target matches are candidates only, not historical-availability certification or automatic merge",
+  "unchanged": [
+    "production tables",
+    "normalized v1",
+    "strategy signals",
+    "legacy admission gate"
+  ],
+  "production_writes": 0,
+  "returns_computed": false
+}

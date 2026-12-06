@@ -1,0 +1,20 @@
+{
+  "policy_id": "research_promotion_cohort_v2",
+  "extends": "research_promotion_snapshot_v1",
+  "primary_estimand": "same yesterday-first-board cohort: observed promotions divided by original cohort size, including supported full-day-suspension members",
+  "price_members": "use valid stored integer daily_price.limit_times >=2 exactly as v1; never substitute ll_limit_times",
+  "suspension_members": "only if DB price row absent, complete same-stock/day fresh daily response empty, exactly one same-stock/day S record with explicit null/empty intraday timing, and both response hashes retained: derived promotion contribution 0, stored limit_times remains null",
+  "unknown_or_conflict": "missing/invalid board without qualifying evidence, intraday or mixed S/R, missing response/schema, or price/full-suspension conflict blocks both rates; never automatic zero",
+  "comparator_estimand": "exclude ONLY supported full-day-suspension members from denominator; descriptive comparator, not independently certified active/tradable universe and not a strategy replacement",
+  "empty_denominator": "null rate, never zero",
+  "rounding": "six decimals matching existing consumers; retain numerator, denominator and exact fraction",
+  "threshold_checks": "existing first_board_scoring_v1 market_promotion_rate boundaries and report_market_context >0.4 predicate only; not full factor or signal recomputation",
+  "scope": "43 frozen signal days; known-case-derived retrospective research, no source-gap waiver",
+  "official_field_reference": "https://tushare.pro/document/2?doc_id=214",
+  "suspension_mapping_is_research_assumption_not_exchange_certification": true,
+  "historical_availability": "unverified current reconstruction",
+  "production_deployed": false,
+  "database_rows_filled": false,
+  "signals_generated": false,
+  "returns_computed": false
+}

@@ -153,7 +153,7 @@ def check_semantics(frame: pd.DataFrame) -> None:
 
 
 def recompute_frame(
-    conn: Any, trade_date: str, use_substitute: bool = False,
+    conn: Any, trade_date: str, use_substitute: bool = False, identity_map=None,
 ) -> pd.DataFrame:
     days_desc = recent_trading_days(conn, trade_date, 21)
     if not days_desc or days_desc[0] != trade_date:
@@ -161,6 +161,8 @@ def recompute_frame(
     days = list(reversed(days_desc))
     prev_date = days[-2]
     if use_substitute:
+        if identity_map is not None:
+            raise ValueError("historical identity replay requires complete event inputs")
         from kpl_substitute_preview import substitute_day_artifacts
         artifacts = substitute_day_artifacts(
             conn, trade_date, days, prev_date, selection="main",
@@ -224,7 +226,7 @@ def recompute_frame(
         day_events, prev_first_board_codes, promotion_count,
         theme_leader_map, csd_group, day_prices, basic_info,
         sh_index_pct, market_state_value, selection="main",
-        position_map=position_map,
+        position_map=position_map, identity_map=identity_map,
     )
     share_delta_map = concept_share_delta_map(
         concept_frame, event_frame, concept_frame_prev, event_frame_prev

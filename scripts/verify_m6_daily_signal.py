@@ -8,7 +8,7 @@
    board_streak / up_limit / one_word_t_open / overheat / market_state /
    market_state_up / is_signal；
 3. 信号语义：is_signal == ~excluded & theme_leader & ~overheat & ~market_state_up
-   （--selection sel_f4 时再 & is_sel_f4），is_sel_f4 == ll_first_time<=冻结中位；
+   （sel_f4 再 & is_sel_f4；main_l1_f4 再 & is_sel_f4 & layer==L1），is_sel_f4 == ll_first_time<=冻结中位；
 4. 冻结交叉核对（可选，--frozen-candidates）：当信号日在冻结 v2 候选窗口
    （20250116..20260728）内时，与冻结 candidates.csv.gz 逐行比对 excluded /
    theme_leader / layer / board_streak。
@@ -114,6 +114,8 @@ def check_schema(frame: pd.DataFrame) -> str:
 
 
 def check_signal_semantics(frame: pd.DataFrame, selection: str = "main") -> None:
+    if selection not in ("main", "sel_f4", "main_l1_f4"):
+        raise ValueError(f"未知选择线: {selection}")
     if "low_pos_weak" in frame.columns and frame["low_pos_weak"].notna().any():
         pct = pd.to_numeric(frame["price_pct_60"], errors="coerce")
         expected_low = pct <= 1 / 3
@@ -125,8 +127,10 @@ def check_signal_semantics(frame: pd.DataFrame, selection: str = "main") -> None
         & (~frame["overheat"])
         & (~frame["market_state_up"])
     )
-    if selection == "sel_f4":
+    if selection in ("sel_f4", "main_l1_f4"):
         expected = expected & frame["is_sel_f4"]
+    if selection == "main_l1_f4":
+        expected = expected & frame["layer"].eq("L1")
     if not (expected == frame["is_signal"]).all():
         raise RuntimeError("is_signal 语义不合规（非 合格 & 领涨 & 不过热 & 非 up）")
     first_time = pd.to_numeric(frame["ll_first_time"], errors="coerce")
@@ -179,9 +183,12 @@ def frozen_cross_check(frame: pd.DataFrame, frozen_path: Path) -> None:
 def recompute_frame(
     conn: Any, trade_date: str, selection: str,
     days: list[str], prev_date: str, use_substitute: bool,
+    identity_map=None,
 ) -> pd.DataFrame:
     """独立重算 T 日信号帧（完整口径 / kpl 缺席替代口径预览）。"""
     if use_substitute:
+        if identity_map is not None:
+            raise ValueError("historical identity replay requires complete event inputs")
         from kpl_substitute_preview import substitute_day_artifacts
         return substitute_day_artifacts(
             conn, trade_date, days, prev_date, selection=selection,
@@ -235,7 +242,7 @@ def recompute_frame(
         day_events, prev_first_board_codes, promotion_count,
         theme_leader_map, csd_group, day_prices, basic_info,
         sh_index_pct, market_state_value, selection=selection,
-        position_map=position_map,
+        position_map=position_map, identity_map=identity_map,
     )
     frame["preview"] = 0
     return frame
@@ -351,7 +358,7 @@ def main() -> None:
     parser.add_argument("signal_csv", type=Path)
     parser.add_argument("--database", default="stock_db")
     parser.add_argument("--frozen-candidates", type=Path)
-    parser.add_argument("--selection", choices=("main", "sel_f4"),
+    parser.add_argument("--selection", choices=("main", "sel_f4", "main_l1_f4"),
                         default="main")
     args = parser.parse_args()
     database = validate_database_name(args.database)

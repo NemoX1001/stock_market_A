@@ -1,0 +1,24 @@
+{
+  "policy_id": "research_source_lineage_bridge_v1",
+  "scope": {
+    "dates": [
+      "20261008",
+      "20261009"
+    ],
+    "published_rows": 179,
+    "research_import_rows": 576
+  },
+  "kinds": {
+    "published": "archived original CSV + validated plan + receipt + live read-only upstream registry + frozen/current research copy",
+    "research_import": "archived tagged response JSON + original import transform + stored row hashes + import receipt; no formal publication claim"
+  },
+  "invariants": [
+    "exact business keys and facts",
+    "source text row hash",
+    "explicit run identity and database origin",
+    "no synthetic published batch",
+    "no PIT or full-admission claim"
+  ],
+  "production_writes": 0,
+  "strict_project_admission": false
+}

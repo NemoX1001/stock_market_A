@@ -1,0 +1,19 @@
+{
+  "kind": "single_day_issuer_name_confirmation",
+  "date": "20260907",
+  "symbol": "603030.SH",
+  "base_name": "全筑股份",
+  "reviewed_on": "20261023",
+  "source_documents_archived": false,
+  "review_method": "Manual review of issuer report full-text reproduction; not a journalist account, machine legal certification or proof of historical ingestion availability",
+  "sources": {
+    "trendzone_halfyear_20260826": {
+      "url": "https://vip.stock.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=12535607&stockid=603030",
+      "publication_date": "20260826",
+      "authorship": "Trendzone issuer 2026 interim report, original disclosure reproduced by Sina",
+      "finding": "Company/security code 603030 and security short name 全筑股份 are identified in the issuer report; 云阙智算 is separately defined as a controlled subsidiary.",
+      "locator": "Report cover; section 2 item 5 stock information; section 1 definitions"
+    }
+  },
+  "inference": "Combined with the previously reviewed rejected name-change proposal and both event providers on 20260907, support a bounded research-only name correction for that stock-day. This is not a full corrected effective-name interval or a legal/daily ST certification."
+}

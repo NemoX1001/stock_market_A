@@ -1,0 +1,20 @@
+{
+  "protocol_id": "research_expanded_window_v1",
+  "schema_version": 1,
+  "window_start": "20260817",
+  "window_end": "20261022",
+  "development_days": ["20260928", "20260929", "20260930", "20261008", "20261009"],
+  "interpretation": "retrospective expanded validation, not a prospectively registered or demonstrably unseen holdout",
+  "start_basis": "first session after documented M6 main_l1_f4 freeze on 20260816; BC1 threshold calibration ended 20260728",
+  "universe_policy": "research_non_st_universe_v2",
+  "factor_policy": "research_concept_determinism_v1",
+  "thresholds": "unchanged; no performance-based choice of window, dates, universe or parameters",
+  "calendar": "every SSE open date in the declared interval, exact preceding session and 21-session index warmup",
+  "coverage_semantics": "presence counts are necessary but do not certify batch completeness, identity, source agreement or historical availability",
+  "source_selection": "production read-only snapshot by default; previously captured supplemental sources only with explicit database/date map and provenance",
+  "no_shortening": true,
+  "no_database_writes": true,
+  "outputs_preview": true,
+  "returns_computed": false,
+  "execution_admission": "unchanged strict gate; no preview or source-gap waiver"
+}

@@ -41,7 +41,7 @@ CONCEPT_ROWS = [
     {"trade_date": "20241014", "ts_code": "000002.KP", "name": "AI",
      "con_code": "600004.SH", "hot_num": 80},
     {"trade_date": "20241014", "ts_code": "000002.KP", "name": "AI",
-     "con_code": "600005.SH", "hot_num": None},
+     "con_code": "600005.SH", "hot_num": 0},
     {"trade_date": "20241015", "ts_code": "000001.KP", "name": "算力",
      "con_code": "600001.SH", "hot_num": 90},
 ]
@@ -186,7 +186,7 @@ class ConceptDayTests(unittest.TestCase):
         self.assertEqual(row["market_u_count"], 2)
         self.assertEqual(row["u_market_share"], 1.0)
 
-    def test_missing_hot_num_ranks_last(self):
+    def test_zero_member_heat_does_not_override_concept_max(self):
         row = self.metrics.set_index(["trade_date", "concept_code"]).loc[
             ("20241014", "000002.KP")
         ]

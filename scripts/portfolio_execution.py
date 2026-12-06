@@ -65,9 +65,21 @@ def simulate(calendar, orders, bars, *, initial_cash=100000.0, slots=2,
 
     def positive(bar, field):
         value = bar.get(field)
-        if value is None or not isfinite(value) or value <= 0:
+        try:
+            valid = value is not None and not isinstance(value, bool) and isfinite(value) and value > 0
+        except (TypeError, ValueError):
+            valid = False
+        if not valid:
             raise ValueError('missing/invalid ' + field)
         return value
+
+    def session_available(bar, phase):
+        field = phase + '_tradable'
+        if field not in bar:
+            return not bar['suspended']  # Legacy explicitly supplied state.
+        if type(bar[field]) is not bool:
+            raise ValueError('unknown ' + phase + ' session availability')
+        return bar[field]
 
     try:
         for i, day in enumerate(days):
@@ -83,6 +95,9 @@ def simulate(calendar, orders, bars, *, initial_cash=100000.0, slots=2,
                 if bar['suspended']:
                     events.append({'date': day, 'symbol': symbol, 'status': 'entry_suspended'})
                     continue
+                if not session_available(bar, 'open'):
+                    events.append({'date': day, 'symbol': symbol, 'status': 'entry_open_unavailable'})
+                    continue
                 price = positive(bar, 'open')
                 if price >= positive(bar, 'up_limit') - .01:
                     events.append({'date': day, 'symbol': symbol, 'status': 'entry_limit_up'})
@@ -94,9 +109,9 @@ def simulate(calendar, orders, bars, *, initial_cash=100000.0, slots=2,
                     continue
                 account['cash'] -= quantity * price * (1 + buy_bps / 10000)
                 account['position'] = dict(symbol=symbol, quantity=quantity, due=due,
-                                           factor=factor, mark=price)
+                                           factor=factor, mark=price, mark_date=day)
                 events.append({'date': day, 'symbol': symbol, 'status': 'bought', 'quantity': quantity})
-            total = 0.0
+            total, carried_marks = 0.0, []
             for account in accounts:
                 position = account['position']
                 if position is not None:
@@ -108,8 +123,13 @@ def simulate(calendar, orders, bars, *, initial_cash=100000.0, slots=2,
                         raise ValueError('corporate action requires entitlement model: ' + symbol)
                     if not bar['suspended']:
                         position['mark'] = positive(bar, 'close')
+                        position['mark_date'] = day
+                    else:
+                        carried_marks.append(dict(symbol=symbol,price=position['mark'],
+                                                  as_of=position['mark_date']))
                     if i >= position['due']:
-                        blocked = bar['suspended'] or position['mark'] <= positive(bar, 'down_limit') + .01
+                        blocked = (bar['suspended'] or not session_available(bar, 'close')
+                                   or position['mark'] <= positive(bar, 'down_limit') + .01)
                         if blocked:
                             events.append({'date': day, 'symbol': symbol, 'status': 'exit_deferred'})
                         else:
@@ -119,7 +139,7 @@ def simulate(calendar, orders, bars, *, initial_cash=100000.0, slots=2,
                     if account['position'] is not None:
                         total += position['quantity'] * position['mark']
                 total += account['cash']
-            equity.append({'date': day, 'equity': total})
+            equity.append({'date': day, 'equity': total, 'carried_marks': carried_marks})
             peak = max(peak, total)
             drawdown = min(drawdown, total / peak - 1)
     except ValueError as exc:

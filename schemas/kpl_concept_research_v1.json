@@ -59,5 +59,12 @@
         "eligible_post_close", "pit_safe_historical_claim", "row_hash"
       ]
     }
-  }
+  },
+  "heat_semantics": {
+    "concept_day.hot_num": "maximum observed member hot_num per trade_date/concept_code; proxy, not official uniform concept heat",
+    "stock_concept_day.max_hot_num": "maximum concept max-member proxy among stock memberships",
+    "bc1_lead_concept": "member hot_num descending, concept code ascending; missing selected share stays null",
+    "stock_concept_day.mean_hot_num": "mean concept max-member proxy among stock memberships",
+    "input_validation": "reject invalid/missing/noninteger/negative member heat, duplicate keys, conflicting concept names"
+}
 }

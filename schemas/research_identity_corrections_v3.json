@@ -1,0 +1,24 @@
+{
+  "policy_id": "research_identity_corrections_v3",
+  "extends": "research_non_st_universe_v2",
+  "schema_version": 3,
+  "scope": "exact reviewed stock-days only; no generic prefix/suffix normalization",
+  "reviewed_keys": [
+    ["20260827", "301666.SZ"],
+    ["20260827", "688790.SH"],
+    ["20260907", "603030.SH"],
+    ["20260908", "603083.SH"],
+    ["20260922", "688781.SH"],
+    ["20261019", "301666.SZ"],
+    ["20261022", "603373.SH"]
+  ],
+  "allowed_kinds": ["uw_display_difference_supported", "xd_display_difference_supported", "historical_name_interval_contradicted"],
+  "requires": ["frozen evidence hashes", "exact raw names by provider", "exact full symbol history fingerprint", "valid historical intervals and announcement dates", "dated issuer review", "implemented dividend corroboration for XD"],
+  "preserves": ["raw events and history", "U/W risk observations", "ST snapshot and name gates", "event conflicts", "source gaps", "concept catalog gates", "source lineage gates"],
+  "retrospective_case_derived": true,
+  "daily_marker_status_certified": false,
+  "historical_availability": "unverified",
+  "production_deployed": false,
+  "outputs_preview": true,
+  "returns_computed": false
+}

@@ -1,0 +1,20 @@
+{
+  "policy_id": "research_event_consumer_adoption_v1",
+  "schema_version": 1,
+  "input": "immutable limit_event_normalized_v1 plus receipt-pinned targeted daily/stk_limit evidence",
+  "scope": "narrow adoption of compatible Z + failed-upper/lower-close explanation; other legacy semantics retained",
+  "compatibility": "Both event sources, Z, KPL tags exactly failed-upper and lower-close (optional auction), no attribute/time anomalies, price touches both bands and closes lower; no opposite close claim.",
+  "candidate_rule": "Consumer upper-close set is exactly legacy U. Resolving a non-U observation never promotes it to a candidate.",
+  "metrics": "Lower-close set adds resolved rows; failed-upper path remains. Cross-axis counts overlap and cannot be added as disjoint totals.",
+  "research_scope": "Remove only the explained event-conflict reason, preserving source, identity, ST, lineage, catalog, promotion and PIT blockers.",
+  "price_without_evidence": "UNKNOWN; no inferred exchange seal or availability",
+  "production_deployed": false,
+  "historical_availability_verified": false,
+  "strict_project_admission": false,
+  "outputs_preview": true,
+  "retrospective_case_derived": true,
+  "strategy_parameters_changed": false,
+  "production_gate_changed": false,
+  "evidence_parent": "reports/event_case_resolution_20261101",
+  "reference_parent": "reports/concept_full_window_20261030_v3"
+}

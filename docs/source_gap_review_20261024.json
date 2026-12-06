@@ -1,0 +1,12 @@
+{
+  "review_date": "20261024",
+  "method": "Manual review of issuer original disclosures reproduced by Sina and API tag inventory; external full documents not locally archived",
+  "source_documents_archived": false,
+  "sources": {
+    "shuangying_listing": {"url": "https://money.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=12498493&stockid=920059", "publication_date": "20260817", "authorship": "Issuer listing announcement, full-text/PDF reproduction", "finding": "PDF printed page 50 (zero-index page 50) states BSE listing date 20260819, name 双英集团 and code 920059. The 20260820 gap is the next session after listing; this does not establish any KPL exclusion policy."},
+    "shuangying_former_code": {"url": "https://vip.stock.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=12463367&stockid=920059", "publication_date": "20260727", "authorship": "Issuer 2026 interim report, full-text reproduction", "finding": "Cover and stock information identify NEEQ code 874617 before BSE listing. This is only a historical-code search lead, not authority to remap later source rows."},
+    "jack_name_change": {"url": "https://vip.stock.finance.sina.com.cn/corp/view/vCB_AllBulletinDetail.php?id=11433385&stockid=603337", "publication_date": "20250905", "authorship": "Issuer security-name-change implementation notice, full-text reproduction", "finding": "Name changed from 杰克股份 to 杰克科技 effective 20250910; code 603337 unchanged. Search both via 杰克 token; renaming does not prove 20261019 coverage cause."},
+    "kpl_inventory": {"url": "https://tushare.pro/document/2?doc_id=347", "publication_date": null, "authorship": "Tushare API documentation", "finding": "Lists five tags and timing fields, but no verified stock-specific eligibility, new-listing omission policy or closing-auction seal definition for these cases."}
+  },
+  "disposition": "Retain both source-gap gates. No code merge, rule exemption or synthetic KPL rows. Prepare local provider inquiry only; do not send externally."
+}

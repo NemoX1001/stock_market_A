@@ -1,0 +1,18 @@
+{
+  "policy_id": "research_concept_determinism_v1",
+  "schema_version": 1,
+  "universe_policy": "research_non_st_universe_v2",
+  "scope": "isolated research only; no production gate changes",
+  "concept_summary": "maximum observed member hot_num; explicitly a member-heat proxy, not certified provider concept heat",
+  "bc1_reference_concept": "stock membership row hot_num descending, concept code ascending; do not substitute concept aggregate heat",
+  "tie_break_basis": "fixed identifier ordering, not returns, share delta or future outcomes",
+  "invalid_input": "missing/nonfinite/negative/noninteger heat, duplicate membership/event keys, conflicting concept names fail closed",
+  "missing_previous_concept": "delta remains missing; do not choose an alternate concept or fill zero",
+  "share_rounding": "retain existing 6-decimal shares and 8-decimal difference",
+  "strategy_conditions": "retain M6 main_l1_f4, A1 without extra filters and BC1 threshold 0.0161 and lg_imb <= 0",
+  "legacy_observation_field": "max_hot_num now carries the explicitly labelled maximum-member proxy",
+  "outputs_preview": true,
+  "returns_computed": false,
+  "threshold_validity": "determinism does not certify historical threshold calibration or strategy effectiveness",
+  "official_field_reference": "https://tushare.pro/document/2?doc_id=351"
+}

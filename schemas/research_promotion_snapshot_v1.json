@@ -1,0 +1,18 @@
+{
+  "policy_id": "research_promotion_snapshot_v1",
+  "input": "frozen multi_axis_events_20261023 promotion dependencies, all 43 signal days",
+  "query_grain": ["signal_date", "previous_first_board_code"],
+  "table": "daily_price",
+  "field": "limit_times",
+  "predicate": ">=2",
+  "source_assignment": {"20261008": "stock_research_20261021_1008_1009", "20261009": "stock_research_20261021_1008_1009", "all_other_days": "stock_db"},
+  "transaction": "repeatable read, read only; no fallback to another database",
+  "missing_invalid_or_duplicate_rows": "retain original denominator; emit blocked/null rate, never implicit zero or event-field fallback",
+  "empty_denominator": "null rate, not zero",
+  "historical_availability": "unverified; current database reconstruction, not contemporaneous snapshot",
+  "scope": "promotion dependency only, not full factors or strategy certification",
+  "source_gaps_waived": false,
+  "production_deployed": false,
+  "signals_generated": false,
+  "returns_computed": false
+}

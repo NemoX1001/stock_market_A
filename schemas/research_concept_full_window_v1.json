@@ -1,0 +1,12 @@
+{
+ "policy_id":"research_concept_full_window_v1",
+ "native_parent":"reports/native_factor_sensitivity_20261029",
+ "scope":"all 43 days, nine lines, original/reverse/shuffle_0/1/2; full native market context and historical identity v3 unchanged",
+ "factor_scenario":"legacy only; two internal core slots both legacy, duplicate discarded",
+ "heat":"max_member_hot_num proxy, compatibility field max_hot_num; not official uniform concept heat",
+ "lead":"stock member hot_num descending, concept code ascending; missing selected prior share remains unknown; no fallback",
+ "precision":"original six-digit share/eight-digit delta; BC1 threshold0.0161 and large moneyflow direction unchanged",
+ "allowed_changes":"M6/A only max_hot_num,row_hash; BC1 also share delta,is_bc1,is_signal",
+ "invariance":"all CSV bytes, daily logs, concept metrics, full lead audit, day context and all-U audit must match across five variants",
+ "strict_project_admission":false,"production_writes":0,"returns_computed":false
+}

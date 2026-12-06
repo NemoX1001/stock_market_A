@@ -231,6 +231,7 @@ def assemble_day_signal(
     market_state_value: str,
     selection: str = "main",
     position_map: Mapping[str, dict[str, float | None]] | None = None,
+    identity_map: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> pd.DataFrame:
     """组装单日候选池 → 信号标记（与冻结 v2 构建器单日口径一致）。
 
@@ -285,6 +286,10 @@ def assemble_day_signal(
         rec["trade_date"] = str(event["trade_date"])
         rec["ts_code"] = ts_code
         rec["name"] = info["name"] if info is not None else None
+        if identity_map is not None:
+            # Explicit research override: never fill historical gaps with the
+            # current stock_basic name. Audit details live in a sidecar file.
+            rec["name"] = identity_map.get(ts_code, {}).get("name")
         rec["primary_source"] = event["primary_source"]
         rec["event_conflict"] = bool(event["event_conflict"])
         rec["source_gap"] = bool(event["source_gap"])
@@ -354,6 +359,18 @@ def assemble_day_signal(
             },
             CONTRACT,
         )
+        if identity_map is not None:
+            identity = identity_map.get(ts_code, {})
+            if (identity.get("status") != "name_evidence_consistent"
+                    or type(identity.get("st_name_flag")) is not bool):
+                reasons.append("historical_identity_conflict" if
+                               identity.get("status") == "conflict" else
+                               "historical_identity_unknown")
+                eligible = False
+            elif identity["st_name_flag"]:
+                if "st_excluded" not in reasons:
+                    reasons.append("st_excluded")
+                eligible = False
         rec["excluded"] = not eligible
         rec["exclude_reasons"] = ";".join(reasons)
         if selection == "main":

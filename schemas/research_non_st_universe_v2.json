@@ -1,0 +1,10 @@
+{
+  "policy_id": "research_non_st_universe_v2",
+  "extends": "research_non_st_universe_v1",
+  "schema_version": 2,
+  "only_change": "Historical identity comparison may normalize one terminal -U display marker for 688xxx.SH on/after 20250713; original names retained; no stripping of ST, W, arbitrary letters or prefixes",
+  "normalization_is_not_status_certification": true,
+  "official_basis": "https://www.sse.com.cn/lawandrules/guide/stock/jyglywznylc/zn/c/c_20250711_10784575.shtml",
+  "outputs_preview": true,
+  "returns_computed": false
+}

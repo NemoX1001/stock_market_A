@@ -11,6 +11,7 @@ from typing import Any, Iterable, Mapping
 import pandas as pd
 
 from runtime import PROJECT_ROOT
+from concept_member_rules import canonical, prepare_concepts
 
 
 CONTRACT_PATH = PROJECT_ROOT / "schemas" / "kpl_concept_research_v1.json"
@@ -193,6 +194,7 @@ def stock_event_day(events: pd.DataFrame) -> pd.DataFrame:
     """Aggregate raw_kpl_list rows to (trade_date, stock_code) event facts."""
     if events.empty:
         return pd.DataFrame(columns=STOCK_DAY_COLUMNS)
+    events = canonical(events, ["trade_date", "ts_code", "tag"])
     frame = events[
         ["trade_date", "ts_code", "tag", "lu_time", "bid_amount",
          "status", "limit_order", "lu_limit_order"]
@@ -236,8 +238,9 @@ def concept_day_metrics(
     concept_frame: pd.DataFrame,
     stock_day: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Numeric (trade_date, concept_code) metrics; shared by outputs."""
-    events = stock_day
+    """Metrics shared by outputs; hot_num is the maximum member heat proxy."""
+    concept_frame = prepare_concepts(concept_frame)
+    events = canonical(stock_day, ["trade_date", "ts_code"])
     if not events.empty:
         market_u_by_day = (
             events[events["has_u"]]
@@ -265,7 +268,7 @@ def concept_day_metrics(
         ["trade_date", "concept_code"], sort=True
     ).agg(
         concept_name=("name", "first"),
-        hot_num=("hot_num", "first"),
+        hot_num=("hot_num", "max"),
         member_count=("stock_code", "nunique"),
         u_member_count=("has_u", "sum"),
         d_member_count=("has_d", "sum"),

@@ -92,28 +92,12 @@ def concept_share_delta_map(
     concept_frame_prev: pd.DataFrame,
     event_frame_prev: pd.DataFrame,
 ) -> dict[tuple[str, str], float | None]:
-    """按股票-日选择 hot_num 最大题材，返回其 u_market_share 的日变化。"""
+    """Choose member heat descending/code ascending; missing shares stay unknown."""
+    from concept_member_rules import lead_concepts
     current_day = concept_day_metrics(concept_frame, stock_event_day(event_frame))
     prev_day = concept_day_metrics(concept_frame_prev, stock_event_day(event_frame_prev))
-    share_now = current_day.set_index("concept_code")["u_market_share"].to_dict()
-    share_prev = prev_day.set_index("concept_code")["u_market_share"].to_dict()
-    out: dict[tuple[str, str], float | None] = {}
-    for stock, group in concept_frame.groupby("con_code", sort=False):
-        if group.empty:
-            continue
-        group = group.copy()
-        group["hot_num"] = pd.to_numeric(group["hot_num"], errors="coerce")
-        lead = group.sort_values("hot_num", ascending=False,
-                                 na_position="last").iloc[0]
-        concept_code = str(lead["ts_code"])
-        now = to_float(share_now.get(concept_code))
-        prev = to_float(share_prev.get(concept_code))
-        date = str(group.iloc[0]["trade_date"])
-        if now is not None and prev is not None:
-            out[(date, str(stock))] = round(now - prev, 8)
-        else:
-            out[(date, str(stock))] = None
-    return out
+    mapping, _ = lead_concepts(concept_frame, current_day, prev_day)
+    return mapping
 
 
 def load_lg_imbalance(conn: Any, trade_date: str,

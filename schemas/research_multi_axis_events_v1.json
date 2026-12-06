@@ -1,0 +1,23 @@
+{
+  "policy_id": "research_multi_axis_events_v1",
+  "schema_version": 1,
+  "input": "unchanged limit_event_normalized_v1 plus frozen case daily/stk_limit responses",
+  "grain": ["trade_date", "ts_code"],
+  "axes": ["provider_close_claims", "upper_failed_source_claim", "upper_opening_observation", "close_price_state", "raw_source_assertions"],
+  "provider_close_claim_mapping": {"limit_list_d.U": "U", "limit_list_d.D": "D", "kpl.涨停": "U", "kpl.自然涨停": "U", "kpl.跌停": "D"},
+  "path_mapping": {"limit_list_d.Z": "upper_failed_source_claim", "kpl.炸板": "upper_failed_source_claim"},
+  "Z_is_not_a_price_state": true,
+  "upper_price_equality_is_not_seal_or_execution_proof": true,
+  "compatible_reinterpretation": "Only legacy Z with exactly KPL 炸板+跌停 (optional 竞价), both sources present, no numeric/time anomalies, and exact valid OHLC/bands showing both limits touched and lower-limit close. Preserve both facts; never overwrite event_type.",
+  "scope_sensitivity": "hypothetical research preview only; remove only the legacy event-conflict reason for fully supported compatible rows; retain identity/ST/source gaps and independent blockers",
+  "counts": "Separate provider-reported close U/D from failed-upper path. Sets may overlap across axes; never sum as disjoint market totals. Opening observation is not terminal failure.",
+  "downstream": "Compare U/Z/D sets, first-board sets, maximum height and exact promotion dependencies. Without daily_price.limit_times snapshot, do not fabricate or certify promotion rates.",
+  "official_tag_inventory": "https://tushare.pro/document/2?doc_id=347",
+  "semantics_are_research_interpretation_not_provider_certification": true,
+  "retrospective_case_derived": true,
+  "historical_availability": "unverified",
+  "production_deployed": false,
+  "outputs_preview": true,
+  "signals_generated": false,
+  "returns_computed": false
+}
