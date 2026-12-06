@@ -44,6 +44,10 @@ python run_backfill.py 20260701 20260728
 
 ## 文档导航
 
+- [Codex CLI 仓库规则](AGENTS.md)：接手顺序、安全边界、验证与交付纪律
+- [当前任务台账](TASKS.md)：现行任务、阻断条件和待决策事项
+- [项目资料地图](docs/PROJECT_MAP.md)：代码、文档、规范、证据与运行资产导航
+- [Codex CLI 交接说明](docs/CODEX_CLI_HANDOFF.md)：当前分支、工作树快照和建议首个任务
 - [系统架构](docs/ARCHITECTURE.md)：组件、数据流和脚本职责
 - [每日流水线](docs/PIPELINE.md)：执行顺序、输入输出和失败策略
 - [数据字典](docs/DATA_DICTIONARY.md)：字段、单位、主键及业务口径

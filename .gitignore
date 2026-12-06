@@ -22,3 +22,16 @@ s26/signals/
 s26/plans/
 s27/signals/
 s27/plans/
+
+# STOCK-005-A freeze safety rules (2026-12-07)
+# Keep .env.example tracked; never commit real .env or credentials.
+.env.*
+!.env.example
+*.dump
+*.sql.gz
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.pem
+*.key

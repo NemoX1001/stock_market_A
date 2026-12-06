@@ -1,6 +1,47 @@
 # 项目状态
 
-最后更新：2026-09-24
+最后导航整理：2026-12-05；下方历史生产状态主体最后更新：2026-09-24
+
+## 2026-12-05 Codex CLI 交接导航
+
+- 当前行动项已从历史长台账中分离到 `TASKS.md`。
+- 工作树与接手红线见 `docs/CODEX_CLI_HANDOFF.md`；项目资料分类见
+  `docs/PROJECT_MAP.md`；Codex CLI 仓库规则见 `AGENTS.md`。
+- 当前工作树包含 2026-10 至 2026-11 的未提交研究与生产候选补丁。下方早期条目中的
+  “下一步”“待拍板”均为历史记录，不能自动视为当前任务；需与较新证据和 `TASKS.md`
+  核对。
+- 本次仅整理导航，没有宣布研究放行、生产发布、正式日报重跑或策略实盘认证。
+
+## 2026-12-06 STOCK-001 治理与台账校准
+
+- 双模型协作职责已登记到 `AGENTS.md`（GPT 研究负责人、DeepSeek 工程负责人、Owner 验收）。
+- 台账校准依据实际证据，不修改历史结论：
+  - 20260824 题材部分分区已正式发布（418→2464 行，净增 2046 条，收据 `reports/partial_publication_20261102`）。
+  - 最新研究准入台账 16 项待办（原 18 项，其中 2 项来源链已关闭）。
+  - 事件研究消费者已实现并经 43 日验证，正式消费者未切换。
+  - 四组来源链已分层追溯，两组正式闭合、两组研究导入待准入政策。
+  - 复权整段版本研究与部分位置对拍已有成果，兼容性问题待处理。
+  - 题材确定性补丁有历史保存产物复核证据（status=production_patch_accepted_saved_output_recheck、native_cli_executed=false），当前源码回归与版本交付待完成。
+  - 执行模型适配器/延期退出/停牌估值已实现，策略认证待完成。
+  - 近期日报存在运行级 failed/partial、来源级 failed 与未收尾 running 记录（含 2026-12-04 与 2026-12-05 近期失败）；running 且结束时间为空不能证明进程仍在运行，生产健康未知。
+- 文件修改范围：DeepSeek 工程方声明本轮仅修改 `AGENTS.md`、`TASKS.md`、`PROJECT_STATUS.md`、`docs/CODEX_CLI_HANDOFF.md`；GPT 独立确认 HEAD、暂存区与 Git 状态路径集合不变。
+- 证据边界：缺少 STOCK-001 实施前的逐文件快照及哈希，不能独立证明全部历史脏文件内容不变；工程方声明不构成对历史文件内容的独立证明，不得补造历史证明；STOCK-002 建立的哈希清单只能作为此后变更的保护基线，不能反向证明历史。
+
+## 2026-12-06 STOCK-001-R1 审计问题修正
+
+- 依据 GPT 对 STOCK-001 的独立审计（CONDITIONAL_PASS）与 Owner 授权，完成四项定向修正：证据边界、交接指引、历史验收状态、日报异常状态。
+- 状态与实际证据一致；本轮仅 `TASKS.md`、`PROJECT_STATUS.md`、`docs/CODEX_CLI_HANDOFF.md` 发生变化；HEAD 与暂存区不变。
+- 研究准入仍为阻断；不宣称策略认证或生产健康。
+
+## 2026-12-06 STOCK-001 / STOCK-001-R1 最终独立验收
+
+- Owner 正式接受 STOCK-001 与 STOCK-001-R1，最终独立验收结果为 PASS。
+- STOCK-001 标记 DONE，owner_accepted=true；STOCK-001-R1 四项审计问题修正纳入同一验收结论。
+- 当前剩余证据限制（最终验收不改变这些边界）：
+  - 缺少 STOCK-001 实施前的逐文件快照及哈希，不能独立证明全部历史脏文件内容不变；工程方声明不构成对历史文件内容的独立证明。
+  - 题材确定性生产补丁仅历史保存产物复核证据（status=production_patch_accepted_saved_output_recheck、native_cli_executed=false），当前源码回归与原生 CLI 执行验收未完成。
+  - 研究准入 16 项待办仍阻断；执行模型与三条策略仍为 research_only；日报 failed/running 异常尚未诊断根因。
+- 本轮仅更新 `TASKS.md`、`PROJECT_STATUS.md`、`docs/CODEX_CLI_HANDOFF.md`；未修改其他文件、未运行测试、未访问数据库、未提交或推送、未运行生产日报。
 
 ## 2026-09-24 生产韧性与性能优化
 
